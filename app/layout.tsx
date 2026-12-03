@@ -4,7 +4,8 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Vidlash",
-  description: "Vidlash — built with Next.js, Supabase, and Drizzle.",
+  description:
+    "Vidlash Studio — turn your script into a story. Plan scenes, preview your video, and make it yours.",
 };
 
 export default function RootLayout({

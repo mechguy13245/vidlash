@@ -1,4 +1,29 @@
-# Vidlash
+# Vidlash Studio
+
+A video studio frontend built with Next.js App Router and TypeScript. Dark workspace with a script editor, portrait/landscape formats, three caption styles, an editable storyboard, scene image uploads, audio uploads, video preview, and a saved video library.
+
+## Studio frontend
+
+- No AI keys or database are required for the homepage. The existing Supabase account setup remains separate.
+- Scripts are split deterministically into editable scenes. There is no automatic AI script, image, avatar, or voice generation yet.
+- Drafts and uploads live in browser IndexedDB. Save explicitly after editing. Settings includes JSON backup and restore. Browser data does not sync between devices.
+- Preview and video export share a Canvas renderer. Export uses the browser MediaRecorder API at 30 fps with slow image zoom and captions. It renders in real time, supports up to 3 minutes, and produces WebM or MP4 according to browser support. Keep the tab open during export.
+- Uploaded audio is included and cut at video end. No voice track is synthesized. Images are resized locally before saving.
+- No API endpoints, database migrations, paid credits, AI provider calls, or remote project storage were added for the studio.
+
+### Vercel
+
+Import this repository as a Next.js project. Use `npm run build` and the default Next.js output settings. The studio route works without environment variables. Add the existing Supabase environment variables only when using the account/auth routes. Future AI integrations must use server-side keys.
+
+### Frontend structure
+
+- `components/studio/studio.tsx` — editor, library, settings, and export UI.
+- `components/studio/icon.tsx` — original inline SVG interface icons.
+- `lib/studio/project.ts` — typed scene model, script splitting, IndexedDB, image resizing.
+- `lib/studio/render.ts` — shared canvas painter and local video encoder.
+- `public/studio/` — sample photography from Unsplash ([forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e), [mountain](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b)). These are sample assets, not generated project images.
+
+## Existing Supabase setup
 
 Next.js App Router, TypeScript, Supabase Auth and Storage, and Drizzle ORM with PostgreSQL.
 
@@ -13,7 +38,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3001).
+Open [localhost:3001](http://localhost:3001). If that port is busy, use `npx next dev --port 3002`.
 
 ## Environment
 
