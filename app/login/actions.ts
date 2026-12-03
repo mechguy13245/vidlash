@@ -1,0 +1,50 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+function credentials(form: FormData) {
+  const email = String(form.get("email") ?? "").trim();
+  const password = String(form.get("password") ?? "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
+    redirect("/login?message=Enter+a+valid+email+and+password.");
+  }
+  return { email, password };
+}
+
+export async function login(form: FormData) {
+  const data = credentials(form);
+  const supabase = await createClient();
+  const { error } = await supabase.auth.signInWithPassword(data);
+  if (error)
+    redirect(
+      "/login?message=Unable+to+sign+in.+Check+your+credentials+and+confirm+your+email.",
+    );
+  revalidatePath("/", "layout");
+  redirect("/account");
+}
+
+export async function signup(form: FormData) {
+  const data = credentials(form);
+  if (data.password.length < 6)
+    redirect("/login?message=Use+a+password+with+at+least+6+characters.");
+  const supabase = await createClient();
+  const { data: result, error } = await supabase.auth.signUp({
+    ...data,
+    options: {
+      emailRedirectTo: new URL(
+        "/auth/confirm",
+        process.env.NEXT_PUBLIC_SITE_URL!,
+      ).toString(),
+    },
+  });
+  if (error)
+    redirect(
+      "/login?message=Unable+to+create+an+account.+Check+your+details+and+try+again.",
+    );
+  if (!result.session)
+    redirect("/login?message=Check+your+email+to+confirm+your+account.");
+  revalidatePath("/", "layout");
+  redirect("/account");
+}

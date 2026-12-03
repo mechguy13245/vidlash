@@ -1,0 +1,42 @@
+{
+  "name": "vidlash",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack --port 3001",
+    "build": "next build",
+    "start": "next start --port 3001",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "@supabase/ssr": "0.10.2",
+    "@supabase/supabase-js": "^2",
+    "dotenv": "18.0.10",
+    "drizzle-orm": "0.45.4",
+    "geist": "1.9.2",
+    "next": "16.4.6",
+    "postgres": "4.2.0",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.2.2",
+    "@types/node": "^25.5.0",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "drizzle-kit": "0.31.11",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "^4.2.2",
+    "tsx": "4.23.15",
+    "typescript": "^6.0.2"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}
