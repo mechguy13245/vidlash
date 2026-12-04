@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Icon from "./icon";
+import Brand from "@/components/brand";
 import {
   blank,
   deleteProject,
@@ -371,14 +372,9 @@ export default function Studio() {
           className="wordmark"
           disabled={exporting}
           onClick={() => activeNav("create")}
-          aria-label="Vidlash home"
+          aria-label="VidLash home"
         >
-          <span className="logo-mark">
-            <i />
-            <i />
-            <i />
-          </span>
-          vidlash<span className="wordmark-period">.</span>
+          <Brand />
         </button>
         <div className="workspace">
           <span className="workspace-avatar">V</span>
@@ -524,8 +520,8 @@ export default function Studio() {
               {!project.id && (
                 <div className="welcome-banner">
                   <img
-                    src="/studio/forest.jpg"
-                    alt="Sunlight falling through a green forest"
+                    src="/studio/hero-studio.webp"
+                    alt="Rose plaster film studio with crimson film ribbons"
                   />
                   <div className="banner-shade" />
                   <div className="banner-content">
@@ -614,7 +610,9 @@ export default function Studio() {
                           <textarea
                             id="script"
                             maxLength={3500}
-                            placeholder="A good video starts with a thought. What do you want to say?\n\nWrite or paste your script here…"
+                            placeholder={
+                              "A good video starts with a thought. What do you want to say?\n\nWrite or paste your script here…"
+                            }
                             value={project.script}
                             onChange={(e) => change({ script: e.target.value })}
                           />
@@ -1243,7 +1241,7 @@ export default function Studio() {
                             !data.every(validProject)
                           )
                             throw new Error(
-                              "Choose a valid Vidlash workspace backup.",
+                              "Choose a valid VidLash workspace backup.",
                             );
                           for (const p of data) await storeProject(p);
                           await refresh();

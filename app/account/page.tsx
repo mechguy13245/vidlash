@@ -1,3 +1,4 @@
+import Brand from "@/components/brand";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
@@ -35,7 +36,7 @@ export default async function Account() {
   return (
     <main className="page">
       <Link href="/" className="brand">
-        Vidlash
+        <Brand />
       </Link>
       <h1>Your account</h1>
       {databaseError && (

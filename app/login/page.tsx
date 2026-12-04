@@ -1,3 +1,4 @@
+import Brand from "@/components/brand";
 import Link from "next/link";
 import { login, signup } from "./actions";
 
@@ -10,7 +11,7 @@ export default async function LoginPage({
   return (
     <main className="page">
       <Link href="/" className="brand">
-        Vidlash
+        <Brand />
       </Link>
       <h1>Sign in</h1>
       <p>Use your email and password, or create an account.</p>

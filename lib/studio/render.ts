@@ -1,5 +1,7 @@
 import { duration, type Project } from "./project";
 export async function loadImages(project: Project) {
+  if (project.style === "bold")
+    await document.fonts.load('400 48px "Archivo Black"');
   return Promise.all(
     project.scenes.map((scene) =>
       scene.image
@@ -39,7 +41,7 @@ export function paint(
   if (!scene) return;
   const image = images[index];
   const local = Math.min(1, Math.max(0, (elapsed - start) / scene.duration));
-  ctx.fillStyle = ["#183e36", "#263f43", "#343c2d"][index % 3];
+  ctx.fillStyle = ["#45312a", "#65483e", "#83564b"][index % 3];
   ctx.fillRect(0, 0, w, h);
   if (image) {
     const scale =
@@ -58,7 +60,7 @@ export function paint(
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, w, h);
   const size = Math.round(w * (project.format === "portrait" ? 0.075 : 0.048));
-  ctx.font = `${project.style === "bold" ? 800 : 500} ${size}px ${project.style === "editorial" ? "Georgia" : "Arial"}`;
+  ctx.font = `${project.style === "bold" ? 400 : 500} ${size}px ${project.style === "editorial" ? "Georgia" : project.style === "bold" ? '"Archivo Black", Arial' : "Arial"}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const maxWidth = w * 0.82,
@@ -78,10 +80,10 @@ export function paint(
   lines.forEach((text, i) => {
     if (project.style === "bold") {
       const tw = ctx.measureText(text).width;
-      ctx.fillStyle = "#c5f680";
+      ctx.fillStyle = "#c8203a";
       ctx.fillRect((w - tw) / 2 - 12, top + i * lh - 3, tw + 24, lh);
     }
-    ctx.fillStyle = project.style === "bold" ? "#112014" : "#fff";
+    ctx.fillStyle = project.style === "bold" ? "#fff5e9" : "#fff";
     ctx.fillText(text, w / 2, top + i * lh);
   });
 }
