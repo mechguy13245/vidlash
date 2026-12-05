@@ -1,39 +1,9 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
-import { poster } from "@/lib/showcase";
-
-// Frames from the team's own example Shorts (Cloudinary), standing in for generated scenes.
-const images = [
-  poster("6fNRT8J063A", 480, 600, 3),
-  poster("5S0woo3yfyg", 480, 360, 3),
-  poster("MIMeRFku8RA", 720, 360, 1),
-  poster("uSZt-kEO3a0", 480, 360, 3),
-];
-
-// Each prompt describes the scene shown in the matching image tile.
-const prompts = [
-  {
-    topic: "how photosynthesis works",
-    rest: "taught by a futuristic gadget cat · ELI5 · 30 seconds · bold pop captions",
-  },
-  {
-    topic: "how the internet actually reaches you",
-    rest: "taught by a sarcastic suburban dad · funny · 60 seconds · hormozi captions",
-  },
-  {
-    topic: "how GPS finds your phone",
-    rest: "taught by a wise tech wizard · fast tech · 30 seconds · minimal captions",
-  },
-  {
-    topic: "the water cycle",
-    rest: "taught by a brooding rooftop vigilante · story · 60 seconds · bold pop captions",
-  },
-];
+import ShowcaseCarousel from "./showcase-carousel";
 
 export type AuthMode = "signin" | "signup";
 
@@ -44,19 +14,10 @@ export default function AuthSectionTwo({
   mode?: AuthMode;
   message?: string;
 }) {
-  const [activeIndex, setActiveIndex] = useState(0);
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      setActiveIndex((current) => (current + 1) % images.length);
-    }, 2600);
-    return () => window.clearInterval(interval);
-  }, []);
-
   return (
     <section className="min-h-screen bg-[#faf7f2] p-3 text-[#211a17] antialiased [font-synthesis:none]">
       <div className="grid min-h-[calc(100vh-1.5rem)] gap-6 lg:grid-cols-[0.94fr_1.06fr]">
-        <div className="hidden justify-center overflow-hidden rounded-md bg-[#211a17] px-7 py-12 text-white sm:px-10 lg:flex lg:py-20 xl:py-24">
+        <div className="hidden justify-center overflow-hidden rounded-md bg-[#211a17] px-7 py-12 text-white sm:px-10 lg:flex lg:py-14 xl:py-16">
           <div className="flex w-full max-w-[500px] flex-col items-center">
             <Link
               href="/"
@@ -65,30 +26,7 @@ export default function AuthSectionTwo({
               VIDLASH<span className="text-[#c8203a]">✳</span>
             </Link>
 
-            <div className="relative mt-8 grid w-full grid-cols-[1.55fr_1fr] gap-2 rounded-md">
-              <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-20 bg-gradient-to-b from-[#211a17] to-transparent" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-24 bg-gradient-to-t from-[#211a17] to-transparent" />
-              <ImageTile src={images[0]} active={activeIndex === 0} className="row-span-2 h-[250px]" />
-              <ImageTile src={images[1]} active={activeIndex === 1} className="h-[121px]" />
-              <ImageTile src={images[3]} active={activeIndex === 3} className="h-[121px]" />
-              <ImageTile src={images[2]} active={activeIndex === 2} className="col-span-2 h-[120px]" />
-            </div>
-
-            <div className="mt-6 w-full rounded-[10px] border border-dashed border-white/15 px-5 py-4">
-              <div className="flex items-end gap-4">
-                <p className="m-0 line-clamp-4 flex-1 text-xs leading-4 text-white/45">
-                  <span className="font-semibold text-white">/explain</span>{" "}
-                  <span className="text-white/80">{prompts[activeIndex].topic}</span>,{" "}
-                  {prompts[activeIndex].rest}
-                </p>
-                <span
-                  aria-hidden="true"
-                  className="grid size-8 shrink-0 place-items-center rounded-full bg-[#c8203a] text-white"
-                >
-                  <ArrowRight className="size-4" />
-                </span>
-              </div>
-            </div>
+            <ShowcaseCarousel />
 
             <p className="m-0 mt-7 max-w-[320px] text-center text-2xl leading-tight text-white [font-family:var(--display)]">
               TEACH ANYTHING.
@@ -96,21 +34,6 @@ export default function AuthSectionTwo({
               <span className="text-[#ead0c9]">GET WATCHED.</span>
             </p>
 
-            <div className="mt-auto flex gap-2 pb-8 pt-8">
-              {prompts.map((_, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => setActiveIndex(index)}
-                  className={
-                    activeIndex === index
-                      ? "h-1 w-10 rounded-full bg-white p-0"
-                      : "h-1 w-4 rounded-full bg-white/35 p-0"
-                  }
-                  aria-label={`Show example ${index + 1}`}
-                />
-              ))}
-            </div>
           </div>
         </div>
 
@@ -119,39 +42,6 @@ export default function AuthSectionTwo({
         </div>
       </div>
     </section>
-  );
-}
-
-function ImageTile({
-  src,
-  active,
-  className,
-}: {
-  src: string;
-  active: boolean;
-  className: string;
-}) {
-  return (
-    <div className={`${className} relative overflow-visible rounded-md ${active ? "z-10" : "z-0"}`}>
-      <img
-        src={src}
-        alt=""
-        className={`h-full w-full rounded-md object-cover transition-opacity duration-700 ${active ? "opacity-100" : "opacity-40"}`}
-      />
-      <FocusCorners active={active} />
-    </div>
-  );
-}
-
-function FocusCorners({ active }: { active: boolean }) {
-  const baseClass = `pointer-events-none absolute h-4 w-4 border-white/60 transition-all duration-500 ease-out ${active ? "translate-x-0 translate-y-0 opacity-100" : "opacity-0"}`;
-  return (
-    <>
-      <div className={`${baseClass} -left-2 -top-2 border-l border-t ${active ? "" : "-translate-x-2 -translate-y-2"}`} />
-      <div className={`${baseClass} -right-2 -top-2 border-r border-t ${active ? "" : "translate-x-2 -translate-y-2"}`} />
-      <div className={`${baseClass} -bottom-2 -left-2 border-b border-l ${active ? "" : "-translate-x-2 translate-y-2"}`} />
-      <div className={`${baseClass} -bottom-2 -right-2 border-b border-r ${active ? "" : "translate-x-2 translate-y-2"}`} />
-    </>
   );
 }
 
