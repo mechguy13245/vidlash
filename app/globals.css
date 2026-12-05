@@ -2723,3 +2723,28 @@ textarea:focus {
     color: #fff1df;
   }
 }
+
+.google-button {
+  display: inline-flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+}
+.google-button:hover {
+  border-color: var(--ink);
+}
+.divider {
+  margin: 14px 0 !important;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}

@@ -48,3 +48,19 @@ export async function signup(form: FormData) {
   revalidatePath("/", "layout");
   redirect("/account");
 }
+
+export async function signInWithGoogle() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: new URL(
+        "/auth/callback",
+        process.env.NEXT_PUBLIC_SITE_URL!,
+      ).toString(),
+    },
+  });
+  if (error || !data.url)
+    redirect("/login?message=Google+sign-in+is+unavailable.+Try+again+later.");
+  redirect(data.url);
+}
