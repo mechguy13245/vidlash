@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
 import { SHOWCASE, clip, poster } from "@/lib/showcase";
 import { readMutedPref, setMutedPref, useMutedPref } from "@/lib/sound-pref";
 
@@ -88,8 +88,6 @@ export default function ShowcaseCarousel() {
       if (!next) v.play().catch(() => {});
     }
   };
-
-  const current = SHOWCASE[active];
 
   return (
     <div className="mt-8 flex w-full flex-col items-center">
@@ -183,18 +181,6 @@ export default function ShowcaseCarousel() {
         >
           <ChevronRight className="size-4" />
         </button>
-      </div>
-
-      <div className="mt-6 w-full rounded-[10px] border border-dashed border-white/15 px-5 py-4" aria-live="polite">
-        <div className="flex items-end gap-4">
-          <p className="m-0 line-clamp-3 flex-1 text-xs leading-4 text-white/45">
-            <span className="font-semibold text-white">/explain</span>{" "}
-            <span className="text-white/80">{current.topic}</span>, {current.detail}
-          </p>
-          <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#c8203a] text-white">
-            <ArrowRight className="size-4" />
-          </span>
-        </div>
       </div>
 
       <div className="mt-6 flex gap-2">
