@@ -1,4 +1,5 @@
-import Studio from "@/components/studio/studio";
+import StudioEntry from "@/components/canvas/client-entry";
+
 export default function Home() {
-  return <Studio />;
+  return <StudioEntry />;
 }

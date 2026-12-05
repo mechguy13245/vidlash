@@ -1,27 +1,24 @@
-# Vidlash Studio
+# VidLash Studio
 
-A video studio frontend built with Next.js App Router and TypeScript. Dark workspace with a script editor, portrait/landscape formats, three caption styles, an editable storyboard, scene image uploads, audio uploads, video preview, and a saved video library.
+VidLash turns any topic into a 30–60 second vertical explainer video taught by a character. The studio is a node canvas: Topic → Script → Character & voice → one node per scene → Render & export. See `../docs/build-plan.md` (outside this repo) for the full plan.
 
-## Studio frontend
+## Studio frontend (current state)
 
-- No AI keys or database are required for the homepage. The existing Supabase account setup remains separate.
-- Scripts are split deterministically into editable scenes. There is no automatic AI script, image, avatar, or voice generation yet.
-- Drafts and uploads live in browser IndexedDB. Save explicitly after editing. Settings includes JSON backup and restore. Browser data does not sync between devices.
-- Preview and video export share a Canvas renderer. Export uses the browser MediaRecorder API at 30 fps with slow image zoom and captions. It renders in real time, supports up to 3 minutes, and produces WebM or MP4 according to browser support. Keep the tab open during export.
-- Uploaded audio is included and cut at video end. No voice track is synthesized. Images are resized locally before saving.
-- No API endpoints, database migrations, paid credits, AI provider calls, or remote project storage were added for the studio.
-
-### Vercel
-
-Import this repository as a Next.js project. Use `npm run build` and the default Next.js output settings. The studio route works without environment variables. Add the existing Supabase environment variables only when using the account/auth routes. Future AI integrations must use server-side keys.
+- **Demo mode:** every AI step is simulated by `lib/canvas/mock-engine.ts`, which has the same shape as the planned Mastra agents and the scene workflow. No model or paid API is called.
+- **Canvas:** React Flow (`@xyflow/react` v13) with fixed left-to-right edges. Node positions and the whole project are saved in localStorage (`vidlash-canvas-v1`) through a Zustand store (`lib/canvas/store.ts`).
+- **Scene regeneration:** each scene stores a hash of its inputs (dialogue, visual cue, character and voice). If the inputs change, only that scene is marked out of date and needs regenerating.
+- **Hybrid lip-sync:** only the hook and the outro get a talking clip. Credit costs in `lib/canvas/presets.ts` are placeholders until the Milestone 0 cost measurements.
+- **Previews:** the voice preview uses the browser's speech engine. The export node's preview player is a stand-in for the Remotion Player. MP4 rendering is not connected yet.
+- **Legacy code removed:** the earlier browser-only studio (`components/studio`, `lib/studio`) has been deleted. Its old styles still live in `app/globals.css` and can be pruned later.
 
 ### Frontend structure
 
-- `components/studio/studio.tsx` — editor, library, settings, and export UI.
-- `components/studio/icon.tsx` — original inline SVG interface icons.
-- `lib/studio/project.ts` — typed scene model, script splitting, IndexedDB, image resizing.
-- `lib/studio/render.ts` — shared canvas painter and local video encoder.
-- `public/studio/` — sample photography from Unsplash ([forest](https://images.unsplash.com/photo-1441974231531-c6227db76b6e), [mountain](https://images.unsplash.com/photo-1464822759023-fed622ff2c3b)). These are sample assets, not generated project images.
+- `components/canvas/canvas-app.tsx`: canvas, top bar, toast.
+- `components/canvas/*-node.tsx`: the five node types.
+- `components/canvas/preview-player.tsx`: 9:16 preview with word-by-word captions.
+- `components/canvas/canvas.css`: canvas styles (`vc-` prefix).
+- `lib/canvas/`: types, presets, store, and the mock engine.
+- `public/studio/`: sample Unsplash photos used as placeholder scene visuals.
 
 ## Existing Supabase setup
 
