@@ -29,19 +29,10 @@ export async function signup(form: FormData) {
   const data = credentials(form, "/signup");
   if (data.password.length < 8)
     redirect("/signup?message=Use+a+password+with+at+least+8+characters.");
-  if (form.get("terms") !== "on")
-    redirect("/signup?message=Please+accept+the+Terms+and+Privacy+Policy.");
-  const fullName = [form.get("firstName"), form.get("lastName")]
-    .map((v) => String(v ?? "").trim())
-    .filter(Boolean)
-    .join(" ")
-    .slice(0, 120);
   const supabase = await createClient();
   const { data: result, error } = await supabase.auth.signUp({
     ...data,
     options: {
-      // Read by the handle_new_user trigger to fill profiles.full_name.
-      data: fullName ? { full_name: fullName } : undefined,
       emailRedirectTo: new URL(
         "/auth/confirm",
         process.env.NEXT_PUBLIC_SITE_URL!,

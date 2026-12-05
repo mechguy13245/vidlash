@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
 import ShowcaseCarousel from "./showcase-carousel";
 import { savePendingTopic } from "@/lib/pending-topic";
@@ -92,12 +92,6 @@ function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; 
       </div>
 
       <form className="flex flex-col gap-5 text-left">
-        {signingUp && (
-          <div className="grid gap-5 sm:grid-cols-2">
-            <FieldBox label="First name" name="firstName" autoComplete="given-name" />
-            <FieldBox label="Last name" name="lastName" autoComplete="family-name" />
-          </div>
-        )}
         <FieldBox label="Email" name="email" type="email" autoComplete="email" required />
         <FieldBox
           label="Password"
@@ -108,13 +102,6 @@ function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; 
           minLength={signingUp ? 8 : undefined}
         />
 
-        {signingUp && (
-          <div className="flex flex-col gap-3 pt-2 text-xs leading-4 text-black/45 sm:text-[13px]">
-            <CheckboxLine name="terms" required>
-              I agree to the VidLash Terms of Service and Privacy Policy.
-            </CheckboxLine>
-          </div>
-        )}
 
         {message && (
           <p role="status" className="m-0 rounded-[8px] bg-[#f4e6df] px-4 py-3 text-sm text-[#211a17]">
@@ -128,6 +115,11 @@ function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; 
         >
           {signingUp ? "Create account" : "Sign in"}
         </button>
+        {signingUp && (
+          <p className="m-0 text-center text-xs text-black/45">
+            By continuing, you agree to the VidLash Terms of Service and Privacy Policy.
+          </p>
+        )}
       </form>
 
       <p className="m-0 mt-6 text-sm text-[#786b63]">
@@ -167,54 +159,17 @@ function FieldBox({
   required?: boolean;
   minLength?: number;
 }) {
-  const [value, setValue] = useState("");
   return (
-    <label className="m-0 flex h-11 cursor-text items-center justify-between gap-4 rounded-[8px] border border-black/20 bg-white px-4 text-base leading-none focus-within:border-[#211a17]">
-      <input
-        type={type}
-        name={name}
-        value={value}
-        aria-label={label}
-        autoComplete={autoComplete}
-        required={required}
-        minLength={minLength}
-        onChange={(event) => setValue(event.target.value)}
-        className="m-0 h-full w-auto min-w-0 flex-1 truncate rounded-none border-0 bg-transparent p-0 text-[#211a17] shadow-none outline-none focus:shadow-none"
-      />
-      {!value && <span className="pointer-events-none shrink-0 text-black/45">{label}</span>}
-    </label>
-  );
-}
-
-function CheckboxLine({
-  children,
-  name,
-  required,
-}: {
-  children: ReactNode;
-  name: string;
-  required?: boolean;
-}) {
-  return (
-    <label className="m-0 flex items-start gap-3 text-xs font-normal text-black/55">
-      <span className="relative mt-0.5 size-3 shrink-0">
-        <input
-          type="checkbox"
-          name={name}
-          required={required}
-          className="peer m-0 size-full appearance-none rounded-[2px] border border-black/25 bg-white p-0 checked:border-[#211a17] checked:bg-[#211a17]"
-        />
-        <svg
-          viewBox="0 0 12 12"
-          className="pointer-events-none absolute inset-0 hidden size-full p-px text-white peer-checked:block"
-          fill="none"
-          aria-hidden="true"
-        >
-          <path d="M3 6.2 5 8.1 9 3.9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </span>
-      <span>{children}</span>
-    </label>
+    <input
+      type={type}
+      name={name}
+      aria-label={label}
+      placeholder={label}
+      autoComplete={autoComplete}
+      required={required}
+      minLength={minLength}
+      className="m-0 h-11 w-full rounded-[8px] border border-black/20 bg-white px-4 text-left text-base text-[#211a17] shadow-none outline-none placeholder:text-black/45 focus:border-[#211a17]"
+    />
   );
 }
 

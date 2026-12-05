@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Volume2, VolumeX } from "lucide-react";
 import { SHOWCASE, clip, poster } from "@/lib/showcase";
+import { readMutedPref, setMutedPref, useMutedPref } from "@/lib/sound-pref";
 
 /** Seconds of each Short to play before moving to the next one. */
 const SEGMENT = 14;
@@ -21,17 +22,21 @@ function offset(index: number, active: number) {
  * advances to the next Short when its segment ends. Browsers refuse audible
  * autoplay before the visitor has interacted with the page, so in that case
  * it plays muted and turns the sound on at the first click or key press,
- * unless the visitor has muted it themselves.
+ * unless the visitor has muted it themselves. The mute choice is global
+ * (lib/sound-pref), so it carries across sign-in, sign-up and later visits.
  */
 export default function ShowcaseCarousel() {
   const [active, setActive] = useState(0);
-  const [muted, setMuted] = useState(false);
+  const muted = useMutedPref();
   const [blocked, setBlocked] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
-  const mutedRef = useRef(muted);
+  // Read straight from storage in effects, so the very first play already
+  // honours a mute chosen on another page.
+  const mutedRef = useRef(false);
   useEffect(() => {
     mutedRef.current = muted;
+    if (videoRef.current && muted) videoRef.current.muted = true;
   }, [muted]);
 
   const go = (step: number) => setActive((a) => (a + step + COUNT) % COUNT);
@@ -40,6 +45,7 @@ export default function ShowcaseCarousel() {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    mutedRef.current = readMutedPref();
     v.muted = mutedRef.current;
     v.play().catch(() => {
       v.muted = true;
@@ -74,7 +80,7 @@ export default function ShowcaseCarousel() {
   const toggleSound = () => {
     const next = !silent;
     setBlocked(false);
-    setMuted(next);
+    setMutedPref(next);
     mutedRef.current = next;
     const v = videoRef.current;
     if (v) {
