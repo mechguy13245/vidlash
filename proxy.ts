@@ -8,5 +8,5 @@ export async function proxy(request: NextRequest) {
 
 // The browser-only studio does not require an authentication session.
 export const config = {
-  matcher: ["/account/:path*", "/login", "/auth/:path*"],
+  matcher: ["/account/:path*", "/login", "/signup", "/auth/:path*"],
 };

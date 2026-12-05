@@ -18,6 +18,11 @@ VidLash turns any topic into a 30–60 second vertical explainer video taught by
 - `components/canvas/preview-player.tsx`: 9:16 preview with word-by-word captions.
 - `components/canvas/canvas.css`: canvas styles (`vc-` prefix).
 - `lib/canvas/`: types, presets, store, and the mock engine.
+- `components/ui/`: shadcn-style UI components. `auth-section-2.tsx` is the sign-in and sign-up page (`/login`, `/signup`), with Google sign-in and email/password.
+
+### Styling
+
+`app/globals.css` loads Tailwind v4's theme and utilities but **not** Preflight, so the existing pages keep their look. The original global styles are in `app/legacy.css`, imported into a `legacy` layer below Tailwind utilities, so Tailwind classes win in new components. shadcn's CLI hasn't been run; running `shadcn init` would rewrite `globals.css` and add Preflight, so review its changes first.
 - `public/studio/`: sample Unsplash photos used as placeholder scene visuals.
 
 ## Existing Supabase setup
