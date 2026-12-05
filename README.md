@@ -106,3 +106,7 @@ The database migration needs the real Postgres password. Authenticated database 
 The app matches the standalone `vidlash-landing` repository: warm paper `#faf7f2`, dusty rose `#ead0c9`, crimson `#c8203a`, and near-black ink `#211a17`. Archivo Black is served locally for the wordmark and display headings, with Geist for editor controls and body text. `components/brand.tsx` shares the wordmark across the studio and account routes.
 
 The welcome banner uses the same original rose film-studio artwork as the landing page (`public/studio/hero-studio.webp`). The favicon matches the landing page as well. The built-in bold caption preset uses crimson and Archivo Black in both preview and exported video. No Supabase credentials or database schema changes are involved in the branding update.
+
+## AI framework setup
+
+Mastra and LiteLLM have been initialized without sample agents or application logic. See [AI setup](docs/ai-setup.md) and [Mastra structure](mastra/README.md). Docker is required to run the separate LiteLLM gateway.

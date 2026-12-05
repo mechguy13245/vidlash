@@ -35,3 +35,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Mastra local build and runtime artifacts
+.mastra/
+*.db
+*.db-shm
+*.db-wal
+!.env.litellm.example

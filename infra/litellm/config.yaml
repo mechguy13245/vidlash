@@ -1,0 +1,6 @@
+# Add approved model aliases and provider environment variables here later.
+# No model/provider has been selected and no requests are sent by this setup.
+model_list: []
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
