@@ -1,3 +1,4 @@
+import { poster } from "@/lib/showcase";
 import type { CaptionStyle, Emotion, Scene, Tone } from "./types";
 
 export const TONES: { id: Tone; label: string; hint: string }[] = [
@@ -89,13 +90,14 @@ export const MUSIC_TRACKS = [
   { id: "tension", label: "Tension build" },
 ];
 
+/** Placeholder scene visuals: frames from the team's own example Shorts. */
 export const SCENE_IMAGES = [
-  "/studio/forest.jpg",
-  "/studio/mountain.jpg",
-  "/studio/city.jpg",
-  "/studio/ocean.jpg",
-  "/studio/space.jpg",
-  "/studio/hero-studio.webp",
+  poster("5S0woo3yfyg", 540, 960, 3),
+  poster("6fNRT8J063A", 540, 960, 3),
+  poster("MIMeRFku8RA", 540, 960, 1),
+  poster("nr_T6HCr4oM", 540, 960, 44),
+  poster("uSZt-kEO3a0", 540, 960, 3),
+  poster("e6hZ4KmvZt4", 540, 960, 3),
 ];
 
 export const WORDS_PER_SECOND = 2.5;

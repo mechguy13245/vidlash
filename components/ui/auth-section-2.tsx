@@ -5,13 +5,14 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
+import { poster } from "@/lib/showcase";
 
-// Local sample photography (Unsplash, see README) standing in for generated scenes.
+// Frames from the team's own example Shorts (Cloudinary), standing in for generated scenes.
 const images = [
-  "/studio/forest.jpg",
-  "/studio/city.jpg",
-  "/studio/space.jpg",
-  "/studio/ocean.jpg",
+  poster("6fNRT8J063A", 480, 600, 3),
+  poster("5S0woo3yfyg", 480, 360, 3),
+  poster("MIMeRFku8RA", 720, 360, 1),
+  poster("uSZt-kEO3a0", 480, 360, 3),
 ];
 
 // Each prompt describes the scene shown in the matching image tile.
