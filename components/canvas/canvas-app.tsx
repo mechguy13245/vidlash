@@ -17,6 +17,7 @@ import { useEffect, useMemo, useState } from "react";
 import Brand from "@/components/brand";
 import { sceneCost, scenesNeedingWork } from "@/lib/canvas/presets";
 import { sceneInputHash, useStudio } from "@/lib/canvas/store";
+import { takePendingTopic } from "@/lib/pending-topic";
 import CharacterNode from "./character-node";
 import ExportNode from "./export-node";
 import { Credits } from "./parts";
@@ -77,6 +78,11 @@ function buildEdges(sceneIds: string[], busy: Set<string>): Edge[] {
 }
 
 export default function CanvasApp() {
+  // A topic typed on the landing page (carried through sign-up) fills the brief.
+  useEffect(() => {
+    const topic = takePendingTopic();
+    if (topic) useStudio.getState().updateBrief({ topic });
+  }, []);
   const sceneKey = useStudio((s) => s.script?.scenes.map((sc) => sc.id).join(",") ?? "");
   const busyKey = useStudio(
     (s) =>

@@ -1,19 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
 import ShowcaseCarousel from "./showcase-carousel";
+import { savePendingTopic } from "@/lib/pending-topic";
 
 export type AuthMode = "signin" | "signup";
 
 export default function AuthSectionTwo({
   mode = "signup",
   message,
+  topic,
 }: {
   mode?: AuthMode;
   message?: string;
+  /** Topic typed on the landing page; the studio opens with it filled in. */
+  topic?: string;
 }) {
+  useEffect(() => {
+    if (topic) savePendingTopic(topic);
+  }, [topic]);
+
   return (
     <section className="min-h-screen bg-[#faf7f2] p-3 text-[#211a17] antialiased [font-synthesis:none]">
       <div className="grid min-h-[calc(100vh-1.5rem)] gap-6 lg:grid-cols-[0.94fr_1.06fr]">
@@ -38,14 +46,14 @@ export default function AuthSectionTwo({
         </div>
 
         <div className="flex items-center justify-center px-6 py-12 sm:px-10 lg:px-14 xl:px-20">
-          <AuthForm mode={mode} message={message} />
+          <AuthForm mode={mode} message={message} topic={topic} />
         </div>
       </div>
     </section>
   );
 }
 
-function AuthForm({ mode, message }: { mode: AuthMode; message?: string }) {
+function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; topic?: string }) {
   const signingUp = mode === "signup";
   return (
     <div className="mx-auto w-full max-w-[500px] text-center">
@@ -59,7 +67,15 @@ function AuthForm({ mode, message }: { mode: AuthMode; message?: string }) {
         {signingUp ? "Create an account" : "Welcome back"}
       </h1>
       <p className="m-0 mt-3 text-sm text-[#786b63]">
-        {signingUp ? "Your first explainer is a few clicks away." : "Sign in to keep making explainers."}
+        {topic ? (
+          <>
+            Your explainer on <strong className="text-[#211a17]">“{topic}”</strong> is one step away.
+          </>
+        ) : signingUp ? (
+          "Your first explainer is a few clicks away."
+        ) : (
+          "Sign in to keep making explainers."
+        )}
       </p>
 
       <form action={signInWithGoogle} className="mt-7">
