@@ -1,0 +1,196 @@
+"use client";
+
+/**
+ * Collapsible app sidebar (adapted from the Aceternity sidebar on 21st.dev).
+ * Desktop: a full panel that collapses to an icon rail with a toggle button.
+ * Mobile: a top bar with a menu button that slides the panel in.
+ */
+import { cn } from "@/lib/utils";
+import Link from "next/link";
+import React, { createContext, useContext, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Menu, X } from "lucide-react";
+
+export type SidebarItem = {
+  label: string;
+  icon: React.ReactNode;
+  /** Navigate to a page… */
+  href?: string;
+  /** …or run an action. */
+  onClick?: () => void;
+  active?: boolean;
+  badge?: string;
+  trailing?: React.ReactNode;
+};
+
+type SidebarContextProps = {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  animate: boolean;
+  mobileOpen: boolean;
+  setMobileOpen: (open: boolean) => void;
+};
+
+const SidebarContext = createContext<SidebarContextProps | undefined>(undefined);
+
+export const useSidebar = () => {
+  const context = useContext(SidebarContext);
+  if (!context) throw new Error("useSidebar must be used within a Sidebar");
+  return context;
+};
+
+export const Sidebar = ({
+  children,
+  open: openProp,
+  setOpen: setOpenProp,
+  animate = true,
+}: {
+  children: React.ReactNode;
+  open?: boolean;
+  setOpen?: (open: boolean) => void;
+  animate?: boolean;
+}) => {
+  const [openState, setOpenState] = useState(true);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const open = openProp ?? openState;
+  const setOpen = setOpenProp ?? setOpenState;
+  return (
+    <SidebarContext.Provider value={{ open, setOpen, animate, mobileOpen, setMobileOpen }}>
+      {children}
+    </SidebarContext.Provider>
+  );
+};
+
+export const SidebarBody = ({
+  className,
+  children,
+  mobileTitle,
+}: {
+  className?: string;
+  children: React.ReactNode;
+  /** Shown in the mobile top bar next to the menu button. */
+  mobileTitle?: React.ReactNode;
+}) => (
+  <>
+    <DesktopSidebar className={className}>{children}</DesktopSidebar>
+    <MobileSidebar className={className} title={mobileTitle}>
+      {children}
+    </MobileSidebar>
+  </>
+);
+
+export const DesktopSidebar = ({ className, children }: { className?: string; children: React.ReactNode }) => {
+  const { open, animate } = useSidebar();
+  return (
+    <motion.aside
+      className={cn(
+        "hidden h-full shrink-0 flex-col overflow-hidden border-r border-[#e4d6cf] bg-[#fffaf2] px-3 py-4 md:flex",
+        className,
+      )}
+      initial={false}
+      animate={{ width: animate ? (open ? 264 : 68) : 264 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+    >
+      {children}
+    </motion.aside>
+  );
+};
+
+export const MobileSidebar = ({
+  className,
+  children,
+  title,
+}: {
+  className?: string;
+  children: React.ReactNode;
+  title?: React.ReactNode;
+}) => {
+  const { mobileOpen, setMobileOpen } = useSidebar();
+  return (
+    <div className="flex h-12 w-full shrink-0 items-center justify-between border-b border-[#e4d6cf] bg-[#fffaf2] px-4 md:hidden">
+      <div className="min-w-0">{title}</div>
+      <button
+        type="button"
+        aria-label="Open menu"
+        className="grid size-9 place-items-center rounded-lg text-[#211a17] hover:bg-[#f4e6df]"
+        onClick={() => setMobileOpen(true)}
+      >
+        <Menu className="size-5" />
+      </button>
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ x: "-100%", opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: "-100%", opacity: 0 }}
+            transition={{ duration: 0.25, ease: "easeInOut" }}
+            className={cn("fixed inset-0 z-[100] flex flex-col overflow-y-auto bg-[#fffaf2] p-5", className)}
+          >
+            <button
+              type="button"
+              aria-label="Close menu"
+              className="absolute right-4 top-4 z-50 grid size-9 place-items-center rounded-lg text-[#211a17] hover:bg-[#f4e6df]"
+              onClick={() => setMobileOpen(false)}
+            >
+              <X className="size-5" />
+            </button>
+            {children}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+};
+
+/** True when labels should show: the desktop panel is open, or the mobile panel is out. */
+export function useSidebarExpanded() {
+  const { open, animate, mobileOpen } = useSidebar();
+  return !animate || open || mobileOpen;
+}
+
+export const SidebarLink = ({ item, className }: { item: SidebarItem; className?: string }) => {
+  const { setMobileOpen } = useSidebar();
+  const expanded = useSidebarExpanded();
+  const classes = cn(
+    "group/sidebar relative m-0 flex h-10 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3 text-left font-[inherit] no-underline text-[15px] text-[#4a3f39] transition-colors hover:bg-[#f4e6df] hover:text-[#211a17]",
+    item.active && "bg-[#f4e6df] font-semibold text-[#211a17] ring-1 ring-[#ead0c9]",
+    className,
+  );
+  const content = (
+    <>
+      <span className={cn("flex shrink-0 items-center", item.active ? "text-[#c8203a]" : "text-[#786b63]")}>{item.icon}</span>
+      <motion.span
+        initial={false}
+        animate={{ opacity: expanded ? 1 : 0 }}
+        className={cn("flex-1 whitespace-pre transition-transform duration-150 group-hover/sidebar:translate-x-0.5", !expanded && "hidden")}
+      >
+        {item.label}
+      </motion.span>
+      {expanded && item.badge && (
+        <span className="rounded-full bg-[#c8203a] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">{item.badge}</span>
+      )}
+      {expanded && item.trailing}
+    </>
+  );
+  const label = expanded ? undefined : item.label;
+  if (item.href) {
+    return (
+      <Link href={item.href} className={classes} title={label} aria-current={item.active ? "page" : undefined} onClick={() => setMobileOpen(false)}>
+        {content}
+      </Link>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={classes}
+      title={label}
+      onClick={() => {
+        setMobileOpen(false);
+        item.onClick?.();
+      }}
+    >
+      {content}
+    </button>
+  );
+};

@@ -1,0 +1,13 @@
+import { Inngest } from "inngest";
+
+/**
+ * Locally, run the Inngest dev server (`npm run inngest:dev`) and set
+ * INNGEST_DEV=1. In production set INNGEST_EVENT_KEY and INNGEST_SIGNING_KEY.
+ */
+export const inngest = new Inngest({ id: "vidlash" });
+
+export const EVENTS = {
+  scriptRequested: "vidlash/script.requested",
+  hookSelected: "vidlash/hook.selected",
+  videoRequested: "vidlash/video.requested",
+} as const;

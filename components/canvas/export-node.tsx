@@ -1,104 +1,99 @@
 "use client";
 import { memo } from "react";
-import { CAPTION_STYLES, COST, MUSIC_TRACKS } from "@/lib/canvas/presets";
-import { sceneInputHash, useStudio } from "@/lib/canvas/store";
+import { CAPTION_STYLES, PRESETS, videoCost } from "@/lib/canvas/presets";
+import { useStudio, videoInputHash } from "@/lib/canvas/store";
 import { Chips, Credits, NodeShell } from "./parts";
-import PreviewPlayer from "./preview-player";
 
-function ExportNode() {
+/**
+ * The last step. "Make my video" approves the script and character; the
+ * voice, visuals and the final MP4 are made only then, in one job.
+ */
+function FinalVideoNode() {
   const script = useStudio((s) => s.script);
   const character = useStudio((s) => s.character);
-  const voice = useStudio((s) => s.voice);
   const settings = useStudio((s) => s.exportSettings);
   const setExport = useStudio((s) => s.setExport);
+  const video = useStudio((s) => s.video);
+  const makeVideo = useStudio((s) => s.makeVideo);
+  const credits = useStudio((s) => s.credits);
 
   const scenes = script?.scenes ?? [];
-  const ready = scenes.filter(
-    (s) => s.status === "ready" && s.generatedHash === sceneInputHash(s, character, voice),
-  );
-  const allReady = scenes.length > 0 && ready.length === scenes.length;
-  const previewable = scenes.length > 0 && scenes.every((s) => s.status === "ready");
+  const cost = videoCost(scenes.length);
+  const making = video.status === "making";
+  const current = videoInputHash(script, character, settings.captionStyle);
+  const ready = video.status === "ready" && video.url;
+  const stale = ready && video.madeFor !== current;
+  const blocked = character.kind === "custom" && !character.consent;
+  const empty = scenes.some((s) => !s.dialogue.trim());
+  const who = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId)?.name : character.name;
 
   return (
-    <NodeShell
-      step="05"
-      title="Render & export"
-      output={false}
-      tone={allReady ? "ready" : "default"}
-      badge="9:16"
-    >
-      <div className="vc-row vc-meta">
-        <span>Scenes ready</span>
-        <strong>
-          {ready.length}/{scenes.length || "–"}
-        </strong>
-      </div>
-
-      {previewable ? (
-        <PreviewPlayer scenes={scenes} character={character} settings={settings} />
+    <NodeShell step="04" title="Final video" output={false} tone={making ? "busy" : ready && !stale ? "ready" : "default"} badge="9:16">
+      {ready ? (
+        <div className="vc-final">
+          <video key={video.url} src={video.url} poster={video.poster} controls playsInline className="nodrag" />
+        </div>
       ) : (
         <div className="vc-empty vc-empty-screen">
-          <strong>Preview appears here</strong>
-          <span>Generate every scene to watch the full cut.</span>
+          {making ? (
+            <>
+              <strong>{video.stage ? `${video.stage.charAt(0).toUpperCase()}${video.stage.slice(1)}…` : "Starting…"}</strong>
+              <div className="vc-progress" aria-label="Video progress">
+                <span style={{ width: `${Math.max(4, video.progress)}%` }} />
+              </div>
+              <span>Voice, visuals and captions are being made. This takes a minute or two.</span>
+            </>
+          ) : (
+            <>
+              <strong>Your video appears here</strong>
+              <span>{script ? "Happy with the script and character? Make the video." : "Write a script first."}</span>
+            </>
+          )}
+        </div>
+      )}
+
+      {script && (
+        <div className="vc-row vc-meta">
+          <span>
+            {scenes.length} scenes · {who ?? "Character"}
+          </span>
+          <strong>{settings.captionStyle === "pop" ? "Bold Pop" : settings.captionStyle === "hormozi" ? "Hormozi" : "Minimal"}</strong>
         </div>
       )}
 
       <span className="vc-label">Captions</span>
-      <Chips
-        label="Caption style"
-        value={settings.captionStyle}
-        options={CAPTION_STYLES}
-        onChange={(captionStyle) => setExport({ captionStyle })}
-      />
+      <Chips label="Caption style" value={settings.captionStyle} options={CAPTION_STYLES} onChange={(captionStyle) => setExport({ captionStyle })} />
 
-      <div className="vc-row nodrag">
-        <label className="vc-check">
-          <input
-            type="checkbox"
-            checked={settings.music}
-            onChange={(e) => setExport({ music: e.target.checked })}
-          />
-          Background music
-        </label>
-        <select
-          className="vc-field vc-field-small"
-          aria-label="Music track"
-          disabled={!settings.music}
-          value={settings.musicTrack}
-          onChange={(e) => setExport({ musicTrack: e.target.value })}
-        >
-          {MUSIC_TRACKS.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
-      </div>
-      <label className="vc-label" htmlFor="vc-volume">
-        Music volume · {settings.volume}%
-      </label>
-      <input
-        id="vc-volume"
-        className="vc-range nodrag"
-        type="range"
-        min={0}
-        max={60}
-        step={5}
-        disabled={!settings.music}
-        value={settings.volume}
-        onChange={(e) => setExport({ volume: Number(e.target.value) })}
-      />
-
-      <button type="button" className="vc-primary nodrag" disabled title="Rendering connects in Milestone 5">
-        Render MP4 <Credits n={COST.render} />
+      <button
+        type="button"
+        className="vc-primary nodrag"
+        disabled={!script || making || blocked || empty || credits < cost || (Boolean(ready) && !stale)}
+        onClick={() => void makeVideo()}
+      >
+        {making ? "Making your video…" : ready && !stale ? "Video is up to date" : ready ? "Remake video" : "Make my video"}
+        {!making && script && (!ready || stale) && <Credits n={cost} />}
       </button>
-      <p className="vc-hint">
-        {allReady
-          ? "Final MP4 rendering connects with the backend. The preview above is the real layout."
-          : "Out-of-date or missing scenes must be generated before rendering."}
+      {ready && (
+        <a className="vc-secondary vc-download nodrag" href={downloadUrl(video.url!)} download>
+          ⬇ Download MP4{video.seconds ? ` · ${Math.round(video.seconds)}s` : ""}
+        </a>
+      )}
+      <p className={blocked || stale ? "vc-warn" : "vc-hint"}>
+        {blocked
+          ? "Confirm image rights in the Character node first."
+          : empty
+            ? "Every scene needs dialogue."
+            : stale
+              ? "You changed the script, character or captions since this video was made."
+              : "Making the video approves the script and character. The voice is chosen by the character."}
       </p>
     </NodeShell>
   );
 }
 
-export default memo(ExportNode);
+/** Cloudinary serves the file as an attachment with fl_attachment. */
+function downloadUrl(url: string) {
+  return url.includes("res.cloudinary.com") ? url.replace("/video/upload/", "/video/upload/fl_attachment/") : url;
+}
+
+export default memo(FinalVideoNode);

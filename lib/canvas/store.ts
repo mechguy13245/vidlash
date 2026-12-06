@@ -1,29 +1,19 @@
 "use client";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import * as engine from "./mock-engine";
-import {
-  COST,
-  MAX_SCENES,
-  MIN_SCENES,
-  PRESETS,
-  STARTING_CREDITS,
-  isTalkingScene,
-  sceneCost,
-  scenesNeedingWork,
-} from "./presets";
-import type {
-  Brief,
-  Character,
-  ExportSettings,
-  Project,
-  Scene,
-  Voice,
-} from "./types";
+import { hash } from "./hash";
+import * as api from "./api-engine";
+import { COST, MAX_SCENES, MIN_SCENES, PRESETS, STARTING_CREDITS, videoCost } from "./presets";
+import type { Brief, CaptionStyle, Character, ExportSettings, FinalVideo, Project, Scene, Script, Voice } from "./types";
 
 type XY = { x: number; y: number };
 
 type State = Project & {
+  /** Server-side project id for the generation API. */
+  projectId: string;
+  /** What the script pipeline is doing right now ("researching", "judging hooks", …). */
+  scriptStage: string;
+  video: FinalVideo;
   credits: number;
   positions: Record<string, XY>;
   toast: string;
@@ -33,49 +23,49 @@ type State = Project & {
   updateScene: (id: string, patch: Partial<Pick<Scene, "dialogue" | "visual">>) => void;
   addScene: (afterIndex: number) => void;
   removeScene: (id: string) => void;
+  rewriteScene: (id: string, instruction?: string) => Promise<void>;
   setCharacter: (character: Character) => void;
-  setVoice: (patch: Partial<Voice>) => void;
-  generateScene: (id: string) => Promise<void>;
-  generateAll: () => Promise<void>;
+  /** Approves the script and character and makes the final video. */
+  makeVideo: () => Promise<void>;
+  /** Picks up a video that was still rendering when the page was reloaded. */
+  resumeVideo: () => Promise<void>;
   setExport: (patch: Partial<ExportSettings>) => void;
   setPosition: (id: string, xy: XY) => void;
   dismissToast: () => void;
   reset: () => void;
 };
 
-function initial(): Project & { credits: number; positions: Record<string, XY>; toast: string } {
+const IDLE_VIDEO: FinalVideo = { status: "idle", stage: "", progress: 0 };
+
+function initial() {
   return {
+    projectId: crypto.randomUUID(),
+    scriptStage: "",
+    video: IDLE_VIDEO,
     title: "Untitled explainer",
-    brief: { topic: "", duration: 30, tone: "funny", language: "en" },
-    scriptStatus: "idle",
+    brief: { topic: "", duration: 30, tone: "funny", language: "en" } as Brief,
+    scriptStatus: "idle" as const,
     script: null,
-    character: { kind: "preset", presetId: PRESETS[0].id },
-    voice: { voiceId: PRESETS[0].voiceId, speed: 1, emotion: "deadpan" },
-    exportSettings: {
-      captionStyle: "pop",
-      music: true,
-      musicTrack: "lofi",
-      volume: 25,
-    },
+    character: { kind: "preset", presetId: PRESETS[0].id } as Character,
+    voice: voiceFor({ kind: "preset", presetId: PRESETS[0].id }),
+    exportSettings: { captionStyle: "pop", music: false, musicTrack: "lofi", volume: 25 } as ExportSettings,
     credits: STARTING_CREDITS,
     positions: {},
     toast: "",
   };
 }
 
-/** Everything that changes a scene's output. If this changes, the scene is stale. */
-export function sceneInputHash(
-  scene: Scene,
-  character: Character,
-  voice: Voice,
-) {
-  const who =
-    character.kind === "preset" ? character.presetId : `custom:${character.name}:${character.image.length}`;
-  return String(
-    engine.hash(
-      [scene.dialogue, scene.visual, who, voice.voiceId, voice.speed, voice.emotion].join("|"),
-    ),
-  );
+/** Each character has a fixed voice (no voice controls in the product). */
+export function voiceFor(character: Character): Voice {
+  const preset = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId) : undefined;
+  return { voiceId: preset?.voiceId ?? "narrator", speed: 1, emotion: "upbeat" };
+}
+
+/** Everything the final video depends on. If this changes, the video is out of date. */
+export function videoInputHash(script: Script | null, character: Character, captionStyle: CaptionStyle) {
+  if (!script) return "";
+  const who = character.kind === "preset" ? character.presetId : `custom:${character.name}:${character.image.length}`;
+  return String(hash([...script.scenes.map((s) => `${s.dialogue}§${s.visual}`), who, captionStyle].join("|")));
 }
 
 export const useStudio = create<State>()(
@@ -83,59 +73,24 @@ export const useStudio = create<State>()(
     (set, get) => {
       const patchScene = (id: string, patch: Partial<Scene>) =>
         set((s) =>
-          s.script
-            ? {
-                script: {
-                  ...s.script,
-                  scenes: s.script.scenes.map((sc) =>
-                    sc.id === id ? { ...sc, ...patch } : sc,
-                  ),
-                },
-              }
-            : {},
+          s.script ? { script: { ...s.script, scenes: s.script.scenes.map((sc) => (sc.id === id ? { ...sc, ...patch } : sc)) } } : {},
         );
 
-      const run = async (id: string) => {
-        const { script, character, voice } = get();
-        const scenes = script?.scenes ?? [];
-        const index = scenes.findIndex((s) => s.id === id);
-        if (index < 0) return;
-        const scene = scenes[index];
-        const cost = sceneCost(index, scenes.length);
-        if (character.kind === "custom" && !character.consent) {
-          set({ toast: "Confirm image rights in the Character node first." });
-          patchScene(id, { status: scene.generatedHash ? "ready" : "idle" });
-          return;
-        }
-        if (get().credits < cost) {
-          set({ toast: "Not enough credits for that scene." });
-          patchScene(id, { status: scene.generatedHash ? "ready" : "idle" });
-          return;
-        }
-        set((s) => ({ credits: s.credits - cost }));
-        const inputHash = sceneInputHash(scene, character, voice);
-        patchScene(id, { status: "generating", progress: 5, error: undefined });
+      const follow = async (runId: string, madeFor: string, cost: number) => {
         try {
-          const result = await engine.generateScene(
-            scene,
-            {
-              talking: isTalkingScene(index, scenes.length),
-              speed: voice.speed,
-              seed: `${scene.visual}${index}`,
-            },
-            (stage, progress) => patchScene(id, { stage, progress }),
+          const out = await api.waitForVideo(runId, (stage, progress) =>
+            set((s) => (s.video.runId === runId ? { video: { ...s.video, stage, progress } } : {})),
           );
-          if (!get().script?.scenes.some((s) => s.id === id)) return;
-          patchScene(id, {
-            ...result,
-            status: "ready",
-            stage: undefined,
-            progress: 100,
-            generatedHash: inputHash,
-          });
-        } catch {
-          set((s) => ({ credits: s.credits + cost, toast: "A scene failed. Credits refunded." }));
-          patchScene(id, { status: "failed", stage: undefined, error: "Generation failed" });
+          if (get().video.runId !== runId) return;
+          set({ video: { status: "ready", stage: "", progress: 100, runId, madeFor, url: out.videoUrl, poster: out.posterUrl ?? undefined, seconds: out.seconds } });
+        } catch (error) {
+          if (get().video.runId !== runId) return;
+          const message = error instanceof api.ApiError ? error.message : "The video failed.";
+          set((s) => ({
+            credits: s.credits + cost,
+            video: { ...IDLE_VIDEO, status: "failed", error: message },
+            toast: `${message} Credits refunded.`,
+          }));
         }
       };
 
@@ -150,23 +105,24 @@ export const useStudio = create<State>()(
             set({ toast: "Not enough credits to write a script." });
             return;
           }
-          set({ scriptStatus: "writing", credits: s.credits - COST.script });
+          set({ scriptStatus: "writing", scriptStage: "queued", credits: s.credits - COST.script });
           try {
-            const script = await engine.generateScript(get().brief);
+            const { projectId, brief, character, voice } = get();
+            const script = await api.generateScript({ projectId, brief, character, voice }, (scriptStage) => set({ scriptStage }));
             const version = (get().script?.version ?? 0) + 1;
             set((cur) => ({
               script: { ...script, version },
               scriptStatus: "ready",
-              title:
-                cur.title === "Untitled explainer" || cur.title === cur.script?.title
-                  ? script.title
-                  : cur.title,
+              scriptStage: "",
+              title: cur.title === "Untitled explainer" || cur.title === cur.script?.title ? script.title : cur.title,
             }));
-          } catch {
+          } catch (error) {
+            const message = error instanceof api.ApiError ? error.message : "Script writing failed.";
             set((cur) => ({
               scriptStatus: cur.script ? "ready" : "idle",
+              scriptStage: "",
               credits: cur.credits + COST.script,
-              toast: "Script writing failed. Credit refunded.",
+              toast: `${message} Credit refunded.`,
             }));
           }
         },
@@ -175,45 +131,59 @@ export const useStudio = create<State>()(
           set((s) => {
             if (!s.script || s.script.scenes.length >= MAX_SCENES) return {};
             const scenes = [...s.script.scenes];
-            scenes.splice(afterIndex + 1, 0, {
-              id: crypto.randomUUID(),
-              dialogue: "",
-              visual: "",
-              status: "idle",
-              progress: 0,
-            });
+            scenes.splice(afterIndex + 1, 0, { id: crypto.randomUUID(), dialogue: "", visual: "", status: "idle", progress: 0 });
             return { script: { ...s.script, scenes } };
           }),
         removeScene: (id) =>
           set((s) => {
             if (!s.script || s.script.scenes.length <= MIN_SCENES) return {};
-            return {
-              script: {
-                ...s.script,
-                scenes: s.script.scenes.filter((sc) => sc.id !== id),
-              },
-            };
+            return { script: { ...s.script, scenes: s.script.scenes.filter((sc) => sc.id !== id) } };
           }),
-        setCharacter: (character) => set({ character }),
-        setVoice: (patch) => set((s) => ({ voice: { ...s.voice, ...patch } })),
-        generateScene: (id) => run(id),
-        generateAll: async () => {
-          const { script, character, voice } = get();
+        rewriteScene: async (id, instruction = "") => {
+          const { script, projectId } = get();
           if (!script) return;
-          const todo = scenesNeedingWork(script.scenes, (sc) =>
-            sceneInputHash(sc, character, voice),
-          ).map((sc) => sc.id);
-          todo.forEach((id) => patchScene(id, { status: "queued", progress: 0 }));
-          const queue = [...todo];
-          const worker = async () => {
-            while (queue.length) await run(queue.shift()!);
-          };
-          await Promise.all([worker(), worker(), worker()]);
+          try {
+            const { scene } = await api.rewriteScene({ projectId, sceneId: id, instruction, scenes: script.scenes });
+            patchScene(id, { dialogue: scene.dialogue, onScreenText: scene.on_screen_text, emphasis: scene.caption_emphasis });
+          } catch (error) {
+            set({ toast: error instanceof api.ApiError ? error.message : "Rewrite failed." });
+          }
         },
-        setExport: (patch) =>
-          set((s) => ({ exportSettings: { ...s.exportSettings, ...patch } })),
-        setPosition: (id, xy) =>
-          set((s) => ({ positions: { ...s.positions, [id]: xy } })),
+        setCharacter: (character) => set({ character, voice: voiceFor(character) }),
+        makeVideo: async () => {
+          const { script, character, exportSettings, projectId, credits, video } = get();
+          if (!script || video.status === "making") return;
+          if (character.kind === "custom" && !character.consent) {
+            set({ toast: "Confirm image rights in the Character node first." });
+            return;
+          }
+          if (script.scenes.some((s) => !s.dialogue.trim())) {
+            set({ toast: "Every scene needs dialogue." });
+            return;
+          }
+          const cost = videoCost(script.scenes.length);
+          if (credits < cost) {
+            set({ toast: "Not enough credits for this video." });
+            return;
+          }
+          const madeFor = videoInputHash(script, character, exportSettings.captionStyle);
+          set({ credits: credits - cost, video: { status: "making", stage: "starting", progress: 2, madeFor, cost } });
+          try {
+            const runId = await api.startVideo({ projectId, character, captionStyle: exportSettings.captionStyle, scenes: script.scenes });
+            set((s) => ({ video: { ...s.video, runId } }));
+            await follow(runId, madeFor, cost);
+          } catch (error) {
+            const message = error instanceof api.ApiError ? error.message : "The video failed to start.";
+            set((s) => ({ credits: s.credits + cost, video: { ...IDLE_VIDEO, status: "failed", error: message }, toast: `${message} Credits refunded.` }));
+          }
+        },
+        resumeVideo: async () => {
+          const { video } = get();
+          if (video.status === "making" && video.runId) await follow(video.runId, video.madeFor ?? "", video.cost ?? 0);
+          else if (video.status === "making") set({ video: IDLE_VIDEO });
+        },
+        setExport: (patch) => set((s) => ({ exportSettings: { ...s.exportSettings, ...patch } })),
+        setPosition: (id, xy) => set((s) => ({ positions: { ...s.positions, [id]: xy } })),
         dismissToast: () => set({ toast: "" }),
         reset: () => set({ ...initial() }),
       };
@@ -221,35 +191,27 @@ export const useStudio = create<State>()(
     {
       name: "vidlash-canvas-v1",
       partialize: (s) => ({
+        projectId: s.projectId,
         title: s.title,
         brief: s.brief,
         scriptStatus: s.scriptStatus,
         script: s.script,
         character: s.character,
         voice: s.voice,
+        video: s.video,
         exportSettings: s.exportSettings,
         credits: s.credits,
         positions: s.positions,
       }),
-      // Work in flight cannot survive a reload: settle it back to a resting state.
+      // A script mid-write cannot survive a reload; a video mid-render is resumed by resumeVideo().
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
-        const script = p.script
-          ? {
-              ...p.script,
-              scenes: p.script.scenes.map((sc) =>
-                sc.status === "generating" || sc.status === "queued"
-                  ? { ...sc, status: sc.generatedHash ? ("ready" as const) : ("idle" as const), stage: undefined, progress: sc.generatedHash ? 100 : 0 }
-                  : sc,
-              ),
-            }
-          : null;
         return {
           ...current,
           ...p,
-          script,
-          scriptStatus:
-            p.scriptStatus === "writing" ? (script ? "ready" : "idle") : (p.scriptStatus ?? current.scriptStatus),
+          voice: voiceFor(p.character ?? current.character),
+          video: p.video ?? IDLE_VIDEO,
+          scriptStatus: p.scriptStatus === "writing" ? (p.script ? "ready" : "idle") : (p.scriptStatus ?? current.scriptStatus),
         };
       },
     },

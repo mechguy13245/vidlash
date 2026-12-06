@@ -1,5 +1,5 @@
 import { poster } from "@/lib/showcase";
-import type { CaptionStyle, Emotion, Scene, Tone } from "./types";
+import type { CaptionStyle, Tone } from "./types";
 
 export const TONES: { id: Tone; label: string; hint: string }[] = [
   { id: "funny", label: "Funny", hint: "Sarcastic, punchy, a joke per scene" },
@@ -53,27 +53,6 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-/** Browser speech settings used only for the demo voice preview. */
-export const VOICES: {
-  id: string;
-  label: string;
-  pitch: number;
-  rate: number;
-}[] = [
-  { id: "deadpan", label: "Deadpan Dad", pitch: 0.85, rate: 1 },
-  { id: "bright", label: "Bright & Bouncy", pitch: 1.45, rate: 1.08 },
-  { id: "gravel", label: "Gravel Whisper", pitch: 0.55, rate: 0.9 },
-  { id: "wise", label: "Calm Elder", pitch: 0.9, rate: 0.92 },
-  { id: "narrator", label: "Clean Narrator", pitch: 1, rate: 1 },
-];
-
-export const EMOTIONS: { id: Emotion; label: string }[] = [
-  { id: "calm", label: "Calm" },
-  { id: "upbeat", label: "Upbeat" },
-  { id: "deadpan", label: "Deadpan" },
-  { id: "dramatic", label: "Dramatic" },
-];
-
 export const CAPTION_STYLES: {
   id: CaptionStyle;
   label: string;
@@ -82,12 +61,6 @@ export const CAPTION_STYLES: {
   { id: "pop", label: "Bold Pop", wordsPerPage: 3 },
   { id: "hormozi", label: "Hormozi", wordsPerPage: 2 },
   { id: "minimal", label: "Minimal", wordsPerPage: 6 },
-];
-
-export const MUSIC_TRACKS = [
-  { id: "lofi", label: "Lo-fi study" },
-  { id: "upbeat", label: "Upbeat pop" },
-  { id: "tension", label: "Tension build" },
 ];
 
 /** Placeholder scene visuals: frames from the team's own example Shorts. */
@@ -107,27 +80,19 @@ export const STARTING_CREDITS = 120;
 
 /**
  * Placeholder credit prices. Replace with real numbers after the
- * Milestone 0 cost measurements (see docs/build-plan.md §5).
+ * Milestone 0 cost measurements (see docs/build-plan.md §5). No lip-sync
+ * (build-plan §10), so a scene is just voice + one image.
  */
 export const COST = {
   script: 1,
   voice: 1,
   visuals: 2,
-  talkingClip: 8,
   render: 2,
 };
 
-/** Hybrid lip-sync: only the hook and the outro get a talking clip. */
-export function isTalkingScene(index: number, total: number) {
-  return index === 0 || index === total - 1;
-}
-
-export function sceneCost(index: number, total: number) {
-  return (
-    COST.voice +
-    COST.visuals +
-    (isTalkingScene(index, total) ? COST.talkingClip : 0)
-  );
+/** Credits for the whole final video. */
+export function videoCost(scenes: number) {
+  return scenes * (COST.voice + COST.visuals) + COST.render;
 }
 
 export function wordCount(text: string) {
@@ -136,16 +101,4 @@ export function wordCount(text: string) {
 
 export function estimateSeconds(text: string, speed = 1) {
   return Math.max(2, wordCount(text) / (WORDS_PER_SECOND * speed));
-}
-
-export function scenesNeedingWork(
-  scenes: Scene[],
-  hashOf: (s: Scene) => string,
-) {
-  return scenes.filter(
-    (s) =>
-      s.status !== "generating" &&
-      s.status !== "queued" &&
-      (s.status !== "ready" || s.generatedHash !== hashOf(s)),
-  );
 }

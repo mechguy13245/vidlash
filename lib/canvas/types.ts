@@ -1,3 +1,5 @@
+import type { StoryboardScene } from "@/lib/ai/schemas";
+
 export type Tone = "funny" | "eli5" | "fast" | "story";
 export type Duration = 30 | 60;
 export type CaptionStyle = "pop" | "minimal" | "hormozi";
@@ -28,6 +30,17 @@ export type Scene = {
   /** Hash of the inputs used for the last successful generation. */
   generatedHash?: string;
   error?: string;
+  /** From the script pipeline: the scene's beat, frame text and keyword(s). */
+  beat?: string;
+  onScreenText?: string;
+  emphasis?: string[];
+  /** Storyboard row (shot, camera, emotion, cue word) for the visual prompt. */
+  storyboard?: StoryboardScene;
+  /** The visual text the storyboard was made for; editing the visual drops it. */
+  storyboardVisual?: string;
+  /** Generated media URLs. */
+  audio?: string;
+  clip?: string;
 };
 
 export type Script = {
@@ -51,6 +64,21 @@ export type ExportSettings = {
   music: boolean;
   musicTrack: string;
   volume: number;
+};
+
+export type FinalVideo = {
+  status: "idle" | "making" | "ready" | "failed";
+  stage: string;
+  progress: number;
+  runId?: string;
+  /** videoInputHash of the script, character and caption style it was made from. */
+  madeFor?: string;
+  /** Credits held for this render, refunded if it fails. */
+  cost?: number;
+  url?: string;
+  poster?: string;
+  seconds?: number;
+  error?: string;
 };
 
 export type Project = {

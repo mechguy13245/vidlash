@@ -1,8 +1,8 @@
 "use client";
 import { memo, useState, type ChangeEvent } from "react";
-import { EMOTIONS, PRESETS, VOICES } from "@/lib/canvas/presets";
+import { PRESETS } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
-import { Avatar, Chips, NodeShell, speak } from "./parts";
+import { Avatar, NodeShell } from "./parts";
 
 async function resizeImage(file: File): Promise<string> {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024)
@@ -19,9 +19,7 @@ async function resizeImage(file: File): Promise<string> {
 
 function CharacterNode() {
   const character = useStudio((s) => s.character);
-  const voice = useStudio((s) => s.voice);
   const setCharacter = useStudio((s) => s.setCharacter);
-  const setVoice = useStudio((s) => s.setVoice);
   const [error, setError] = useState("");
 
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -32,18 +30,15 @@ function CharacterNode() {
       setError("");
       const image = await resizeImage(file);
       setCharacter({ kind: "custom", name: "My character", image, consent: false });
-      setVoice({ voiceId: "narrator" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read that image.");
     }
   };
 
   const custom = character.kind === "custom" ? character : null;
-  const sample =
-    "Okay, listen up. This is going to make a lot more sense in about sixty seconds.";
 
   return (
-    <NodeShell step="03" title="Character & voice" input={false}>
+    <NodeShell step="03" title="Character" input={false}>
       <div className="vc-presets nodrag">
         {PRESETS.map((p) => {
           const active = character.kind === "preset" && character.presetId === p.id;
@@ -55,7 +50,6 @@ function CharacterNode() {
               aria-pressed={active}
               onClick={() => {
                 setCharacter({ kind: "preset", presetId: p.id });
-                setVoice({ voiceId: p.voiceId });
               }}
             >
               <Avatar character={{ kind: "preset", presetId: p.id }} size={40} />
@@ -98,55 +92,9 @@ function CharacterNode() {
       </div>
       {error && <p className="vc-error">{error}</p>}
 
-      <label className="vc-label" htmlFor="vc-voice">
-        Voice
-      </label>
-      <div className="vc-row nodrag">
-        <select
-          id="vc-voice"
-          className="vc-field vc-field-small"
-          value={voice.voiceId}
-          onChange={(e) => setVoice({ voiceId: e.target.value })}
-        >
-          {VOICES.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="vc-secondary"
-          onClick={() => speak(sample, voice.voiceId, voice.speed)}
-        >
-          ▶ Preview
-        </button>
-      </div>
-
-      <label className="vc-label" htmlFor="vc-speed">
-        Speed · {voice.speed.toFixed(2)}×
-      </label>
-      <input
-        id="vc-speed"
-        className="vc-range nodrag"
-        type="range"
-        min={0.8}
-        max={1.25}
-        step={0.05}
-        value={voice.speed}
-        onChange={(e) => setVoice({ speed: Number(e.target.value) })}
-      />
-
-      <span className="vc-label">Emotion</span>
-      <Chips
-        label="Emotion"
-        value={voice.emotion}
-        options={EMOTIONS}
-        onChange={(emotion) => setVoice({ emotion })}
-      />
-      <p className="vc-hint">Preview uses your browser’s voice. Real voices arrive with the backend.</p>
+      <p className="vc-hint">Each character has its own voice. You’ll hear it in the final video.</p>
       {custom && !custom.consent && (
-        <p className="vc-warn">Confirm image rights before generating scenes.</p>
+        <p className="vc-warn">Confirm image rights before making the video.</p>
       )}
     </NodeShell>
   );

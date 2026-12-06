@@ -16,3 +16,7 @@ No agents, prompts, tools, workflows, scorers, API routes, or app integration ha
 Run `npm run mastra:dev` to start Mastra Studio on its default local port, 4111. `npm run mastra:build` validates the standalone Mastra build. Next.js continues to use the existing `dev` and `build` scripts.
 
 When models are added later, Mastra's `openai/...` model route will use the server-only `OPENAI_BASE_URL` and `OPENAI_API_KEY` environment variables. The base URL points to LiteLLM's `/v1` endpoint; the API key must be a LiteLLM access key.
+
+## Update (2026-12-06)
+
+The generation pipeline does not run through Mastra. The agents call Claude directly with the official Anthropic SDK (`lib/ai/`), and Inngest runs the long jobs (`lib/inngest/`). This keeps the Claude-native features the pipeline relies on: structured outputs, effort, prompt caching, web search and refusal fallbacks. See `docs/backend.md`. The Mastra scaffold is kept in case Mastra Studio or scorers are wanted for evaluation later.

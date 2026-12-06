@@ -1,7 +1,7 @@
 "use client";
 import { Handle, Position } from "@xyflow/react";
 import type { ReactNode } from "react";
-import { PRESETS, VOICES } from "@/lib/canvas/presets";
+import { PRESETS } from "@/lib/canvas/presets";
 import type { Character } from "@/lib/canvas/types";
 
 export function NodeShell({
@@ -77,21 +77,6 @@ export function characterName(character: Character) {
 }
 
 /** Demo-only voice preview with the browser's speech engine. */
-export function speak(text: string, voiceId: string, speed: number) {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
-  const v = VOICES.find((x) => x.id === voiceId) ?? VOICES[0];
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
-  u.pitch = v.pitch;
-  u.rate = v.rate * speed;
-  const english = window.speechSynthesis
-    .getVoices()
-    .find((voice) => voice.lang.startsWith("en"));
-  if (english) u.voice = english;
-  window.speechSynthesis.speak(u);
-  return true;
-}
 
 export function stopSpeaking() {
   if (typeof window !== "undefined" && "speechSynthesis" in window)

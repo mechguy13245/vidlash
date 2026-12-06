@@ -48,7 +48,7 @@ The supplied project URL, publishable key, and server-only secret key are saved 
 
 `DATABASE_URL` uses the supplied shared transaction pooler. Replace `[YOUR-PASSWORD]` with the database password, URL-encoding special characters in the password. A Supabase API secret key is separate from the Postgres password.
 
-`NEXT_PUBLIC_SITE_URL` is `http://localhost:3001`. Update it for deployment. New environments can start from `.env.example`.
+`NEXT_PUBLIC_SITE_URL` is `http://localhost:3001`. In production it is `https://app.vidlash.si`. New environments can start from `.env.example`.
 
 ## Database
 
@@ -73,7 +73,7 @@ Server-side profile reads and writes use Drizzle and always scope access to the 
 
 ## Auth configuration
 
-In the Supabase project’s Auth URL Configuration, use `http://localhost:3001` as the development Site URL and allow `http://localhost:3001/auth/confirm`. Add the production origin and callback when deploying.
+In the Supabase project’s Auth URL Configuration, use `http://localhost:3001` as the development Site URL and allow `http://localhost:3001/auth/confirm`. For production, set the Site URL to `https://app.vidlash.si` and allow `https://app.vidlash.si/auth/confirm`. Add `https://app.vidlash.si/**` too if Google sign-in redirects there.
 
 For the Confirm signup email template, use the supplied template in `supabase/auth/email/confirmation.html`, which points to:
 

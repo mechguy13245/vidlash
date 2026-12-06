@@ -12,16 +12,14 @@ import {
   type OnNodeDrag,
   type OnNodesChange,
 } from "@xyflow/react";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import Brand from "@/components/brand";
-import { sceneCost, scenesNeedingWork } from "@/lib/canvas/presets";
-import { sceneInputHash, useStudio } from "@/lib/canvas/store";
+import { videoCost } from "@/lib/canvas/presets";
+import { useStudio, videoInputHash } from "@/lib/canvas/store";
 import { takePendingTopic } from "@/lib/pending-topic";
+import AppSidebar from "./app-sidebar";
 import CharacterNode from "./character-node";
 import ExportNode from "./export-node";
 import { Credits } from "./parts";
-import SceneNode from "./scene-node";
 import ScriptNode from "./script-node";
 import TopicNode from "./topic-node";
 
@@ -29,29 +27,25 @@ const nodeTypes = {
   topic: TopicNode,
   script: ScriptNode,
   character: CharacterNode,
-  scene: SceneNode,
   export: ExportNode,
 };
 
-const COL = { topic: 0, script: 420, scene: 940, export: 1340 };
-const SCENE_GAP = 470;
+/** Topic → Script → (Character) → Final video. */
+const POSITIONS: Record<string, { x: number; y: number }> = {
+  topic: { x: 0, y: 0 },
+  character: { x: 0, y: 620 },
+  script: { x: 420, y: 0 },
+  export: { x: 940, y: 0 },
+};
 
-function defaults(id: string, sceneIndex = 0) {
-  if (id === "topic") return { x: COL.topic, y: 0 };
-  if (id === "character") return { x: COL.topic, y: 640 };
-  if (id === "script") return { x: COL.script, y: 0 };
-  if (id === "export") return { x: COL.export, y: 0 };
-  return { x: COL.scene, y: sceneIndex * SCENE_GAP };
-}
-
-function buildNodes(sceneIds: string[], prev: Node[]): Node[] {
+function buildNodes(prev: Node[]): Node[] {
   const saved = useStudio.getState().positions;
   const old = new Map(prev.map((n) => [n.id, n]));
-  const make = (id: string, type: string, data: Record<string, unknown> = {}, i = 0): Node => ({
+  const make = (id: string, type: string): Node => ({
     id,
     type,
-    data,
-    position: old.get(id)?.position ?? saved[id] ?? defaults(id, i),
+    data: {},
+    position: old.get(id)?.position ?? saved[id] ?? POSITIONS[id],
     selected: old.get(id)?.selected,
     dragHandle: ".vc-node-head",
   });
@@ -59,22 +53,32 @@ function buildNodes(sceneIds: string[], prev: Node[]): Node[] {
     make("topic", "topic"),
     make("character", "character"),
     make("script", "script"),
-    ...sceneIds.map((id, i) => make(id, "scene", { sceneId: id }, i)),
     make("export", "export"),
   ];
 }
 
-function buildEdges(sceneIds: string[], busy: Set<string>): Edge[] {
-  const edges: Edge[] = [{ id: "topic-script", source: "topic", target: "script" }];
-  sceneIds.forEach((id) => {
-    const animated = busy.has(id);
-    edges.push(
-      { id: `script-${id}`, source: "script", target: id, animated },
-      { id: `character-${id}`, source: "character", target: id, animated, className: "vc-edge-soft" },
-      { id: `${id}-export`, source: id, target: "export", animated },
-    );
-  });
-  return edges;
+function buildEdges(writing: boolean, making: boolean): Edge[] {
+  return [
+    {
+      id: "topic-script",
+      source: "topic",
+      target: "script",
+      animated: writing,
+    },
+    {
+      id: "script-export",
+      source: "script",
+      target: "export",
+      animated: making,
+    },
+    {
+      id: "character-export",
+      source: "character",
+      target: "export",
+      animated: making,
+      className: "vc-edge-soft",
+    },
+  ];
 }
 
 export default function CanvasApp() {
@@ -83,55 +87,56 @@ export default function CanvasApp() {
     const topic = takePendingTopic();
     if (topic) useStudio.getState().updateBrief({ topic });
   }, []);
-  const sceneKey = useStudio((s) => s.script?.scenes.map((sc) => sc.id).join(",") ?? "");
-  const busyKey = useStudio(
-    (s) =>
-      s.script?.scenes
-        .filter((sc) => sc.status === "generating" || sc.status === "queued")
-        .map((sc) => sc.id)
-        .join(",") ?? "",
-  );
-  const sceneIds = useMemo(() => (sceneKey ? sceneKey.split(",") : []), [sceneKey]);
-  const [nodes, setNodes] = useState<Node[]>(() => buildNodes(sceneIds, []));
-  const edges = useMemo(
-    () => buildEdges(sceneIds, new Set(busyKey ? busyKey.split(",") : [])),
-    [sceneIds, busyKey],
-  );
+  // A video that was rendering when the page was reloaded keeps going.
+  useEffect(() => {
+    void useStudio.getState().resumeVideo();
+  }, []);
+  const writing = useStudio((s) => s.scriptStatus === "writing");
+  const making = useStudio((s) => s.video.status === "making");
+  const [nodes, setNodes] = useState<Node[]>(() => buildNodes([]));
+  const edges = useMemo(() => buildEdges(writing, making), [writing, making]);
   const setPosition = useStudio((s) => s.setPosition);
 
-  // Rebuild nodes when scenes are added or removed, keeping positions and selection.
-  const [builtFor, setBuiltFor] = useState(sceneKey);
-  if (builtFor !== sceneKey) {
-    setBuiltFor(sceneKey);
-    setNodes((prev) => buildNodes(sceneIds, prev));
-  }
-
-  const onNodesChange: OnNodesChange = (changes) => setNodes((n) => changes.applyTo(n));
+  const onNodesChange: OnNodesChange = (changes) =>
+    setNodes((n) => changes.applyTo(n));
   const onNodeDragStop: OnNodeDrag = (_, __, dragged) =>
     dragged.forEach((n) => setPosition(n.id, n.position));
 
   return (
     <div className="vc-app">
-      <TopBar />
-      <div className="vc-canvas">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodeTypes={nodeTypes}
-          onNodesChange={onNodesChange}
-          onNodeDragStop={onNodeDragStop}
-          nodesConnectable={false}
-          deleteKeyCode={null}
-          fitView
-          fitViewOptions={{ padding: 0.15, maxZoom: 0.9 }}
-          minZoom={0.2}
-          maxZoom={1.5}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#d8bfb6" />
-          <Controls showInteractive={false} />
-          <MiniMap pannable zoomable nodeColor="#ead0c9" maskColor="rgba(250,247,242,.7)" />
-        </ReactFlow>
+      <AppSidebar />
+      <div className="vc-main">
+        <TopBar />
+        <div className="vc-canvas">
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            nodeTypes={nodeTypes}
+            onNodesChange={onNodesChange}
+            onNodeDragStop={onNodeDragStop}
+            nodesConnectable={false}
+            deleteKeyCode={null}
+            fitView
+            fitViewOptions={{ padding: 0.15, maxZoom: 0.9 }}
+            minZoom={0.2}
+            maxZoom={1.5}
+            proOptions={{ hideAttribution: true }}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={22}
+              size={1.4}
+              color="#d8bfb6"
+            />
+            <Controls showInteractive={false} />
+            <MiniMap
+              pannable
+              zoomable
+              nodeColor="#ead0c9"
+              maskColor="rgba(250,247,242,.7)"
+            />
+          </ReactFlow>
+        </div>
       </div>
       <Toast />
     </div>
@@ -144,73 +149,59 @@ function TopBar() {
   const credits = useStudio((s) => s.credits);
   const script = useStudio((s) => s.script);
   const character = useStudio((s) => s.character);
-  const voice = useStudio((s) => s.voice);
-  const generateAll = useStudio((s) => s.generateAll);
-  const reset = useStudio((s) => s.reset);
+  const captionStyle = useStudio((s) => s.exportSettings.captionStyle);
+  const video = useStudio((s) => s.video);
+  const makeVideo = useStudio((s) => s.makeVideo);
 
   const scenes = script?.scenes ?? [];
-  const todo = scenesNeedingWork(scenes, (sc) => sceneInputHash(sc, character, voice));
-  const cost = todo.reduce(
-    (n, sc) => n + sceneCost(scenes.indexOf(sc), scenes.length),
-    0,
-  );
+  const cost = videoCost(scenes.length);
   const blocked = character.kind === "custom" && !character.consent;
-  const empty = todo.some((sc) => !sc.dialogue.trim());
-  const busy = scenes.filter((sc) => sc.status === "generating" || sc.status === "queued").length;
-  const label = !scenes.length
-    ? "Generate scenes"
-    : busy
-      ? `Generating ${busy} scene${busy > 1 ? "s" : ""}…`
-      : todo.length
-        ? `Generate ${todo.length} scene${todo.length > 1 ? "s" : ""}`
-        : "All scenes ready";
+  const empty = scenes.some((sc) => !sc.dialogue.trim());
+  const making = video.status === "making";
+  const upToDate =
+    video.status === "ready" &&
+    video.madeFor === videoInputHash(script, character, captionStyle);
+  const label = making
+    ? "Making your video…"
+    : upToDate
+      ? "Video ready"
+      : "Make my video";
 
   return (
     <header className="vc-topbar">
-      <Link href="/" className="vc-topbar-brand" aria-label="VidLash studio">
-        <Brand />
-      </Link>
       <input
         className="vc-title"
         aria-label="Project title"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <span className="vc-demo" title="AI calls are simulated in this build">
-        Demo mode · AI simulated
-      </span>
+      <ProviderBadge />
       <div className="vc-topbar-actions">
-        <span className="vc-balance" title="Demo credit balance">
-          ◆ {credits} credits
-        </span>
         <button
           type="button"
           className="vc-primary vc-primary-small"
-          disabled={!todo.length || busy > 0 || blocked || empty || credits < cost}
+          disabled={
+            !scenes.length ||
+            making ||
+            upToDate ||
+            blocked ||
+            empty ||
+            credits < cost
+          }
           title={
             blocked
               ? "Confirm image rights in the Character node first"
               : empty
                 ? "Every scene needs dialogue"
-                : undefined
+                : !scenes.length
+                  ? "Write a script first"
+                  : undefined
           }
-          onClick={() => void generateAll()}
+          onClick={() => void makeVideo()}
         >
           {label}
-          {todo.length > 0 && !busy && <Credits n={cost} />}
+          {scenes.length > 0 && !making && !upToDate && <Credits n={cost} />}
         </button>
-        <button
-          type="button"
-          className="vc-ghost"
-          onClick={() => {
-            if (window.confirm("Start a new project? This clears the current canvas.")) reset();
-          }}
-        >
-          New
-        </button>
-        <Link href="/account" className="vc-ghost">
-          Account
-        </Link>
       </div>
     </header>
   );
@@ -232,5 +223,34 @@ function Toast() {
         ×
       </button>
     </div>
+  );
+}
+
+type Health = { llm: string; voice: string; visuals: string };
+
+/** Shows which parts of generation are simulated (no provider key configured). */
+function ProviderBadge() {
+  const [health, setHealth] = useState<Health | null>(null);
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setHealth)
+      .catch(() => setHealth(null));
+  }, []);
+  if (!health) return null;
+  const mocked = [
+    health.llm === "mock" && "script",
+    health.voice === "mock" && "voice",
+    health.visuals === "mock" && "visuals",
+  ].filter(Boolean);
+  if (!mocked.length) return null;
+  return (
+    <span
+      className="vc-demo"
+      title={`No provider key configured for: ${mocked.join(", ")}`}
+    >
+      Demo mode ·{" "}
+      {mocked.length === 3 ? "AI simulated" : `${mocked.join(" + ")} simulated`}
+    </span>
   );
 }

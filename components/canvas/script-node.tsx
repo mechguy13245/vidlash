@@ -1,5 +1,5 @@
 "use client";
-import { memo } from "react";
+import { memo, useState } from "react";
 import {
   MAX_SCENES,
   MIN_SCENES,
@@ -25,6 +25,9 @@ function ScriptNode() {
   const updateScene = useStudio((s) => s.updateScene);
   const addScene = useStudio((s) => s.addScene);
   const removeScene = useStudio((s) => s.removeScene);
+  const rewriteScene = useStudio((s) => s.rewriteScene);
+  const stage = useStudio((s) => s.scriptStage);
+  const [rewriting, setRewriting] = useState<string | null>(null);
 
   if (status === "writing" && !script) {
     return (
@@ -34,7 +37,9 @@ function ScriptNode() {
             <span key={i} />
           ))}
         </div>
-        <p className="vc-hint">Writing a hook-first script…</p>
+        <p className="vc-hint" aria-live="polite">
+          {stage && stage !== "queued" ? `${stage.charAt(0).toUpperCase()}${stage.slice(1)}…` : "Writing a hook-first script…"}
+        </p>
       </NodeShell>
     );
   }
@@ -114,6 +119,19 @@ function ScriptNode() {
                 >
                   + Scene below
                 </button>
+                {/^s\d+$/.test(scene.id) && (
+                  <button
+                    type="button"
+                    disabled={rewriting !== null || status === "writing"}
+                    onClick={async () => {
+                      setRewriting(scene.id);
+                      await rewriteScene(scene.id);
+                      setRewriting(null);
+                    }}
+                  >
+                    {rewriting === scene.id ? "Rewriting…" : "Punch it up"}
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={script.scenes.length <= MIN_SCENES}
@@ -127,7 +145,7 @@ function ScriptNode() {
         })}
       </ol>
       <p className="vc-hint">
-        {MIN_SCENES}–{MAX_SCENES} scenes. Edits mark the matching scene as out of date.
+        {MIN_SCENES}–{MAX_SCENES} scenes. Edit freely: nothing is voiced until you make the video.
       </p>
     </NodeShell>
   );
