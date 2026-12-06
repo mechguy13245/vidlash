@@ -11,6 +11,6 @@ export async function GET() {
     voice: hasElevenLabs() ? "elevenlabs" : "mock",
     visuals: hasFal() ? "fal" : "mock",
     storage: process.env.CLOUDINARY_API_SECRET ? "cloudinary" : "none",
-    jobs: process.env.INNGEST_EVENT_KEY ? "inngest-cloud" : "inngest-dev",
+    jobs: process.env.INNGEST_DEV === "1" || !process.env.INNGEST_EVENT_KEY ? "inngest-dev" : "inngest-cloud",
   });
 }
