@@ -1,3 +1,4 @@
+import { refundRun } from "@/lib/server/credits";
 import "server-only";
 import { NonRetriableError, type GetStepTools } from "inngest";
 import { inngest, EVENTS } from "./client";
@@ -59,6 +60,12 @@ async function loadRun(runId: string) {
   return run;
 }
 
+/** Refund first, so a client that sees "failed" already sees its credits back. */
+async function failRun(runId: string, message: string) {
+  await refundRun(runId);
+  await store.updateRun(runId, { status: "failed", error: message.slice(0, 500) });
+}
+
 const setStage = (runId: string, stage: string, progress: number) =>
   store.updateRun(runId, { status: "running", stage, progress });
 
@@ -71,7 +78,7 @@ export const scriptPipeline = inngest.createFunction(
     concurrency: [{ key: "event.data.userId", limit: 2 }],
     onFailure: async ({ event, error }) => {
       const runId = (event.data.event.data as { runId?: string }).runId;
-      if (runId) await store.updateRun(runId, { status: "failed", error: error.message.slice(0, 500) });
+      if (runId) await failRun(runId, error.message);
     },
   },
   async ({ event, step }) => {
@@ -194,7 +201,7 @@ export const videoGeneration = inngest.createFunction(
     concurrency: [{ key: "event.data.userId", limit: 1 }],
     onFailure: async ({ event, error }) => {
       const runId = (event.data.event.data as { runId?: string }).runId;
-      if (runId) await store.updateRun(runId, { status: "failed", error: error.message.slice(0, 500) });
+      if (runId) await failRun(runId, error.message);
     },
   },
   async ({ event, step }) => {

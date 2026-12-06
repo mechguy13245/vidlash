@@ -8,6 +8,8 @@ import { getOwnerId } from "@/lib/server/auth";
 import { fail, inngestUnavailable, json, parseBody } from "@/lib/server/http";
 import { CharacterInput, ProjectId } from "@/lib/server/inputs";
 import { store } from "@/lib/server/store";
+import { chargeRun, refundRun } from "@/lib/server/credits";
+import { videoCost } from "@/lib/billing/pricing";
 
 const Body = z.object({
   projectId: ProjectId,
@@ -50,11 +52,18 @@ export async function POST(request: Request) {
 
   const input: VideoRunInput = { character, voice: voiceFor(character), captionStyle, scenes };
   const run = await store.createRun({ id: crypto.randomUUID(), userId, projectId, kind: "video", input, stage: "queued" });
+  const cost = videoCost(scenes.length);
+  const charge = await chargeRun(userId, run.id, cost, `Video: ${scenes.length} scenes`);
+  if (!charge.ok) {
+    await store.updateRun(run.id, { status: "failed", error: "Not enough credits" });
+    return json({ error: `This needs ${cost} credits and you have ${charge.balance}.`, code: "insufficient_credits", needed: cost, balance: charge.balance }, 402);
+  }
   try {
     await inngest.send({ name: EVENTS.videoRequested, data: { runId: run.id, userId } });
   } catch (error) {
+    await refundRun(run.id, "job runner unavailable");
     await store.updateRun(run.id, { status: "failed", error: "Job runner unavailable" });
     return inngestUnavailable(error);
   }
-  return json({ runId: run.id }, 202);
+  return json({ runId: run.id, charged: cost, balance: charge.balance }, 202);
 }

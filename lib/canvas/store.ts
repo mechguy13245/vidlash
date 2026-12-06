@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { hash } from "./hash";
 import * as api from "./api-engine";
-import { COST, MAX_SCENES, MIN_SCENES, PRESETS, STARTING_CREDITS, videoCost } from "./presets";
+import { COST, MAX_SCENES, MIN_SCENES, PRESETS, videoCost } from "./presets";
 import type { Brief, CaptionStyle, Character, ExportSettings, FinalVideo, Project, Scene, Script, Voice } from "./types";
 
 type XY = { x: number; y: number };
@@ -14,7 +14,11 @@ type State = Project & {
   /** What the script pipeline is doing right now ("researching", "judging hooks", …). */
   scriptStage: string;
   video: FinalVideo;
+  /** Display copy of the server balance (GET /api/credits). */
   credits: number;
+  /** False until the first balance arrives, or when signed out. */
+  creditsKnown: boolean;
+  creditsOpen: boolean;
   positions: Record<string, XY>;
   toast: string;
   setTitle: (title: string) => void;
@@ -32,6 +36,9 @@ type State = Project & {
   setExport: (patch: Partial<ExportSettings>) => void;
   setPosition: (id: string, xy: XY) => void;
   dismissToast: () => void;
+  refreshCredits: () => Promise<void>;
+  openCredits: () => void;
+  closeCredits: () => void;
   reset: () => void;
 };
 
@@ -49,7 +56,9 @@ function initial() {
     character: { kind: "preset", presetId: PRESETS[0].id } as Character,
     voice: voiceFor({ kind: "preset", presetId: PRESETS[0].id }),
     exportSettings: { captionStyle: "pop", music: false, musicTrack: "lofi", volume: 25 } as ExportSettings,
-    credits: STARTING_CREDITS,
+    credits: 0,
+    creditsKnown: false,
+    creditsOpen: false,
     positions: {},
     toast: "",
   };
@@ -76,21 +85,19 @@ export const useStudio = create<State>()(
           s.script ? { script: { ...s.script, scenes: s.script.scenes.map((sc) => (sc.id === id ? { ...sc, ...patch } : sc)) } } : {},
         );
 
-      const follow = async (runId: string, madeFor: string, cost: number) => {
+      const follow = async (runId: string, madeFor: string) => {
         try {
           const out = await api.waitForVideo(runId, (stage, progress) =>
             set((s) => (s.video.runId === runId ? { video: { ...s.video, stage, progress } } : {})),
           );
           if (get().video.runId !== runId) return;
           set({ video: { status: "ready", stage: "", progress: 100, runId, madeFor, url: out.videoUrl, poster: out.posterUrl ?? undefined, seconds: out.seconds } });
+          void get().refreshCredits();
         } catch (error) {
           if (get().video.runId !== runId) return;
           const message = error instanceof api.ApiError ? error.message : "The video failed.";
-          set((s) => ({
-            credits: s.credits + cost,
-            video: { ...IDLE_VIDEO, status: "failed", error: message },
-            toast: `${message} Credits refunded.`,
-          }));
+          set({ video: { ...IDLE_VIDEO, status: "failed", error: message }, toast: `${message} Credits refunded.` });
+          void get().refreshCredits();
         }
       };
 
@@ -101,11 +108,12 @@ export const useStudio = create<State>()(
         writeScript: async () => {
           const s = get();
           if (s.scriptStatus === "writing") return;
-          if (s.credits < COST.script) {
-            set({ toast: "Not enough credits to write a script." });
+          if (s.creditsKnown && s.credits < COST.script) {
+            set({ toast: `Writing a script needs ${COST.script} credits.`, creditsOpen: true });
             return;
           }
-          set({ scriptStatus: "writing", scriptStage: "queued", credits: s.credits - COST.script });
+          // Optimistic; the server charges and the balance is refreshed below.
+          set({ scriptStatus: "writing", scriptStage: "queued", credits: Math.max(0, s.credits - COST.script) });
           try {
             const { projectId, brief, character, voice } = get();
             const script = await api.generateScript({ projectId, brief, character, voice }, (scriptStage) => set({ scriptStage }));
@@ -116,14 +124,17 @@ export const useStudio = create<State>()(
               scriptStage: "",
               title: cur.title === "Untitled explainer" || cur.title === cur.script?.title ? script.title : cur.title,
             }));
+            void get().refreshCredits();
           } catch (error) {
             const message = error instanceof api.ApiError ? error.message : "Script writing failed.";
+            const broke = error instanceof api.ApiError && error.code === "insufficient_credits";
             set((cur) => ({
               scriptStatus: cur.script ? "ready" : "idle",
               scriptStage: "",
-              credits: cur.credits + COST.script,
-              toast: `${message} Credit refunded.`,
+              toast: broke ? message : `${message} Credits refunded.`,
+              creditsOpen: broke || cur.creditsOpen,
             }));
+            void get().refreshCredits();
           }
         },
         updateScene: (id, patch) => patchScene(id, patch),
@@ -151,7 +162,7 @@ export const useStudio = create<State>()(
         },
         setCharacter: (character) => set({ character, voice: voiceFor(character) }),
         makeVideo: async () => {
-          const { script, character, exportSettings, projectId, credits, video } = get();
+          const { script, character, exportSettings, projectId, credits, creditsKnown, video } = get();
           if (!script || video.status === "making") return;
           if (character.kind === "custom" && !character.consent) {
             set({ toast: "Confirm image rights in the Character node first." });
@@ -162,30 +173,48 @@ export const useStudio = create<State>()(
             return;
           }
           const cost = videoCost(script.scenes.length);
-          if (credits < cost) {
-            set({ toast: "Not enough credits for this video." });
+          if (creditsKnown && credits < cost) {
+            set({ toast: `This video needs ${cost} credits.`, creditsOpen: true });
             return;
           }
           const madeFor = videoInputHash(script, character, exportSettings.captionStyle);
-          set({ credits: credits - cost, video: { status: "making", stage: "starting", progress: 2, madeFor, cost } });
+          set({ credits: Math.max(0, credits - cost), video: { status: "making", stage: "starting", progress: 2, madeFor, cost } });
           try {
             const runId = await api.startVideo({ projectId, character, captionStyle: exportSettings.captionStyle, scenes: script.scenes });
             set((s) => ({ video: { ...s.video, runId } }));
-            await follow(runId, madeFor, cost);
+            void get().refreshCredits();
+            await follow(runId, madeFor);
           } catch (error) {
             const message = error instanceof api.ApiError ? error.message : "The video failed to start.";
-            set((s) => ({ credits: s.credits + cost, video: { ...IDLE_VIDEO, status: "failed", error: message }, toast: `${message} Credits refunded.` }));
+            const broke = error instanceof api.ApiError && error.code === "insufficient_credits";
+            set((s) => ({
+              video: { ...IDLE_VIDEO, status: "failed", error: message },
+              toast: broke ? message : `${message} Credits refunded.`,
+              creditsOpen: broke || s.creditsOpen,
+            }));
+            void get().refreshCredits();
           }
         },
         resumeVideo: async () => {
           const { video } = get();
-          if (video.status === "making" && video.runId) await follow(video.runId, video.madeFor ?? "", video.cost ?? 0);
+          if (video.status === "making" && video.runId) await follow(video.runId, video.madeFor ?? "");
           else if (video.status === "making") set({ video: IDLE_VIDEO });
         },
         setExport: (patch) => set((s) => ({ exportSettings: { ...s.exportSettings, ...patch } })),
         setPosition: (id, xy) => set((s) => ({ positions: { ...s.positions, [id]: xy } })),
         dismissToast: () => set({ toast: "" }),
-        reset: () => set({ ...initial() }),
+        refreshCredits: async () => {
+          try {
+            const balance = await api.getCredits();
+            set(balance === null ? { credits: 0, creditsKnown: false } : { credits: balance, creditsKnown: true });
+          } catch {
+            // Keep the last known balance.
+          }
+        },
+        openCredits: () => set({ creditsOpen: true }),
+        closeCredits: () => set({ creditsOpen: false }),
+        // A new project keeps the account's balance.
+        reset: () => set((s) => ({ ...initial(), credits: s.credits, creditsKnown: s.creditsKnown })),
       };
     },
     {
@@ -200,7 +229,6 @@ export const useStudio = create<State>()(
         voice: s.voice,
         video: s.video,
         exportSettings: s.exportSettings,
-        credits: s.credits,
         positions: s.positions,
       }),
       // A script mid-write cannot survive a reload; a video mid-render is resumed by resumeVideo().

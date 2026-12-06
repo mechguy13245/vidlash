@@ -76,24 +76,8 @@ export const SCENE_IMAGES = [
 export const WORDS_PER_SECOND = 2.5;
 export const MIN_SCENES = 4;
 export const MAX_SCENES = 6;
-export const STARTING_CREDITS = 120;
 
-/**
- * Placeholder credit prices. Replace with real numbers after the
- * Milestone 0 cost measurements (see docs/build-plan.md §5). No lip-sync
- * (build-plan §10), so a scene is just voice + one image.
- */
-export const COST = {
-  script: 1,
-  voice: 1,
-  visuals: 2,
-  render: 2,
-};
-
-/** Credits for the whole final video. */
-export function videoCost(scenes: number) {
-  return scenes * (COST.voice + COST.visuals) + COST.render;
-}
+export { COST, STARTING_CREDITS, USD_PER_CREDIT, fullVideoCredits, videoCost } from "@/lib/billing/pricing";
 
 export function wordCount(text: string) {
   return text.trim() ? text.trim().split(/\s+/).length : 0;

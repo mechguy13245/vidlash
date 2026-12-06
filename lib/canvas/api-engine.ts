@@ -5,7 +5,15 @@
 import type { Brief, CaptionStyle, Character, Scene, Script, Voice } from "./types";
 import type { ScriptRunOutput } from "@/lib/inngest/functions";
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+    readonly code = "",
+  ) {
+    super(message);
+  }
+}
 
 type RunStatus = {
   status: "queued" | "running" | "awaiting_input" | "done" | "failed";
@@ -19,8 +27,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function post<T>(url: string, body: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new ApiError(json.error ?? `Request failed (${res.status})`);
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string };
+  if (!res.ok) throw new ApiError(json.error ?? `Request failed (${res.status})`, res.status, json.code ?? "");
   return json;
 }
 
@@ -98,4 +106,40 @@ export async function rewriteScene(args: { projectId: string; sceneId: string; i
       dialogues: args.scenes.map((s) => ({ sceneId: s.id, dialogue: s.dialogue })),
     },
   );
+}
+
+export type CreditPlanView = {
+  id: string;
+  name: string;
+  priceUsd: number;
+  credits: number;
+  bonusPct: number;
+  tag: string | null;
+  centsPerCredit: number;
+  videos60s: number;
+};
+
+export type PlansResponse = {
+  usdPerCredit: number;
+  costs: { script: number; voice: number; visuals: number; render: number; video60s: number };
+  checkoutAvailable: boolean;
+  plans: CreditPlanView[];
+};
+
+export async function getPlans(): Promise<PlansResponse> {
+  const res = await fetch("/api/plans", { cache: "no-store" });
+  if (!res.ok) throw new ApiError("Couldn't load plans.", res.status);
+  return res.json();
+}
+
+/** Balance from the server ledger; null when signed out. */
+export async function getCredits(): Promise<number | null> {
+  const res = await fetch("/api/credits", { cache: "no-store" });
+  if (res.status === 401) return null;
+  if (!res.ok) throw new ApiError("Couldn't load credits.", res.status);
+  return ((await res.json()) as { balance: number }).balance;
+}
+
+export async function startCheckout(planId: string) {
+  return post<{ checkoutUrl?: string }>("/api/credits/checkout", { planId });
 }

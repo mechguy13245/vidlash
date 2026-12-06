@@ -5,6 +5,8 @@ import { getOwnerId } from "@/lib/server/auth";
 import { fail, inngestUnavailable, json, parseBody } from "@/lib/server/http";
 import { BriefInput, CharacterInput, ProjectId, VoiceInput } from "@/lib/server/inputs";
 import { store } from "@/lib/server/store";
+import { chargeRun, refundRun } from "@/lib/server/credits";
+import { COST } from "@/lib/billing/pricing";
 
 const Body = z.object({
   projectId: ProjectId,
@@ -27,11 +29,18 @@ export async function POST(request: Request) {
   if (!project) return fail(404, "Project not found.");
   const input: ScriptRunInput = { brief, character, voice, hookChoice };
   const run = await store.createRun({ id: crypto.randomUUID(), userId, projectId, kind: "script", input, stage: "queued" });
+  const cost = COST.script;
+  const charge = await chargeRun(userId, run.id, cost, `Script: ${brief.topic.slice(0, 80)}`);
+  if (!charge.ok) {
+    await store.updateRun(run.id, { status: "failed", error: "Not enough credits" });
+    return json({ error: `This needs ${cost} credits and you have ${charge.balance}.`, code: "insufficient_credits", needed: cost, balance: charge.balance }, 402);
+  }
   try {
     await inngest.send({ name: EVENTS.scriptRequested, data: { runId: run.id, userId } });
   } catch (error) {
+    await refundRun(run.id, "job runner unavailable");
     await store.updateRun(run.id, { status: "failed", error: "Job runner unavailable" });
     return inngestUnavailable(error);
   }
-  return json({ runId: run.id }, 202);
+  return json({ runId: run.id, charged: cost, balance: charge.balance }, 202);
 }

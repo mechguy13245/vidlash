@@ -89,6 +89,7 @@ export default function CanvasApp() {
   }, []);
   // A video that was rendering when the page was reloaded keeps going.
   useEffect(() => {
+    void useStudio.getState().refreshCredits();
     void useStudio.getState().resumeVideo();
   }, []);
   const writing = useStudio((s) => s.scriptStatus === "writing");
@@ -185,8 +186,7 @@ function TopBar() {
             making ||
             upToDate ||
             blocked ||
-            empty ||
-            credits < cost
+            empty
           }
           title={
             blocked
@@ -195,7 +195,9 @@ function TopBar() {
                 ? "Every scene needs dialogue"
                 : !scenes.length
                   ? "Write a script first"
-                  : undefined
+                  : credits < cost
+                    ? `Needs ${cost} credits: click to add more`
+                    : undefined
           }
           onClick={() => void makeVideo()}
         >

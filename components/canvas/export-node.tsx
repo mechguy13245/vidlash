@@ -15,7 +15,6 @@ function FinalVideoNode() {
   const setExport = useStudio((s) => s.setExport);
   const video = useStudio((s) => s.video);
   const makeVideo = useStudio((s) => s.makeVideo);
-  const credits = useStudio((s) => s.credits);
 
   const scenes = script?.scenes ?? [];
   const cost = videoCost(scenes.length);
@@ -67,7 +66,7 @@ function FinalVideoNode() {
       <button
         type="button"
         className="vc-primary nodrag"
-        disabled={!script || making || blocked || empty || credits < cost || (Boolean(ready) && !stale)}
+        disabled={!script || making || blocked || empty || (Boolean(ready) && !stale)}
         onClick={() => void makeVideo()}
       >
         {making ? "Making your video…" : ready && !stale ? "Video is up to date" : ready ? "Remake video" : "Make my video"}

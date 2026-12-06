@@ -65,6 +65,9 @@ The font is Archivo Black (`assets/fonts`, SIL OFL). **Verify the fal image mode
 | `GET /api/runs/:id` | Status, stage, progress, output, error, cost |
 | `POST /api/runs/:id/hook` | `{hookId, spoken?}` resumes a paused run |
 | `POST /api/videos` | `{projectId, character, captionStyle, scenes}` → `{runId}`. When the run is done, its output has `videoUrl` |
+| `GET /api/plans` | Public. Credit packs from `credit_plans`, `usdPerCredit`, credit costs per step, `checkoutAvailable` |
+| `GET /api/credits` | The user's balance and last 20 ledger rows. The first call grants the welcome credits |
+| `POST /api/credits/checkout` | `{planId}`. Validates the plan, then returns 501 `checkout_unavailable` until a crypto provider is chosen |
 | `POST /api/scenes/rewrite` | Rewrites one scene's text inline (same id, beat and budget) |
 | `GET /api/health` | Which providers are live or mocked |
 | `/api/inngest` | Inngest serve endpoint |
@@ -80,3 +83,15 @@ In production every route needs a Supabase session. Under `next dev` an anonymou
 - A hook-picker UI.
 - Realtime updates: the canvas polls.
 - The evaluation set and scorers from the research report.
+
+## Credits
+
+Pricing lives in `lib/billing/pricing.ts`, which both the server and the client use. It sets 1 credit = $0.10 and roughly 2× provider cost (see `../docs/build-plan.md` §10). A script costs 12 credits. A video costs 2 per scene plus 1 for the render, so a 60 s video is 25 credits in total.
+
+- **Ledger:** `credit_ledger` is the only source of truth, and the balance is the sum of `delta`. Every row has a unique idempotency key: `grant:signup:<user>`, `spend:<runId>`, `refund:<runId>`, and later `purchase:<id>`. Retries therefore never charge, refund or grant twice.
+- **Charging:** `/api/scripts` and `/api/videos` create the run, then charge it. Postgres takes a per-user advisory lock so the balance can't go negative. Without enough credits the route answers 402 with `code: "insufficient_credits"`, and the studio opens the credit screen.
+- **Refunds:** a failed run is refunded in the Inngest `onFailure` handler before the run is marked failed. A job that can't be queued is refunded at once.
+- **Packs:** the three packs are seeded in `drizzle/0003_credits.sql` ($1,000 / $5,000 / $10,000). `credit_purchases` is ready for checkout. When the provider exists, checkout creates a pending purchase and the provider's webhook marks it paid and adds the ledger row.
+- **Welcome credits:** `STARTING_CREDITS` (50) are granted on the first balance read.
+
+The client's balance is only a display copy. It refreshes from `GET /api/credits` on load and after every run.

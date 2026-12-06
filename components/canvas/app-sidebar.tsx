@@ -3,26 +3,28 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  ChevronRight,
-  Coins,
-  Gift,
-  Layers,
-  Monitor,
-  MoreVertical,
+  Clapperboard,
+  Drama,
+  FolderOpen,
+  HandCoins,
   PanelLeftClose,
   PanelLeftOpen,
+  PenLine,
   Plug,
   Plus,
   Settings,
-  Smartphone,
+  Sparkles,
   UserRound,
-  Wrench,
+  WalletMinimal,
+  Zap,
 } from "lucide-react";
 import Brand from "@/components/brand";
 import { Sidebar, SidebarBody, SidebarLink, useSidebar, useSidebarExpanded, type SidebarItem } from "@/components/ui/sidebar";
+import { fullVideoCredits } from "@/lib/billing/pricing";
 import { useStudio } from "@/lib/canvas/store";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import CreditsDialog from "./credits-dialog";
 
 const OPEN_KEY = "vidlash-sidebar-open";
 
@@ -35,12 +37,18 @@ export default function AppSidebar() {
     setOpenState(next);
     window.localStorage.setItem(OPEN_KEY, next ? "1" : "0");
   };
+  const creditsOpen = useStudio((s) => s.creditsOpen);
+  const closeCredits = useStudio((s) => s.closeCredits);
   return (
-    <Sidebar open={open} setOpen={setOpen}>
-      <SidebarBody className="gap-2" mobileTitle={<Brand />}>
-        <Panel />
-      </SidebarBody>
-    </Sidebar>
+    <>
+      <Sidebar open={open} setOpen={setOpen}>
+        <SidebarBody className="gap-2" mobileTitle={<Brand />}>
+          <Panel />
+        </SidebarBody>
+      </Sidebar>
+      {/* Rendered once, outside the desktop and mobile copies of the panel. */}
+      <CreditsDialog open={creditsOpen} onClose={closeCredits} />
+    </>
   );
 }
 
@@ -52,22 +60,17 @@ function Panel() {
   const reset = useStudio((s) => s.reset);
   const hasWork = useStudio((s) => Boolean(s.script) || s.brief.topic.trim().length > 0);
 
-  const create: SidebarItem[] = [
-    { label: "Avatars", icon: <UserRound className={icon} />, badge: "NEW", onClick: soon("Avatars") },
-    { label: "Long-form videos", icon: <Monitor className={icon} />, onClick: soon("Long-form videos") },
-    { label: "Short-form videos", icon: <Smartphone className={icon} />, href: "/", active: true },
-    {
-      label: "More tools",
-      icon: <Wrench className={icon} />,
-      trailing: <ChevronRight className="size-4 text-[#a99a91]" />,
-      onClick: soon("More tools"),
-    },
+  const studio: SidebarItem[] = [
+    { label: "Shorts studio", icon: <Zap className={icon} />, href: "/", active: true },
+    { label: "Explainer series", icon: <Clapperboard className={icon} />, badge: "Soon", onClick: soon("Long explainer videos") },
+    { label: "Characters", icon: <Drama className={icon} />, badge: "New", onClick: soon("The character library") },
+    { label: "Toolbox", icon: <Sparkles className={icon} />, onClick: soon("More tools") },
   ];
-  const library: SidebarItem[] = [
-    { label: "My videos", icon: <Layers className={icon} />, onClick: soon("My videos") },
-    { label: "MCP", icon: <Plug className={icon} />, onClick: soon("The VidLash MCP server") },
-    { label: "Settings", icon: <Settings className={icon} />, href: "/account" },
-    { label: "Affiliates", icon: <Gift className={icon} />, onClick: soon("The affiliate program") },
+  const yours: SidebarItem[] = [
+    { label: "Library", icon: <FolderOpen className={icon} />, onClick: soon("Your video library") },
+    { label: "Connect via MCP", icon: <Plug className={icon} />, onClick: soon("The VidLash MCP server") },
+    { label: "Refer & earn", icon: <HandCoins className={icon} />, onClick: soon("Referrals") },
+    { label: "Preferences", icon: <Settings className={icon} />, href: "/account" },
   ];
 
   return (
@@ -77,26 +80,28 @@ function Panel() {
       <button
         type="button"
         onClick={() => {
-          if (!hasWork || window.confirm("Start a new video? This clears the current canvas.")) reset();
+          if (!hasWork || window.confirm("Start a new explainer? This clears the current canvas.")) reset();
         }}
-        title={expanded ? undefined : "New video"}
+        title={expanded ? undefined : "New explainer"}
         className={cn(
-          "mt-5 flex h-11 shrink-0 items-center gap-2 rounded-xl border border-[#211a17] bg-[#c8203a] font-semibold text-white shadow-[0_3px_0_#211a17] transition-[transform,box-shadow,background] hover:bg-[#a91a30] active:translate-y-[2px] active:shadow-[0_1px_0_#211a17]",
-          expanded ? "px-4" : "justify-center px-0",
+          "group mt-5 flex h-12 shrink-0 items-center gap-3 rounded-2xl border-2 border-dashed border-[#c8203a]/50 bg-[#fff3ef] font-semibold text-[#c8203a] transition-colors hover:border-[#c8203a] hover:bg-[#ffe9e3]",
+          expanded ? "px-2.5" : "justify-center px-0",
         )}
       >
-        <Plus className="size-5 shrink-0" />
-        {expanded && <span>New video</span>}
+        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#c8203a] text-white transition-transform group-hover:rotate-90">
+          <Plus className="size-4" />
+        </span>
+        {expanded && (
+          <span className="flex flex-1 items-center justify-between">
+            New explainer
+            <PenLine className="size-4 opacity-60" />
+          </span>
+        )}
       </button>
 
-      <nav className="mt-4 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden" aria-label="Studio">
-        {create.map((item) => (
-          <SidebarLink key={item.label} item={item} />
-        ))}
-        <div className="mx-2 my-3 h-px shrink-0 bg-[#e4d6cf]" />
-        {library.map((item) => (
-          <SidebarLink key={item.label} item={item} />
-        ))}
+      <nav className="mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" aria-label="Studio">
+        <Group label="Studio" items={studio} />
+        <Group label="Yours" items={yours} />
       </nav>
 
       <CreditsBox />
@@ -128,38 +133,73 @@ function Header() {
   );
 }
 
+function Group({ label, items }: { label: string; items: SidebarItem[] }) {
+  const expanded = useSidebarExpanded();
+  return (
+    <div className="mt-3 flex flex-col gap-0.5 first:mt-1">
+      {expanded ? (
+        <span className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#a99a91]">{label}</span>
+      ) : (
+        <span className="mx-auto mb-1 h-px w-6 bg-[#e4d6cf]" aria-hidden="true" />
+      )}
+      {items.map((item) => (
+        <SidebarLink key={item.label} item={item} />
+      ))}
+    </div>
+  );
+}
+
+/** A dark "wallet" card: balance, roughly how many videos it covers, and a top-up pill. */
 function CreditsBox() {
   const credits = useStudio((s) => s.credits);
+  const known = useStudio((s) => s.creditsKnown);
   const expanded = useSidebarExpanded();
-  const addCredits = soon("Buying credits (crypto checkout)");
+  const addCredits = useStudio((s) => s.openCredits);
+  const videos = Math.floor(credits / fullVideoCredits(6));
+
   if (!expanded) {
     return (
       <button
         type="button"
         onClick={addCredits}
-        title={`${credits} credits · Add credits`}
-        className="mt-3 flex shrink-0 flex-col items-center gap-0.5 rounded-xl border border-[#e4d6cf] bg-white py-2 text-[#211a17] hover:bg-[#f4e6df]"
+        title={`${known ? credits : "—"} credits · Top up`}
+        className="mt-3 flex shrink-0 flex-col items-center gap-1 rounded-2xl border-0 bg-[#211a17] py-2.5 text-[#faf7f2] hover:bg-[#3a2f2a]"
       >
-        <Coins className="size-4 text-[#c8203a]" />
-        <span className="text-xs font-bold">{credits}</span>
+        <WalletMinimal className="size-4 text-[#f4b183]" />
+        <span className="text-xs font-bold">{known ? credits : "—"}</span>
       </button>
     );
   }
   return (
-    <section className="mt-3 shrink-0 rounded-2xl border border-[#e4d6cf] bg-white p-4" aria-label="Credits">
-      <div className="flex items-center gap-2 text-sm text-[#786b63]">
-        <Coins className="size-4 text-[#c8203a]" />
-        Credits
+    <section
+      aria-label="Credits"
+      className="relative mt-3 shrink-0 overflow-hidden rounded-2xl bg-[#211a17] p-4 text-[#faf7f2]"
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full bg-[radial-gradient(circle,#c8203a_0%,transparent_70%)] opacity-60"
+      />
+      <div className="relative flex items-center justify-between">
+        <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4b183]">
+          <WalletMinimal className="size-3.5" />
+          Wallet
+        </span>
+        <button
+          type="button"
+          onClick={addCredits}
+          className="flex h-7 items-center gap-1 rounded-full border-0 bg-[#faf7f2] px-3 text-xs font-bold text-[#211a17] transition-colors hover:bg-[#f4b183]"
+        >
+          <Plus className="size-3.5" />
+          Top up
+        </button>
       </div>
-      <p className="m-0 mt-1 text-3xl leading-tight text-[#211a17] [font-family:var(--display)]">{credits}</p>
-      <button
-        type="button"
-        onClick={addCredits}
-        className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#211a17] bg-[#fffaf2] text-sm font-semibold text-[#211a17] transition-colors hover:bg-[#211a17] hover:text-[#faf7f2]"
-      >
-        <Plus className="size-4" />
-        Add credits
-      </button>
+      <p className="relative m-0 mt-3 flex items-baseline gap-1.5">
+        <span className="text-[28px] leading-none [font-family:var(--display)]">{known ? credits.toLocaleString("en-US") : "—"}</span>
+        <span className="text-sm text-[#c9b8ae]">credits</span>
+      </p>
+      <p className="relative m-0 mt-1.5 text-xs text-[#a99a91]">
+        {!known ? "Sign in to see your balance" : videos > 0 ? `Enough for ~${videos} video${videos === 1 ? "" : "s"}` : "Top up to make your next video"}
+      </p>
     </section>
   );
 }
@@ -208,13 +248,15 @@ function UserRow() {
       )}
       title={expanded ? who.email : `${who.name} · ${who.email}`}
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#f4b183] to-[#c8203a] text-sm font-bold text-white">
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#f4e6df] text-sm font-bold text-[#c8203a] ring-1 ring-[#ead0c9]">
         {who.name.charAt(0).toUpperCase()}
       </span>
       {expanded && (
         <>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{who.name}</span>
-          <MoreVertical className="size-4 shrink-0 text-[#a99a91]" />
+          <span className="flex min-w-0 flex-1 flex-col leading-tight">
+            <span className="truncate text-sm font-semibold">{who.name}</span>
+            <span className="truncate text-xs text-[#a99a91]">Your account</span>
+          </span>
         </>
       )}
     </Link>

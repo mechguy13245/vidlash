@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { DEFAULT_PLANS, type CreditPlan } from "@/lib/billing/pricing";
 import { isDatabaseConfigured } from "@/lib/db/connection";
 
 /**
@@ -60,6 +61,23 @@ export type LlmCallRecord = {
   costUsd: number;
 };
 
+export type LedgerKind = "grant" | "spend" | "refund" | "purchase" | "adjust";
+
+export type LedgerEntry = {
+  id: string;
+  userId: string;
+  delta: number;
+  kind: LedgerKind;
+  reason: string;
+  runId: string | null;
+  purchaseId: string | null;
+  idempotencyKey: string;
+  createdAt: string;
+};
+
+export type LedgerInsert = Pick<LedgerEntry, "userId" | "delta" | "kind" | "reason" | "idempotencyKey"> &
+  Partial<Pick<LedgerEntry, "runId" | "purchaseId">>;
+
 type ProjectInsert = Pick<ProjectRecord, "id" | "userId" | "brief" | "character" | "voice"> & { title?: string };
 type ProjectPatch = Partial<Omit<ProjectRecord, "id" | "userId" | "createdAt" | "updatedAt">>;
 type RunInsert = Pick<RunRecord, "id" | "userId" | "projectId" | "kind"> & Partial<Pick<RunRecord, "sceneId" | "input" | "stage">>;
@@ -74,6 +92,20 @@ export interface Store {
   getRun(id: string): Promise<RunRecord | null>;
   updateRun(id: string, patch: RunPatch): Promise<void>;
   logLlmCall(c: LlmCallRecord): Promise<void>;
+
+  /** Active credit packs, cheapest first. */
+  listPlans(): Promise<CreditPlan[]>;
+  getPlan(id: string): Promise<CreditPlan | null>;
+  balance(userId: string): Promise<number>;
+  ledger(userId: string, limit: number): Promise<LedgerEntry[]>;
+  /** Adds a ledger row unless its idempotency key exists. Returns whether it was added. */
+  addLedger(entry: LedgerInsert): Promise<boolean>;
+  /**
+   * Debits `-entry.delta` credits only if the balance covers it, atomically per
+   * user. Idempotent: a repeated key succeeds without charging again.
+   */
+  spend(entry: LedgerInsert): Promise<{ ok: boolean; balance: number }>;
+  findLedger(idempotencyKey: string): Promise<LedgerEntry | null>;
 }
 
 const now = () => new Date().toISOString();
@@ -145,13 +177,121 @@ class MemoryStore implements Store {
     const r = c.runId ? this.runs.get(c.runId) : undefined;
     if (r) r.costUsd += c.costUsd;
   }
+
+  entries: LedgerEntry[] = [];
+  async listPlans() {
+    return structuredClone(DEFAULT_PLANS);
+  }
+  async getPlan(id: string) {
+    return structuredClone(DEFAULT_PLANS.find((p) => p.id === id) ?? null);
+  }
+  private sum(userId: string) {
+    return this.entries.reduce((sum, e) => (e.userId === userId ? sum + e.delta : sum), 0);
+  }
+  async balance(userId: string) {
+    return this.sum(userId);
+  }
+  async ledger(userId: string, limit: number) {
+    return structuredClone(this.entries.filter((e) => e.userId === userId).reverse().slice(0, limit));
+  }
+  async addLedger(entry: LedgerInsert) {
+    if (this.entries.some((e) => e.idempotencyKey === entry.idempotencyKey)) return false;
+    this.entries.push({ runId: null, purchaseId: null, ...entry, id: crypto.randomUUID(), createdAt: now() });
+    return true;
+  }
+  async spend(entry: LedgerInsert) {
+    // No await between the check and the insert, so concurrent spends can't both pass.
+    const balance = this.sum(entry.userId);
+    if (this.entries.some((e) => e.idempotencyKey === entry.idempotencyKey)) return { ok: true, balance };
+    if (balance + entry.delta < 0) return { ok: false, balance };
+    this.entries.push({ runId: null, purchaseId: null, ...entry, id: crypto.randomUUID(), createdAt: now() });
+    return { ok: true, balance: balance + entry.delta };
+  }
+  async findLedger(key: string) {
+    return structuredClone(this.entries.find((e) => e.idempotencyKey === key) ?? null);
+  }
 }
 
-class PostgresStore implements Store {
-  private async db() {
+/** Postgres implementation of the credit methods, mixed into PostgresStore below. */
+class PostgresCredits {
+  protected async db() {
     const [{ getDatabase }, schema] = await Promise.all([import("@/lib/db"), import("@/lib/db/schema")]);
     return { db: getDatabase(), ...schema };
   }
+  async listPlans(): Promise<CreditPlan[]> {
+    const { db, creditPlans } = await this.db();
+    const rows = await db.select().from(creditPlans).where(eq(creditPlans.active, true)).orderBy(asc(creditPlans.sortOrder));
+    return rows.map(toPlan);
+  }
+  async getPlan(id: string) {
+    const { db, creditPlans } = await this.db();
+    const rows = await db
+      .select()
+      .from(creditPlans)
+      .where(and(eq(creditPlans.id, id), eq(creditPlans.active, true)))
+      .limit(1);
+    return rows[0] ? toPlan(rows[0]) : null;
+  }
+  async balance(userId: string) {
+    const { db, creditLedger } = await this.db();
+    const rows = await db
+      .select({ total: sql<number>`coalesce(sum(${creditLedger.delta}), 0)::int` })
+      .from(creditLedger)
+      .where(eq(creditLedger.userId, userId));
+    return Number(rows[0]?.total ?? 0);
+  }
+  async ledger(userId: string, limit: number) {
+    const { db, creditLedger } = await this.db();
+    const rows = await db
+      .select()
+      .from(creditLedger)
+      .where(eq(creditLedger.userId, userId))
+      .orderBy(desc(creditLedger.createdAt))
+      .limit(limit);
+    return rows as LedgerEntry[];
+  }
+  async addLedger(entry: LedgerInsert) {
+    const { db, creditLedger } = await this.db();
+    const rows = await db
+      .insert(creditLedger)
+      .values(entry)
+      .onConflictDoNothing({ target: creditLedger.idempotencyKey })
+      .returning({ id: creditLedger.id });
+    return rows.length > 0;
+  }
+  async spend(entry: LedgerInsert) {
+    const { db, creditLedger } = await this.db();
+    return db.transaction(async (tx) => {
+      // Serialise spends per user so two requests can't both pass the balance check.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${entry.userId}))`);
+      const rows = await tx
+        .select({ total: sql<number>`coalesce(sum(${creditLedger.delta}), 0)::int` })
+        .from(creditLedger)
+        .where(eq(creditLedger.userId, entry.userId));
+      const balance = Number(rows[0]?.total ?? 0);
+      const seen = await tx
+        .select({ id: creditLedger.id })
+        .from(creditLedger)
+        .where(eq(creditLedger.idempotencyKey, entry.idempotencyKey))
+        .limit(1);
+      if (seen.length) return { ok: true, balance };
+      if (balance + entry.delta < 0) return { ok: false, balance };
+      await tx.insert(creditLedger).values(entry);
+      return { ok: true, balance: balance + entry.delta };
+    });
+  }
+  async findLedger(key: string) {
+    const { db, creditLedger } = await this.db();
+    const rows = await db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, key)).limit(1);
+    return (rows[0] as LedgerEntry | undefined) ?? null;
+  }
+}
+
+function toPlan(r: { id: string; name: string; priceUsdCents: number; credits: number; bonusPct: number; tag: string | null }): CreditPlan {
+  return { id: r.id, name: r.name, priceUsd: r.priceUsdCents / 100, credits: r.credits, bonusPct: r.bonusPct, tag: r.tag };
+}
+
+class PostgresStore extends PostgresCredits implements Store {
   async upsertProject(p: ProjectInsert) {
     const { db, projects } = await this.db();
     const rows = await db
@@ -206,6 +346,16 @@ class PostgresStore implements Store {
   }
 }
 
-const g = globalThis as unknown as { vidlashStore?: Store };
-export const store: Store = (g.vidlashStore ??= isDatabaseConfigured() ? new PostgresStore() : new MemoryStore());
-export const usingMemoryStore = () => store instanceof MemoryStore;
+/**
+ * Kept on globalThis so every route bundle (and hot reload) shares one store.
+ * Bump STORE_VERSION when the Store interface changes, so a running dev server
+ * swaps an old in-memory instance for one with the new methods.
+ */
+const STORE_VERSION = 2;
+const g = globalThis as unknown as { vidlashStore?: Store; vidlashStoreVersion?: number };
+if (!g.vidlashStore || g.vidlashStoreVersion !== STORE_VERSION) {
+  g.vidlashStore = isDatabaseConfigured() ? new PostgresStore() : new MemoryStore();
+  g.vidlashStoreVersion = STORE_VERSION;
+}
+export const store: Store = g.vidlashStore;
+export const usingMemoryStore = () => !isDatabaseConfigured();

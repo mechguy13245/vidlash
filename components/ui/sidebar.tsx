@@ -152,8 +152,9 @@ export const SidebarLink = ({ item, className }: { item: SidebarItem; className?
   const { setMobileOpen } = useSidebar();
   const expanded = useSidebarExpanded();
   const classes = cn(
-    "group/sidebar relative m-0 flex h-10 w-full items-center gap-3 rounded-xl border-0 bg-transparent px-3 text-left font-[inherit] no-underline text-[15px] text-[#4a3f39] transition-colors hover:bg-[#f4e6df] hover:text-[#211a17]",
-    item.active && "bg-[#f4e6df] font-semibold text-[#211a17] ring-1 ring-[#ead0c9]",
+    "group/sidebar relative m-0 flex h-9 w-full items-center gap-3 rounded-lg border-0 bg-transparent px-3 text-left font-[inherit] no-underline text-[15px] text-[#4a3f39] transition-colors hover:bg-[#f4e6df] hover:text-[#211a17]",
+    item.active &&
+      "font-semibold text-[#211a17] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[3px] before:rounded-full before:bg-[#c8203a]",
     className,
   );
   const content = (
@@ -167,7 +168,7 @@ export const SidebarLink = ({ item, className }: { item: SidebarItem; className?
         {item.label}
       </motion.span>
       {expanded && item.badge && (
-        <span className="rounded-full bg-[#c8203a] px-2 py-0.5 text-[10px] font-bold tracking-wide text-white">{item.badge}</span>
+        <span className="rounded-md border border-[#ead0c9] px-1.5 py-px text-[10px] font-bold uppercase tracking-wider text-[#c8203a]">{item.badge}</span>
       )}
       {expanded && item.trailing}
     </>
