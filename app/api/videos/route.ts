@@ -1,62 +1,83 @@
 import { z } from "zod";
 import { inngest, EVENTS } from "@/lib/inngest/client";
-import type { VideoRunInput } from "@/lib/inngest/functions";
-import { StoryboardScene } from "@/lib/ai/schemas";
-import { PRESETS } from "@/lib/canvas/presets";
-import type { Character, Voice } from "@/lib/canvas/types";
+import type { AssetsRunInput, AssetsRunOutput, VideoRunInput } from "@/lib/inngest/functions";
 import { getOwnerId } from "@/lib/server/auth";
 import { fail, inngestUnavailable, json, parseBody } from "@/lib/server/http";
-import { CharacterInput, ProjectId } from "@/lib/server/inputs";
+import { ProjectId } from "@/lib/server/inputs";
+import { StoryboardScene } from "@/lib/ai/schemas";
 import { store } from "@/lib/server/store";
 import { chargeRun, refundRun } from "@/lib/server/credits";
-import { videoCost } from "@/lib/billing/pricing";
+import { RENDER_COST } from "@/lib/billing/pricing";
+import { imageKey, voiceKey } from "@/lib/canvas/assets";
 
 const Body = z.object({
   projectId: ProjectId,
-  character: CharacterInput,
+  assetsRunId: z.string().uuid(),
   captionStyle: z.enum(["pop", "minimal", "hormozi"]).default("pop"),
+  /** The script as it is now, in order. It must match the assets. */
   scenes: z
     .array(
       z.object({
         sceneId: z.string().min(1).max(64),
-        dialogue: z.string().trim().min(1, "Every scene needs dialogue").max(1200),
+        dialogue: z.string().trim().min(1).max(1200),
         visual: z.string().max(1000).default(""),
+        storyboard: StoryboardScene.nullable().default(null),
         onScreenText: z.string().max(80).default(""),
         emphasis: z.array(z.string().max(40)).max(4).default([]),
-        storyboard: StoryboardScene.nullable().default(null),
       }),
     )
     .min(2)
     .max(8),
 });
 
-/** Each character has a fixed voice; the user never picks or hears one before the video. */
-function voiceFor(character: Character): Voice {
-  const preset = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId) : undefined;
-  return { voiceId: preset?.voiceId ?? "narrator", speed: 1, emotion: "upbeat" };
-}
-
 /**
- * "Make my video": the approved script and chosen character go straight to a
- * final MP4. Poll GET /api/runs/:runId; the output carries videoUrl.
+ * "Make my video": renders the ready assets into the final MP4. Refuses if the
+ * script changed since the assets were made. Poll GET /api/runs/:runId; the
+ * output carries videoUrl.
  */
 export async function POST(request: Request) {
   const userId = await getOwnerId();
   if (!userId) return fail(401, "Sign in to make videos.");
   const body = await parseBody(request, Body);
   if (body.error) return body.error;
-  const { projectId, character, captionStyle, scenes } = body.data;
-  if (character.kind === "custom" && !character.consent) return fail(400, "Confirm you have the rights to the character image.");
-  const project = await store.getProject(projectId);
-  if (!project || project.userId !== userId) return fail(404, "Project not found. Write the script first.");
+  const { projectId, assetsRunId, captionStyle, scenes } = body.data;
+  const assetsRun = await store.getRun(assetsRunId);
+  if (!assetsRun || assetsRun.userId !== userId || assetsRun.projectId !== projectId || assetsRun.kind !== "assets") {
+    return fail(404, "Assets not found. Generate assets first.");
+  }
+  if (assetsRun.status !== "done") return fail(409, "The assets are still being made.");
 
-  const input: VideoRunInput = { character, voice: voiceFor(character), captionStyle, scenes };
+  const made = (assetsRun.output as AssetsRunOutput).scenes;
+  const { character, voice } = assetsRun.input as AssetsRunInput;
+  const outdated =
+    made.length !== scenes.length ||
+    scenes.some((s, i) => {
+      const a = made[i];
+      return a.sceneId !== s.sceneId || a.voiceKey !== voiceKey(s.dialogue, voice.voiceId) || a.imageKey !== imageKey(s.visual, s.storyboard, character);
+    });
+  if (outdated) return json({ error: "The script changed since the assets were made. Update the assets first.", code: "assets_outdated" }, 409);
+
+  const input: VideoRunInput = {
+    assetsRunId,
+    props: {
+      captionStyle,
+      scenes: made.map((a, i) => ({
+        image: a.image,
+        audio: a.audioUrl,
+        words: a.words,
+        seconds: a.seconds,
+        pauseAfterMs: a.pauseAfterMs,
+        showCharacter: a.showCharacter,
+        emphasis: scenes[i].emphasis,
+        title: i === 0 ? scenes[i].onScreenText || undefined : undefined,
+      })),
+    },
+  };
   const run = await store.createRun({ id: crypto.randomUUID(), userId, projectId, kind: "video", input, stage: "queued" });
-  const cost = videoCost(scenes.length);
-  const charge = await chargeRun(userId, run.id, cost, `Video: ${scenes.length} scenes`);
+  const charge = await chargeRun(userId, run.id, RENDER_COST, `Render: ${scenes.length} scenes`);
   if (!charge.ok) {
     await store.updateRun(run.id, { status: "failed", error: "Not enough credits" });
-    return json({ error: `This needs ${cost} credits and you have ${charge.balance}.`, code: "insufficient_credits", needed: cost, balance: charge.balance }, 402);
+    return json({ error: `This needs ${RENDER_COST} credits and you have ${charge.balance}.`, code: "insufficient_credits", needed: RENDER_COST, balance: charge.balance }, 402);
   }
   try {
     await inngest.send({ name: EVENTS.videoRequested, data: { runId: run.id, userId } });
@@ -65,5 +86,5 @@ export async function POST(request: Request) {
     await store.updateRun(run.id, { status: "failed", error: "Job runner unavailable" });
     return inngestUnavailable(error);
   }
-  return json({ runId: run.id, charged: cost, balance: charge.balance }, 202);
+  return json({ runId: run.id, charged: RENDER_COST, balance: charge.balance }, 202);
 }

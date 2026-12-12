@@ -9,5 +9,6 @@ export const inngest = new Inngest({ id: "vidlash" });
 export const EVENTS = {
   scriptRequested: "vidlash/script.requested",
   hookSelected: "vidlash/hook.selected",
+  assetsRequested: "vidlash/assets.requested",
   videoRequested: "vidlash/video.requested",
 } as const;

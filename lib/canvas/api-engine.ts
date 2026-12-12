@@ -4,6 +4,7 @@
  */
 import type { Brief, CaptionStyle, Character, Scene, Script, Voice } from "./types";
 import type { ScriptRunOutput } from "@/lib/inngest/functions";
+import type { SceneAsset } from "./assets";
 
 export class ApiError extends Error {
   constructor(
@@ -73,19 +74,50 @@ export async function generateScript(
   };
 }
 
-export async function startVideo(args: { projectId: string; character: Character; captionStyle: CaptionStyle; scenes: Scene[] }) {
-  const { runId } = await post<{ runId: string }>("/api/videos", {
+/** The storyboard row only applies while the visual cue is the one it was made for. */
+export function sentStoryboard(s: Scene) {
+  return s.storyboard && s.visual === s.storyboardVisual ? s.storyboard : null;
+}
+
+export type StartAssetsResult =
+  | { unchanged: true; runId: string | null }
+  | { unchanged?: false; runId: string; charged: number; voices: number; images: number };
+
+export async function startAssets(args: {
+  projectId: string;
+  character: Character;
+  scenes: Scene[];
+  fromRunId: string | null;
+  redoImages?: string[];
+  mode?: "changed" | "only-redo";
+}): Promise<StartAssetsResult> {
+  return post<StartAssetsResult>("/api/assets", {
     projectId: args.projectId,
     character: args.character,
+    fromRunId: args.fromRunId,
+    redoImages: args.redoImages ?? [],
+    mode: args.mode ?? "changed",
+    scenes: args.scenes.map((s) => ({ sceneId: s.id, dialogue: s.dialogue, visual: s.visual, storyboard: sentStoryboard(s) })),
+  });
+}
+
+export async function waitForAssets(runId: string, onStage: (stage: string, progress: number) => void) {
+  const run = await poll(runId, (r) => onStage(r.stage ?? "queued", r.progress));
+  return (run.output as { scenes: SceneAsset[] }).scenes;
+}
+
+export async function startVideo(args: { projectId: string; assetsRunId: string; captionStyle: CaptionStyle; scenes: Scene[] }) {
+  const { runId } = await post<{ runId: string }>("/api/videos", {
+    projectId: args.projectId,
+    assetsRunId: args.assetsRunId,
     captionStyle: args.captionStyle,
     scenes: args.scenes.map((s) => ({
       sceneId: s.id,
       dialogue: s.dialogue,
       visual: s.visual,
+      storyboard: sentStoryboard(s),
       onScreenText: s.onScreenText ?? "",
       emphasis: s.emphasis ?? [],
-      // The storyboard row only applies while the visual cue is the one it was made for.
-      storyboard: s.storyboard && s.visual === s.storyboardVisual ? s.storyboard : null,
     })),
   });
   return runId;

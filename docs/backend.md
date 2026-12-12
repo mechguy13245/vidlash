@@ -39,23 +39,34 @@ Each stage is a memoized, retryable Inngest step. Code is in `lib/ai/agents/`.
 
 Models per stage are in `lib/ai/models.ts`. Override with `VIDLASH_MODEL_<STAGE>`, for example `VIDLASH_MODEL_WRITER=claude-sonnet-5-5`. Every call's tokens and cost go to `llm_calls` and add up on the run (`costUsd`).
 
-## Final video job (Inngest function `video-generation`)
+## Assets job (Inngest function `asset-generation`) and final video job (`video-generation`)
 
-Product flow (decided in `../docs/build-plan.md` §10): the user gets the script, edits it, picks a character, and presses **Make my video**. That button is the approval. Nothing is voiced or rendered before it, and the user never previews the voice. Each character has a fixed voice, chosen on the server.
+Product flow (`../docs/build-plan.md` §10): the user gets the script, edits it, picks a character, then presses **Generate assets**. That approves the script and character. Each character has a fixed voice, chosen on the server. When every scene has its assets, **Make my video** renders them.
 
 **No lip-sync.** Characters appear as images with light motion. No avatar or talking-head models are used anywhere.
 
+**Assets** (`POST /api/assets`):
+
 1. **Voice**: every scene in parallel, using ElevenLabs with word timestamps. Audio is uploaded to Cloudinary.
 2. **Visuals**: one image per scene in parallel, using the fal queue polled with durable sleeps. The prompt is built from the storyboard and the character's frozen descriptor.
-3. **Render**: FFmpeg (`lib/media/render.ts`, binary from `ffmpeg-static`) turns each scene into a 1080×1920 clip:
+
+Each asset stores a `voiceKey` (line + voice) and an `imageKey` (visual + storyboard row + character), from `lib/canvas/assets.ts`, which the canvas and the server both use. When `fromRunId` names the project's last finished assets run, only scenes whose key changed are re-made and charged; the rest are kept. `redoImages` + `mode: "only-redo"` re-makes one scene's image (1 credit). Nothing changed returns 200 `{unchanged: true}` and charges nothing.
+
+**Final video** (`POST /api/videos`): takes `assetsRunId` and the current script. It refuses with 409 `assets_outdated` if any scene's line, visual or the character changed since the assets were made, then charges the render (1 credit) and renders.
+
+3. **Render**: Remotion. The composition `Explainer` lives in `remotion/` (`npm run remotion:studio` to preview it). Each scene is 1080×1920 at 30 fps:
    - a slow push-in, plus a gentle bob on character shots;
    - the scene's voice;
-   - burned-in captions: 2–6 words per page, the spoken word highlighted, the scene's keyword in brand red;
+   - captions: 2–6 words per page, the spoken word in yellow with a small pop, the scene's keyword in brand red;
    - the hook's on-screen text from frame one.
 
-   The clips are joined into one MP4 and uploaded to Cloudinary. A 35 s video renders in a few seconds locally.
+   Where it renders (`lib/media/render.ts`):
+   - **On Vercel**: in a Vercel Sandbox (`@remotion/vercel`). The job starts a detached render, checks it every 10 s with short Inngest steps, then copies the MP4 from Vercel Blob to Cloudinary and deletes the Blob file and the sandbox. Needs a Blob store connected to the project (`BLOB_READ_WRITE_TOKEN`; the store is private, so the job downloads the MP4 with the token before uploading it to Cloudinary). Sandbox signs in with the project's OIDC token automatically. Hobby includes 5 active-CPU hours of Sandbox a month.
+   - **Locally**: `@remotion/renderer` renders on this machine (it downloads a headless Chrome on first use).
 
-The font is Archivo Black (`assets/fonts`, SIL OFL). **Verify the fal image model ids and their input fields** against fal's catalogue before launch.
+   `npm run build` builds the Remotion bundle into `remotion-build/` first; the Inngest function ships it and copies it into the sandbox. `@vercel/sandbox` is pinned to 1.6.0, the version `@remotion/vercel` is built against (5.x changed `Sandbox.get`). All `remotion` and `@remotion/*` packages must stay on the same exact version.
+
+The font is Archivo Black (`remotion/public/fonts`, SIL OFL). Remotion is free for companies of up to 3 people; set `REMOTION_LICENSE_KEY` once a licence is needed. **Verify the fal image model ids and their input fields** against fal's catalogue before launch.
 
 ## API
 
@@ -64,7 +75,8 @@ The font is Archivo Black (`assets/fonts`, SIL OFL). **Verify the fal image mode
 | `POST /api/scripts` | `{projectId, brief, character, voice, hookChoice}` → `{runId}` (202) |
 | `GET /api/runs/:id` | Status, stage, progress, output, error, cost |
 | `POST /api/runs/:id/hook` | `{hookId, spoken?}` resumes a paused run |
-| `POST /api/videos` | `{projectId, character, captionStyle, scenes}` → `{runId}`. When the run is done, its output has `videoUrl` |
+| `POST /api/assets` | `{projectId, character, scenes, fromRunId?, redoImages?, mode?}` → `{runId, charged, voices, images}` (202), or `{unchanged: true}` (200). Output: `{scenes: SceneAsset[]}` |
+| `POST /api/videos` | `{projectId, assetsRunId, captionStyle, scenes}` → `{runId}`. 409 if the assets are out of date. When the run is done, its output has `videoUrl` |
 | `GET /api/plans` | Public. Credit packs from `credit_plans`, `usdPerCredit`, credit costs per step, `checkoutAvailable` |
 | `GET /api/credits` | The user's balance and last 20 ledger rows. The first call grants the welcome credits |
 | `POST /api/credits/checkout` | `{planId}`. Validates the plan, then returns 501 `checkout_unavailable` until a crypto provider is chosen |
@@ -77,7 +89,7 @@ In production every route needs a Supabase session. Under `next dev` an anonymou
 ## Not built yet
 
 - Background music (the toggle was removed until there are licensed tracks).
-- Check how long FFmpeg takes on Vercel for 60 s videos. If it's too slow, move rendering to a worker.
+- Measure a 60 s render in Vercel Sandbox (time and CPU) to know how many videos the Hobby allowance covers.
 - Server-side credits ledger: credits are still client-side placeholders.
 - Per-user rate limits.
 - A hook-picker UI.

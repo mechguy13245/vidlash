@@ -17,7 +17,7 @@ export function NodeShell({
   step: string;
   title: string;
   badge?: ReactNode;
-  tone?: "default" | "busy" | "ready" | "stale" | "failed";
+  tone?: "default" | "busy" | "ready" | "stale" | "failed" | "locked";
   input?: boolean;
   output?: boolean;
   wide?: boolean;

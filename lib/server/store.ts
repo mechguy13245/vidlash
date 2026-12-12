@@ -11,7 +11,7 @@ import { isDatabaseConfigured } from "@/lib/db/connection";
  * one process, which is the case under `next dev`).
  */
 
-export type RunKind = "script" | "video";
+export type RunKind = "script" | "assets" | "video";
 export type RunStatus = "queued" | "running" | "awaiting_input" | "done" | "failed";
 
 export type ProjectRecord = {

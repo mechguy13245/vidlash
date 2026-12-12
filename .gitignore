@@ -42,3 +42,6 @@ next-env.d.ts
 *.db-shm
 *.db-wal
 !.env.litellm.example
+
+# Remotion bundle (built by `npm run remotion:bundle`, part of `npm run build`)
+/remotion-build

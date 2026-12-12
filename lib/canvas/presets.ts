@@ -77,7 +77,7 @@ export const WORDS_PER_SECOND = 2.5;
 export const MIN_SCENES = 4;
 export const MAX_SCENES = 6;
 
-export { COST, STARTING_CREDITS, USD_PER_CREDIT, fullVideoCredits, videoCost } from "@/lib/billing/pricing";
+export { COST, RENDER_COST, STARTING_CREDITS, USD_PER_CREDIT, assetsCost, fullVideoCredits, videoCost } from "@/lib/billing/pricing";
 
 export function wordCount(text: string) {
   return text.trim() ? text.trim().split(/\s+/).length : 0;

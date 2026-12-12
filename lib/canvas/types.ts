@@ -81,6 +81,21 @@ export type FinalVideo = {
   error?: string;
 };
 
+/** The Assets step: the voice and image of every scene, made before the render. */
+export type AssetsState = {
+  status: "idle" | "making" | "ready" | "failed";
+  stage: string;
+  progress: number;
+  /** The run being made right now. */
+  runId?: string;
+  /** The last finished run; its scenes are what the canvas shows and the render uses. */
+  doneRunId?: string;
+  scenes: import("./assets").SceneAsset[];
+  /** Scene ids being made by the current run (shown with a spinner). */
+  making: string[];
+  error?: string;
+};
+
 export type Project = {
   title: string;
   brief: Brief;

@@ -17,7 +17,8 @@ async function resizeImage(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 
-function CharacterNode() {
+/** Presets plus "upload your own" with an image-rights check. Used by the start screen and the Character node. */
+export function CharacterPicker({ compact = false }: { compact?: boolean }) {
   const character = useStudio((s) => s.character);
   const setCharacter = useStudio((s) => s.setCharacter);
   const [error, setError] = useState("");
@@ -38,8 +39,8 @@ function CharacterNode() {
   const custom = character.kind === "custom" ? character : null;
 
   return (
-    <NodeShell step="03" title="Character" input={false}>
-      <div className="vc-presets nodrag">
+    <>
+      <div className={`vc-presets nodrag ${compact ? "" : "vc-presets-grid"}`}>
         {PRESETS.map((p) => {
           const active = character.kind === "preset" && character.presetId === p.id;
           return (
@@ -91,11 +92,16 @@ function CharacterNode() {
         )}
       </div>
       {error && <p className="vc-error">{error}</p>}
+      {custom && !custom.consent && <p className="vc-warn">Confirm image rights to continue.</p>}
+    </>
+  );
+}
 
+function CharacterNode() {
+  return (
+    <NodeShell step="02" title="Character" input={false}>
+      <CharacterPicker compact />
       <p className="vc-hint">Each character has its own voice. You’ll hear it in the final video.</p>
-      {custom && !custom.consent && (
-        <p className="vc-warn">Confirm image rights before making the video.</p>
-      )}
     </NodeShell>
   );
 }

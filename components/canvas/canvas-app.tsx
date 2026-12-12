@@ -13,29 +13,33 @@ import {
   type OnNodesChange,
 } from "@xyflow/react";
 import { useEffect, useMemo, useState } from "react";
-import { videoCost } from "@/lib/canvas/presets";
-import { useStudio, videoInputHash } from "@/lib/canvas/store";
+import { RENDER_COST } from "@/lib/canvas/presets";
+import { assetsPlan, useStudio, videoInputHash } from "@/lib/canvas/store";
 import { takePendingTopic } from "@/lib/pending-topic";
 import AppSidebar from "./app-sidebar";
+import AssetsNode from "./assets-node";
 import CharacterNode from "./character-node";
 import ExportNode from "./export-node";
 import { Credits } from "./parts";
 import ScriptNode from "./script-node";
+import StartScreen from "./start-screen";
 import TopicNode from "./topic-node";
 
 const nodeTypes = {
   topic: TopicNode,
   script: ScriptNode,
   character: CharacterNode,
+  assets: AssetsNode,
   export: ExportNode,
 };
 
-/** Topic → Script → (Character) → Final video. */
+/** Topic → Script (+ Character) → Assets → Final video. */
 const POSITIONS: Record<string, { x: number; y: number }> = {
   topic: { x: 0, y: 0 },
   character: { x: 0, y: 620 },
   script: { x: 420, y: 0 },
-  export: { x: 940, y: 0 },
+  assets: { x: 940, y: 0 },
+  final: { x: 1460, y: 0 },
 };
 
 function buildNodes(prev: Node[]): Node[] {
@@ -53,11 +57,17 @@ function buildNodes(prev: Node[]): Node[] {
     make("topic", "topic"),
     make("character", "character"),
     make("script", "script"),
-    make("export", "export"),
+    make("assets", "assets"),
+    // "final" (not "export"): positions saved before the Assets step would overlap it.
+    make("final", "export"),
   ];
 }
 
-function buildEdges(writing: boolean, making: boolean): Edge[] {
+function buildEdges(
+  writing: boolean,
+  assetsBusy: boolean,
+  making: boolean,
+): Edge[] {
   return [
     {
       id: "topic-script",
@@ -66,18 +76,19 @@ function buildEdges(writing: boolean, making: boolean): Edge[] {
       animated: writing,
     },
     {
-      id: "script-export",
+      id: "script-assets",
       source: "script",
-      target: "export",
-      animated: making,
+      target: "assets",
+      animated: assetsBusy,
     },
     {
-      id: "character-export",
+      id: "character-script",
       source: "character",
-      target: "export",
-      animated: making,
+      target: "script",
+      animated: writing,
       className: "vc-edge-soft",
     },
+    { id: "assets-final", source: "assets", target: "final", animated: making },
   ];
 }
 
@@ -90,13 +101,19 @@ export default function CanvasApp() {
   // A video that was rendering when the page was reloaded keeps going.
   useEffect(() => {
     void useStudio.getState().refreshCredits();
+    void useStudio.getState().resumeAssets();
     void useStudio.getState().resumeVideo();
   }, []);
   const writing = useStudio((s) => s.scriptStatus === "writing");
+  const assetsBusy = useStudio((s) => s.assets.status === "making");
   const making = useStudio((s) => s.video.status === "making");
   const [nodes, setNodes] = useState<Node[]>(() => buildNodes([]));
-  const edges = useMemo(() => buildEdges(writing, making), [writing, making]);
+  const edges = useMemo(
+    () => buildEdges(writing, assetsBusy, making),
+    [writing, assetsBusy, making],
+  );
   const setPosition = useStudio((s) => s.setPosition);
+  const started = useStudio((s) => s.started);
 
   const onNodesChange: OnNodesChange = (changes) =>
     setNodes((n) => changes.applyTo(n));
@@ -107,66 +124,83 @@ export default function CanvasApp() {
     <div className="vc-app">
       <AppSidebar />
       <div className="vc-main">
-        <TopBar />
-        <div className="vc-canvas">
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onNodeDragStop={onNodeDragStop}
-            nodesConnectable={false}
-            deleteKeyCode={null}
-            fitView
-            fitViewOptions={{ padding: 0.15, maxZoom: 0.9 }}
-            minZoom={0.2}
-            maxZoom={1.5}
-            proOptions={{ hideAttribution: true }}
-          >
-            <Background
-              variant={BackgroundVariant.Dots}
-              gap={22}
-              size={1.4}
-              color="#d8bfb6"
-            />
-            <Controls showInteractive={false} />
-            <MiniMap
-              pannable
-              zoomable
-              nodeColor="#ead0c9"
-              maskColor="rgba(250,247,242,.7)"
-            />
-          </ReactFlow>
-        </div>
+        {!started ? (
+          <StartScreen />
+        ) : (
+          <>
+            <TopBar />
+            <div className="vc-canvas">
+              <ReactFlow
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                onNodesChange={onNodesChange}
+                onNodeDragStop={onNodeDragStop}
+                nodesConnectable={false}
+                deleteKeyCode={null}
+                fitView
+                fitViewOptions={{ padding: 0.15, maxZoom: 0.9 }}
+                minZoom={0.2}
+                maxZoom={1.5}
+                proOptions={{ hideAttribution: true }}
+              >
+                <Background
+                  variant={BackgroundVariant.Dots}
+                  gap={22}
+                  size={1.4}
+                  color="#d8bfb6"
+                />
+                <Controls showInteractive={false} />
+                <MiniMap
+                  pannable
+                  zoomable
+                  nodeColor="#ead0c9"
+                  maskColor="rgba(250,247,242,.7)"
+                />
+              </ReactFlow>
+            </div>
+          </>
+        )}
       </div>
       <Toast />
     </div>
   );
 }
 
+/** The top bar always offers the next step: assets first, then the video. */
 function TopBar() {
   const title = useStudio((s) => s.title);
   const setTitle = useStudio((s) => s.setTitle);
-  const credits = useStudio((s) => s.credits);
   const script = useStudio((s) => s.script);
   const character = useStudio((s) => s.character);
   const captionStyle = useStudio((s) => s.exportSettings.captionStyle);
+  const assets = useStudio((s) => s.assets);
   const video = useStudio((s) => s.video);
+  const generateAssets = useStudio((s) => s.generateAssets);
   const makeVideo = useStudio((s) => s.makeVideo);
 
   const scenes = script?.scenes ?? [];
-  const cost = videoCost(scenes.length);
+  const plan = assetsPlan(script, assets, character);
   const blocked = character.kind === "custom" && !character.consent;
   const empty = scenes.some((sc) => !sc.dialogue.trim());
-  const making = video.status === "making";
+  const busy = assets.status === "making" || video.status === "making";
   const upToDate =
     video.status === "ready" &&
     video.madeFor === videoInputHash(script, character, captionStyle);
-  const label = making
-    ? "Making your video…"
-    : upToDate
-      ? "Video ready"
-      : "Make my video";
+  const assetsStep = !plan.ready;
+  const label =
+    assets.status === "making"
+      ? "Making assets…"
+      : video.status === "making"
+        ? "Making your video…"
+        : assetsStep
+          ? assets.scenes.length
+            ? "Update assets"
+            : "Generate assets"
+          : upToDate
+            ? "Video ready"
+            : "Make my video";
+  const cost = assetsStep ? plan.cost : RENDER_COST;
 
   return (
     <header className="vc-topbar">
@@ -183,8 +217,8 @@ function TopBar() {
           className="vc-primary vc-primary-small"
           disabled={
             !scenes.length ||
-            making ||
-            upToDate ||
+            busy ||
+            (!assetsStep && upToDate) ||
             blocked ||
             empty
           }
@@ -195,14 +229,14 @@ function TopBar() {
                 ? "Every scene needs dialogue"
                 : !scenes.length
                   ? "Write a script first"
-                  : credits < cost
-                    ? `Needs ${cost} credits: click to add more`
-                    : undefined
+                  : undefined
           }
-          onClick={() => void makeVideo()}
+          onClick={() => void (assetsStep ? generateAssets() : makeVideo())}
         >
           {label}
-          {scenes.length > 0 && !making && !upToDate && <Credits n={cost} />}
+          {scenes.length > 0 && !busy && !(!assetsStep && upToDate) && (
+            <Credits n={cost} />
+          )}
         </button>
       </div>
     </header>

@@ -10,13 +10,15 @@ import { generateAngles, generateHooks, rankHooks, type RankedHook } from "@/lib
 import { lintCritiqueRewrite, verifyClaims, writeScript } from "@/lib/ai/agents/writer";
 import { buildStoryboard, renderPrompt } from "@/lib/ai/agents/storyboard";
 import type { PipelineInput } from "@/lib/ai/agents/context";
-import type { Brief, CaptionStyle, Character, Voice } from "@/lib/canvas/types";
-import { renderVideo } from "@/lib/media/render";
+import type { Brief, Character, Voice } from "@/lib/canvas/types";
+import { cleanupSandboxRender, readPrivateBlob, renderLocally, sandboxAvailable, sandboxRenderProgress, startSandboxRender } from "@/lib/media/render";
+import { FPS, totalFrames, type ExplainerProps } from "@/remotion/types";
 import { synthesize } from "@/lib/media/tts";
 import { uploadToCloudinary } from "@/lib/media/storage";
 import { falResult, falStatus, falSubmit, hasFal, imageInput, imageUrlOf, type FalJob } from "@/lib/media/fal";
 import { SCENE_IMAGES } from "@/lib/canvas/presets";
 import { hash } from "@/lib/canvas/hash";
+import { imageKey, voiceKey, type SceneAsset } from "@/lib/canvas/assets";
 
 type Step = GetStepTools<typeof inngest>;
 
@@ -28,19 +30,29 @@ export type ScriptRunInput = {
   hookChoice: "auto" | "user";
 };
 
-export type VideoRunInput = {
+/** One scene as sent to the Assets step. */
+export type AssetSceneInput = {
+  sceneId: string;
+  dialogue: string;
+  visual: string;
+  storyboard: StoryboardScene | null;
+  /** Make a new voice / image for this scene (otherwise reuse[sceneId] is used). */
+  makeVoice: boolean;
+  makeImage: boolean;
+};
+
+export type AssetsRunInput = {
   character: Character;
   voice: Voice;
-  captionStyle: CaptionStyle;
-  scenes: {
-    sceneId: string;
-    dialogue: string;
-    visual: string;
-    onScreenText: string;
-    emphasis: string[];
-    storyboard: StoryboardScene | null;
-  }[];
+  scenes: AssetSceneInput[];
+  /** Earlier assets to keep, by scene id (checked by the API: same user and project). */
+  reuse: Record<string, SceneAsset>;
 };
+
+export type AssetsRunOutput = { scenes: SceneAsset[] };
+
+/** The render reads ready assets only. */
+export type VideoRunInput = { assetsRunId: string; props: ExplainerProps };
 
 /** What the canvas receives when a script run finishes. */
 export type ScriptRunOutput = {
@@ -187,16 +199,16 @@ async function waitForFal(step: Step, name: string, job: FalJob) {
 }
 
 /**
- * Approved script + character → final MP4. Runs only after the user presses
- * "Make my video". No lip-sync (docs/build-plan.md §10): characters are images
- * with light motion. Voice and images for all scenes run in parallel, then
- * FFmpeg renders and the MP4 is stored on Cloudinary.
+ * Assets step: a voice and an image per scene, made after the user approves
+ * the script and character ("Generate assets"). Scenes that did not change
+ * keep their earlier assets, so a fix to one scene re-makes only that scene.
+ * No lip-sync (docs/build-plan.md §10): characters are images with light motion.
  */
-export const videoGeneration = inngest.createFunction(
+export const assetGeneration = inngest.createFunction(
   {
-    id: "video-generation",
-    name: "Final video: voice + visuals → MP4",
-    triggers: [{ event: EVENTS.videoRequested }],
+    id: "asset-generation",
+    name: "Assets: voice + image per scene",
+    triggers: [{ event: EVENTS.assetsRequested }],
     retries: 2,
     concurrency: [{ key: "event.data.userId", limit: 1 }],
     onFailure: async ({ event, error }) => {
@@ -207,15 +219,18 @@ export const videoGeneration = inngest.createFunction(
   async ({ event, step }) => {
     const { runId } = event.data as { runId: string };
     const run = await step.run("load", () => loadRun(runId));
-    const input = run.input as VideoRunInput;
+    const input = run.input as AssetsRunInput;
     const bible = characterBible(input.character as never);
     const folder = `vidlash/projects/${run.projectId}`;
     const tag = runId.slice(0, 8);
+    const voiceCount = input.scenes.filter((s) => s.makeVoice).length;
 
-    await step.run("voice-stage", () => setStage(runId, "recording the voice", 10));
+    await step.run("voice-stage", () => setStage(runId, voiceCount ? "recording the voice" : "reusing the voice", 10));
     const voices = await Promise.all(
-      input.scenes.map((scene) =>
-        step.run(`voice-${scene.sceneId}`, async () => {
+      input.scenes.map((scene) => {
+        const old = input.reuse[scene.sceneId];
+        if (!scene.makeVoice && old) return { audioUrl: old.audioUrl, words: old.words, seconds: old.seconds };
+        return step.run(`voice-${scene.sceneId}`, async () => {
           const speech = await synthesize(scene.dialogue, {
             voiceId: input.voice.voiceId,
             speed: input.voice.speed,
@@ -225,16 +240,22 @@ export const videoGeneration = inngest.createFunction(
             ? await uploadToCloudinary(speech.audioDataUri, { folder, publicId: `${tag}-${scene.sceneId}-voice`, resourceType: "video" })
             : null;
           return { audioUrl, words: speech.words, seconds: speech.seconds };
-        }),
-      ),
+        });
+      }),
     );
 
-    await step.run("visuals-stage", () => setStage(runId, "painting the scenes", 35));
+    await step.run("visuals-stage", () => setStage(runId, "painting the scenes", 40));
     const refs = input.character.kind === "custom" && input.character.image ? [input.character.image] : [];
     const images = await Promise.all(
       input.scenes.map(async (scene, i) => {
+        const old = input.reuse[scene.sceneId];
+        if (!scene.makeImage && old) return old.image;
         const prompt = scene.storyboard ? renderPrompt(scene.storyboard, bible) : `${scene.visual}. vertical 9:16, bold flat colours, no text`;
-        if (!hasFal()) return SCENE_IMAGES[hash(`${scene.visual}${scene.sceneId}${i}`) % SCENE_IMAGES.length];
+        // Demo mode: a placeholder that changes on every remake.
+        if (!hasFal()) {
+          const pool = SCENE_IMAGES.filter((u) => u !== old?.image);
+          return pool[hash(`${scene.visual}${scene.sceneId}${i}${runId}`) % pool.length];
+        }
         const req = imageInput(prompt, scene.storyboard?.show_character ? refs : []);
         const job = await step.run(`image-submit-${scene.sceneId}`, () => falSubmit(req.model, req.input));
         const out = await waitForFal(step, `image-${scene.sceneId}`, job);
@@ -246,29 +267,97 @@ export const videoGeneration = inngest.createFunction(
       }),
     );
 
-    const video = await step.run("render", async () => {
-      await setStage(runId, "editing your video", 75);
-      const { mp4, seconds } = await renderVideo(
-        input.scenes.map((scene, i) => ({
+    const output: AssetsRunOutput = {
+      scenes: input.scenes.map((scene, i) => {
+        const old = input.reuse[scene.sceneId];
+        return {
+          sceneId: scene.sceneId,
           image: images[i],
-          audio: voices[i].audioUrl,
+          audioUrl: voices[i].audioUrl,
           words: voices[i].words,
           seconds: voices[i].seconds,
-          pauseAfterMs: scene.storyboard?.pause_after_ms ?? 150,
-          emphasis: scene.emphasis,
-          title: i === 0 ? scene.onScreenText || undefined : undefined,
-          showCharacter: scene.storyboard?.show_character ?? (i === 0 || i === input.scenes.length - 1),
-        })),
-        input.captionStyle,
-      );
-      await setStage(runId, "uploading", 92);
-      const url = await uploadToCloudinary(new Blob([new Uint8Array(mp4)], { type: "video/mp4" }), {
-        folder,
-        publicId: `${tag}-final`,
-        resourceType: "video",
+          pauseAfterMs: scene.storyboard?.pause_after_ms ?? old?.pauseAfterMs ?? 150,
+          showCharacter: scene.storyboard?.show_character ?? old?.showCharacter ?? (i === 0 || i === input.scenes.length - 1),
+          // A reused asset keeps the key it was made with, so it still shows as changed if it is.
+          voiceKey: scene.makeVoice || !old ? voiceKey(scene.dialogue, input.voice.voiceId) : old.voiceKey,
+          imageKey: scene.makeImage || !old ? imageKey(scene.visual, scene.storyboard, input.character) : old.imageKey,
+        };
+      }),
+    };
+    await step.run("done", () => store.updateRun(runId, { status: "done", stage: "done", progress: 100, output }));
+    return { scenes: output.scenes.length };
+  },
+);
+
+/**
+ * "Make my video": renders the ready assets with Remotion (Vercel Sandbox in
+ * production, this machine locally) and stores the MP4 on Cloudinary.
+ */
+export const videoGeneration = inngest.createFunction(
+  {
+    id: "video-generation",
+    name: "Final video: render assets → MP4",
+    triggers: [{ event: EVENTS.videoRequested }],
+    retries: 2,
+    concurrency: [{ key: "event.data.userId", limit: 1 }],
+    onFailure: async ({ event, error }) => {
+      const runId = (event.data.event.data as { runId?: string }).runId;
+      if (runId) await failRun(runId, error.message);
+    },
+  },
+  async ({ event, step }) => {
+    const { runId } = event.data as { runId: string };
+    const run = await step.run("load", () => loadRun(runId));
+    const { props } = run.input as VideoRunInput;
+    const folder = `vidlash/projects/${run.projectId}`;
+    const tag = runId.slice(0, 8);
+
+    const seconds = Math.round((totalFrames(props.scenes) / FPS) * 10) / 10;
+    const target = { folder, publicId: `${tag}-final`, resourceType: "video" as const };
+
+    let videoUrl: string;
+    if (sandboxAvailable()) {
+      // Production: a detached render in a Vercel Sandbox, checked every 10 s.
+      const handle = await step.run("render-start", async () => {
+        await setStage(runId, "editing your video", 10);
+        return startSandboxRender(props, `renders/${runId}.mp4`);
       });
-      return { url, seconds };
-    });
+      let blobUrl: string | null = null;
+      for (let i = 0; i < 120 && !blobUrl; i++) {
+        await step.sleep(`render-wait-${i}`, "10s");
+        const p = await step.run(`render-check-${i}`, async () => {
+          const res = await sandboxRenderProgress(handle);
+          if (res.state === "running") await setStage(runId, "editing your video", 10 + Math.round(res.progress * 80));
+          return res;
+        });
+        if (p.state === "error") {
+          await step.run("render-cleanup-failed", () => cleanupSandboxRender(handle));
+          throw new Error(`Render failed: ${p.message}`);
+        }
+        if (p.state === "done") blobUrl = p.url;
+      }
+      if (!blobUrl) {
+        await step.run("render-cleanup-timeout", () => cleanupSandboxRender(handle));
+        throw new Error("The render took longer than 20 minutes");
+      }
+      const finalBlob = blobUrl;
+      videoUrl = await step.run("render-store", async () => {
+        await setStage(runId, "uploading", 92);
+        // The Blob store is private, so download the MP4 here and upload the bytes.
+        const url = await uploadToCloudinary(await readPrivateBlob(finalBlob), target);
+        await cleanupSandboxRender(handle, finalBlob);
+        return url;
+      });
+    } else {
+      // Local dev: render on this machine.
+      videoUrl = await step.run("render", async () => {
+        await setStage(runId, "editing your video", 10);
+        const mp4 = await renderLocally(props);
+        await setStage(runId, "uploading", 92);
+        return uploadToCloudinary(new Blob([new Uint8Array(mp4)], { type: "video/mp4" }), target);
+      });
+    }
+    const video = { url: videoUrl, seconds };
 
     await step.run("done", () =>
       store.updateRun(runId, {
@@ -282,9 +371,10 @@ export const videoGeneration = inngest.createFunction(
   },
 );
 
+
 /** Cloudinary serves a JPG frame of any uploaded video at the same path. */
 function posterOf(url: string) {
   return url.includes("res.cloudinary.com") ? url.replace("/video/upload/", "/video/upload/so_1/").replace(/\.mp4$/, ".jpg") : null;
 }
 
-export const functions = [scriptPipeline, videoGeneration];
+export const functions = [scriptPipeline, assetGeneration, videoGeneration];

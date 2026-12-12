@@ -9,7 +9,7 @@
  *   judging and storyboard, ~5 web searches)
  * - voice: ~$0.015 per scene (ElevenLabs v3, ~150 characters)
  * - visuals: ~$0.04 per scene (fal nano-banana, one image)
- * - render: ~$0.02 (FFmpeg on Vercel, Cloudinary storage)
+ * - render: ~$0.02 (Remotion in Vercel Sandbox, Cloudinary storage)
  * A 60 s video (6 scenes) costs us ~$1.00 and sells for 25 credits ($2.50).
  */
 export const USD_PER_CREDIT = 0.1;
@@ -24,9 +24,17 @@ export const COST = {
 /** Free credits on sign-up: enough for two 60 s videos. */
 export const STARTING_CREDITS = 50;
 
-/** Credits for the final video (voice + image per scene, plus the render). */
+/** Credits for assets: a voice per scene and an image per scene that needs one. */
+export function assetsCost(voices: number, images: number) {
+  return voices * COST.voice + images * COST.visuals;
+}
+
+/** Credits to render the final MP4 from ready assets. */
+export const RENDER_COST = COST.render;
+
+/** Credits for a whole video after the script: every scene's assets plus the render. */
 export function videoCost(scenes: number) {
-  return scenes * (COST.voice + COST.visuals) + COST.render;
+  return assetsCost(scenes, scenes) + RENDER_COST;
 }
 
 /** Credits for a typical video of this many scenes, script included. */

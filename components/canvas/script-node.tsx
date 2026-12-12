@@ -31,7 +31,7 @@ function ScriptNode() {
 
   if (status === "writing" && !script) {
     return (
-      <NodeShell step="02" title="Script" tone="busy" wide>
+      <NodeShell step="03" title="Script" tone="busy" wide>
         <div className="vc-skeleton">
           {Array.from({ length: duration === 30 ? 4 : 6 }).map((_, i) => (
             <span key={i} />
@@ -46,7 +46,7 @@ function ScriptNode() {
 
   if (!script) {
     return (
-      <NodeShell step="02" title="Script" wide>
+      <NodeShell step="03" title="Script" wide>
         <div className="vc-empty">
           <strong>No script yet.</strong>
           <span>Type a topic in the Topic node and hit “Write my script”.</span>
@@ -62,7 +62,7 @@ function ScriptNode() {
 
   return (
     <NodeShell
-      step="02"
+      step="03"
       title="Script"
       tone={status === "writing" ? "busy" : "default"}
       badge={`v${script.version}`}
@@ -145,7 +145,7 @@ function ScriptNode() {
         })}
       </ol>
       <p className="vc-hint">
-        {MIN_SCENES}–{MAX_SCENES} scenes. Edit freely: nothing is voiced until you make the video.
+        {MIN_SCENES}–{MAX_SCENES} scenes. Edit freely: nothing is voiced until you generate assets.
       </p>
     </NodeShell>
   );
