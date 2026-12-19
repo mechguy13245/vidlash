@@ -1,5 +1,6 @@
 /** No writer, renderer or service required. Run node --import tsx scripts/test-fractions.ts */
 import assert from "node:assert/strict";
+import { fractionDiagram } from "../lib/lessons/art-fractions";
 import { compareFractions } from "../lib/lessons/fractions";
 
 const m1 = "Show a beginner how to decide which is larger, three quarters or two thirds, with identical pizzas.";
@@ -35,6 +36,18 @@ for (const duration of [30, 60] as const) {
     stages.map((stage) => "fraction|3|4|2|3|" + stage),
   );
   assert.deepEqual(example, lesson(m1, duration));
+
+  const close = lesson("Which is smaller, 18/19 or 19/20, with identical pizzas?", duration).scenes;
+  assert.match(close[0].narration, /identical pizzas/);
+  assert.match(close[2].narration, /three hundred sixty out of three hundred eighty/);
+  assert.match(close[3].narration, /three hundred sixty-one out of three hundred eighty/);
+  assert.match(close[4].narration, /Eighteen nineteenths is smaller than nineteen twentieths/);
+  assert.match(close[5].narration, /one slice out of three hundred eighty/);
+
+  const tie = lesson("Are four sixteenths and five twentieths equivalent?", duration).scenes;
+  for (const i of [2, 3]) assert.match(tie[i].narration, /twenty out of eighty/);
+  assert.match(tie[4].narration, /Four sixteenths equals five twentieths/);
+  assert.match(tie[5].narration, /same amount/);
 }
 
 const examples = [
@@ -70,6 +83,7 @@ const examples = [
     "Five twelfths is larger than three eighths.",
   ],
   ["Is 7/11 greater than one half?", "7/11 > 1/2", "Fourteen twenty-seconds exceeds eleven twenty-seconds."],
+  ["Compare 1/11 and 1/13.", "1/11 > 1/13", "One eleventh is larger than one thirteenth."],
 ];
 for (const [prompt, heading, answer] of examples) {
   const scene = lesson(prompt).scenes[4];
@@ -106,9 +120,39 @@ for (const prompt of [
   "Compare 1/2 and 1/3 then add them.",
   "Compare 3/4 and 2/3 using decimal notation.",
   "Compare 1/21 and 1/2.",
-  "Compare 1/11 and 1/13.",
+  "Compare 4/16 and -5/20.",
+  "Compare 4/16 of a cake with 5/20 of a pie.",
+  "Compare 1/11 and 1/13 as decimals.",
 ])
   assert.equal(compareFractions(prompt, 30), undefined, prompt);
+
+function drawing(n: number, d: number, m: number, e: number, phase: string) {
+  const layers = fractionDiagram([n, d, m, e, phase].map(String));
+  assert(layers, `Missing ${phase} drawing for ${n}/${d} vs ${m}/${e}`);
+  return layers;
+}
+
+function labels(layer: string) {
+  return Array.from(layer.matchAll(/<text [^>]*>([^<]+)<\/text>/g), (match) => match[1]).join(" ");
+}
+
+// Multiplication and comparison labels must remain exact even when the gap
+// is too small to judge by eye. The bar cuts still represent the input.
+assert.equal(labels(drawing(18, 19, 19, 20, "top")[1]), "18 19 × 20 20 = 360 380");
+assert.equal(labels(drawing(18, 19, 19, 20, "bottom")[1]), "19 20 × 19 19 = 361 380");
+assert.equal(labels(drawing(18, 19, 19, 20, "compare")[2]), "360/380 &lt; 361/380");
+assert.equal(labels(drawing(19, 20, 18, 19, "compare")[2]), "361/380 &gt; 360/380");
+assert.equal(labels(drawing(18, 19, 19, 20, "difference")[1]), "Gap = 1/380");
+assert.equal(labels(drawing(4, 16, 5, 20, "compare")[2]), "20/80 = 20/80");
+assert.equal(labels(drawing(4, 16, 5, 20, "difference")[1]), "Same amount");
+assert.equal(fractionDiagram(["1", "98", "1", "99", "compare"]), undefined);
+assert.equal(fractionDiagram(["-1", "19", "1", "20", "compare"]), undefined);
+
+function cuts(svg: string) {
+  return (svg.match(/<path d="M[\d.]+ [\d.]+v[\d.]+"/g) ?? []).sort();
+}
+
+assert.equal(cuts(drawing(7, 12, 8, 15, "compare").join("")).length, 2 * (60 - 1));
 
 // Independently find the first shared multiple by counting and establish the
 // result by cross products, including unreduced fractions and reversed order.
@@ -117,30 +161,41 @@ for (let d = 2; d <= 20; d++) {
   for (let e = 2; e <= 20; e++) {
     let common = 1;
     while (common % d || common % e) common++;
+    if (common > 60) {
+      const original = cuts(drawing(1, d, 1, e, "parts").join(""));
+      assert.equal(original.length, d - 1 + e - 1);
+      for (const phase of ["top", "bottom", "common", "align", "compare", "difference"]) {
+        assert.deepEqual(cuts(drawing(1, d, 1, e, phase).join("")), original);
+      }
+    }
     for (let n = 1; n < d; n++) {
       for (let m = 1; m < e; m++) {
         const a = n + "/" + d;
         const b = m + "/" + e;
         const prompt = a + " vs " + b;
-        if (common > 60) {
-          assert.equal(compareFractions(prompt, 30), undefined);
-          continue;
-        }
-        const { scenes } = lesson(prompt);
         const expected = n * e === m * d ? "=" : n * e > m * d ? ">" : "<";
-        assert.equal(scenes[4].heading, [a, expected, b].join(" "));
         const left = (common * n) / d;
         const right = (common * m) / e;
-        assert(scenes[2].heading.includes(left + "/" + common));
-        assert(scenes[3].heading.includes(right + "/" + common));
-        assert(scenes[5].heading.includes(left === right ? "equal share" : Math.abs(left - right) + "/" + common));
-        for (const [i, scene] of scenes.entries()) {
-          assert.equal(scene.visual, ["fraction", n, d, m, e, stages[i]].join("|"));
-          assert(!/undefined|NaN|\d|[$]/.test(scene.narration), scene.narration);
+        for (const duration of [30, 60] as const) {
+          const { scenes } = lesson(prompt, duration);
+          assert.equal(scenes[4].heading, [a, expected, b].join(" "));
+          assert(scenes[2].heading.includes(left + "/" + common));
+          assert(scenes[3].heading.includes(right + "/" + common));
+          assert(scenes[5].heading.includes(left === right ? "equal share" : Math.abs(left - right) + "/" + common));
+          for (const [i, scene] of scenes.entries()) {
+            assert.equal(scene.visual, ["fraction", n, d, m, e, stages[i]].join("|"));
+            assert(!/undefined|NaN|\d|[$]/.test(scene.narration), scene.narration);
+          }
+          if (common > 60) {
+            const words = scenes.map((s) => s.narration).join(" ").split(/\s+/).length;
+            assert(duration === 30 ? words >= 58 && words <= 78 : words >= 120 && words <= 165, prompt);
+            for (const i of [2, 3]) assert.match(scenes[i].narration, /out of/);
+          }
         }
         total++;
       }
     }
   }
 }
-console.log("Fraction lessons passed both durations, unsupported prompts and", total, "ordered comparisons.");
+assert.equal(total, 36_100);
+console.log("Fraction lessons passed both durations, diagrams, unsupported prompts and", total, "ordered comparisons.");

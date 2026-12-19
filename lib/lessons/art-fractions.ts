@@ -1,12 +1,9 @@
 import { coral, cyan, gold, ink, label, line, mint, pill, rect, repeat, white } from "./art-tools";
+import { fractionScale } from "./fractions";
 
 const left = 90, width = 900, height = 140;
 const top = 248, bottom = 548;
 const phases = ["whole", "parts", "original", "top", "bottom", "align", "common", "compare", "difference"];
-
-function gcd(a: number, b: number): number {
-  return b === 0 ? a : gcd(b, a % b);
-}
 
 type Bar = {
   n: number;
@@ -30,12 +27,13 @@ function strip(bar: Bar, parts: number, whole = false) {
 }
 
 function ratio(n: number, d: number, x: number, y: number, color: string) {
+  const span = d >= 100 ? 128 : 96;
   return label(String(n), x, y - 34, 113, 58, color) +
-    rect(x - 48, y - 3, 96, 6, 3, color) +
+    rect(x - span / 2, y - 3, span, 6, 3, color) +
     label(String(d), x, y + 34, 113, 58, color);
 }
 
-function row(bar: Bar, phase: "whole" | "parts" | "split" | "common", denominator: number) {
+function row(bar: Bar, phase: "whole" | "parts" | "split" | "common", denominator: number, dense = false) {
   const { n, d, units, color } = bar;
   const y = bar.y === top ? 156 : 782;
   if (phase === "whole") {
@@ -52,7 +50,9 @@ function row(bar: Bar, phase: "whole" | "parts" | "split" | "common", denominato
       ratio(units, denominator, 873, y, color)
     : ratio(n, d, 310, y, color) + label("=", 540, y, 96, 75, white) +
       ratio(units, denominator, 770, y, color);
-  return strip(bar, denominator) + expression;
+  // Dense split steps add just the arithmetic over the original bars.
+  if (dense && phase === "split") return expression;
+  return strip(bar, dense ? d : denominator) + expression;
 }
 
 function comparison(a: Bar, b: Bar, sign: string, denominator?: number) {
@@ -74,8 +74,10 @@ export function fractionDiagram(parts: string[]) {
       !parts.slice(0, 4).every(p => /^(0|[1-9]\d?)$/.test(p))) return;
   const [n, d, m, e] = parts.slice(0, 4).map(Number);
   if (!d || !e || n > d || m > e) return;
-  const denominator = d * e / gcd(d, e);
-  if (denominator > 60) return;
+  const { common: denominator, dense } = fractionScale(d, e);
+  // Preserve older diagrams up through 60 divisions. Only extend the
+  // renderer for inputs in the calculator's supported denominator range.
+  if (dense && (d > 20 || e > 20)) return;
   const a: Bar = { n, d, units: n * denominator / d, y: top, color: gold };
   const b: Bar = { n: m, d: e, units: m * denominator / e, y: bottom, color: cyan };
   const originalA = row(a, "parts", denominator);
@@ -92,19 +94,20 @@ export function fractionDiagram(parts: string[]) {
   }
   // For split steps reveal the extra cuts only after showing the old cuts.
   // Replace the current strip in place, leaving the other row untouched.
-  const commonA = row(a, "common", denominator);
-  const commonB = row(b, "common", denominator);
+  const commonA = row(a, "common", denominator, dense);
+  const commonB = row(b, "common", denominator, dense);
   if (phase === "top" || phase === "bottom") {
     const focus = phase === "top" ? a : b;
     const factor = denominator / focus.d;
+    const hint = dense ? "Multiply both by " + factor : factor === 1 ? "No split needed" : "Each piece splits into " + factor;
     return [
       strip(focus, focus.d) + (phase === "top" ? originalB : commonA),
-      row(focus, "split", denominator),
-      pill(factor === 1 ? "No split needed" : "Each piece splits into " + factor, 540, 941, 769, focus.color, 50),
+      row(focus, "split", denominator, dense),
+      pill(hint, 540, 941, 769, focus.color, 50),
     ];
   }
   if (phase === "common" || phase === "align") {
-    return [commonA, commonB, pill("Equal piece sizes", 540, 941, 610, white, 49)];
+    return [commonA, commonB, pill(dense ? "Same denominator" : "Equal piece sizes", 540, 941, 610, white, 49)];
   }
 
   // Compare exact integer counts, including ties and reversed order.

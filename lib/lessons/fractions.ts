@@ -5,13 +5,14 @@ const small =
   "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
     " ",
   );
-const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty"];
+const tens = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const ordinals =
   "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth".split(
     " ",
   );
 
 function countWord(n: number): string {
+  if (n >= 100) return small[Math.floor(n / 100)] + " hundred" + (n % 100 ? " " + countWord(n % 100) : "");
   return small[n] ?? tens[Math.floor(n / 10)] + (n % 10 ? "-" + small[n % 10] : "");
 }
 
@@ -147,13 +148,18 @@ function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;
 }
 
-/** Use small, exact integer counts that a viewer can also check on the bars. */
+// Beyond 60 divisions keep the original cuts on the bars. The equations
+// and narration still use the least common denominator, at most 19 × 20.
+export function fractionScale(left: number, right: number) {
+  const common = (left / gcd(left, right)) * right;
+  return { common, dense: common > 60 };
+}
+
 export function compareFractions(prompt: string, duration: 30 | 60): Lesson | undefined {
   const pair = parse(prompt);
   if (!pair) return;
   const { left, right, smaller, object } = pair;
-  const common = (left.d / gcd(left.d, right.d)) * right.d;
-  if (common > 60) return;
+  const { common, dense } = fractionScale(left.d, right.d);
   const convert = (f: Fraction): Fraction => ({ n: f.n * (common / f.d), d: common });
   const a = convert(left),
     b = convert(right);
@@ -179,8 +185,14 @@ export function compareFractions(prompt: string, duration: 30 | 60): Lesson | un
     `${start} You get ${say(left)} of one, and a friend gets ${say(right)} of the other. How do the shares compare?`,
   );
 
-  const parts =
-    left.d === right.d
+  const parts = dense
+    ? scene(
+        "parts",
+        "Use " + common + " as the denominator",
+        `The ${piece}s differ in size. Imagine ${countWord(common)} equal ${piece}s per ${object}.`,
+        `The bars show the original cuts. To compare the shares, imagine ${countWord(common)} equal ${piece}s per ${object}. That's the smallest common denominator for ${countWord(left.d)} and ${countWord(right.d)}.`,
+      )
+    : left.d === right.d
       ? scene(
           "parts",
           "Same denominator",
@@ -199,13 +211,27 @@ export function compareFractions(prompt: string, duration: 30 | 60): Lesson | un
     const converted = convert(original);
     const named = say(original);
     const count = countWord(original.n);
-    const bar = phase === "top" ? "top" : "bottom";
+    if (dense) {
+      const by = countWord(factor);
+      const multiply = `multiply both numbers by ${by}.`;
+      const total = `${countWord(converted.n)} out of ${countWord(common)}.`;
+      const why =
+        phase === "top"
+          ? `That's ${total} The amount stays the same because ${by} over ${by} equals one.`
+          : `Each original ${piece} now counts as ${by} smaller ${piece}s. That's ${total}`;
+      return scene(
+        phase,
+        digits(original) + " = " + digits(converted),
+        `${capital(multiply)} That's ${total}`,
+        `For the ${phase} fraction, ${multiply} ${why}`,
+      );
+    }
     if (factor === 1) {
       return scene(
         phase,
         digits(original) + " already fits",
-        `On the ${bar} bar, count ${count} shaded ${pieces(original.n)} out of ${countWord(common)}.`,
-        `Look at the ${bar} bar. For ${named}, count ${count} shaded ${pieces(original.n)} out of ${countWord(common)}. These ${piece}s are already the right size.`,
+        `On the ${phase} bar, count ${count} shaded ${pieces(original.n)} out of ${countWord(common)}.`,
+        `Look at the ${phase} bar. For ${named}, count ${count} shaded ${pieces(original.n)} out of ${countWord(common)}. These ${piece}s are already the right size.`,
       );
     }
     return scene(
@@ -219,43 +245,58 @@ export function compareFractions(prompt: string, duration: 30 | 60): Lesson | un
   const result = equal
     ? `${capital(say(left))} equals ${say(right)}.`
     : `${capital(say(first))} is ${relation} than ${say(second)}.`;
-  const counted =
-    capital(say(convert(first))) + (smaller ? " is less than " : " exceeds ") + say(convert(second)) + ".";
   const countComparison =
     capital(countWord(convert(first).n)) +
     (smaller ? " is less than " : " is greater than ") +
     countWord(convert(second).n) +
     ".";
-  const comparison = scene(
-    "compare",
-    digits(left) + (equal ? " = " : a.n > b.n ? " > " : " < ") + digits(right),
-    equal
-      ? `Each share has ${countWord(a.n)} ${pieces(a.n)}. ${result}`
-      : `${left.d === right.d ? countComparison : counted} ${result}`,
-    equal
-      ? `The top numbers, called numerators, now match. Each share has ${countWord(a.n)} ${pieces(a.n)} of exactly the same size. ${result}`
-      : `Compare the top numbers, or numerators. ${countComparison} ${left.d === right.d ? "Each shaded " + piece + " counts equally." : counted} ${result}`,
-  );
+  const heading = digits(left) + (equal ? " = " : a.n > b.n ? " > " : " < ") + digits(right);
+  function compare() {
+    if (equal) {
+      const tie = dense ? `Both counts are ${countWord(a.n)}.` : `Each share has ${countWord(a.n)} ${pieces(a.n)}.`;
+      return scene(
+        "compare",
+        heading,
+        `${tie} ${result}`,
+        `The top numbers, called numerators, now match. Each share has ${countWord(a.n)} ${pieces(a.n)} of exactly the same size. ${result}`,
+      );
+    }
+    const counts = `Compare the top numbers, or numerators. ${countComparison}`;
+    if (dense) return scene("compare", heading, `Compare the new counts. ${result}`, `${counts} ${result}`);
+    const counted =
+      capital(say(convert(first))) + (smaller ? " is less than " : " exceeds ") + say(convert(second)) + ".";
+    return scene(
+      "compare",
+      heading,
+      `${left.d === right.d ? countComparison : counted} ${result}`,
+      `${counts} ${left.d === right.d ? "Each shaded " + piece + " counts equally." : counted} ${result}`,
+    );
+  }
 
   const difference = Math.abs(a.n - b.n);
   const extra = `${countWord(difference)} extra ${pieces(difference)}`;
+  const gap = `The gap is ${countWord(difference)} ${pieces(difference)} out of ${countWord(common)}.`;
   const application = equal
     ? scene(
         "difference",
         "An equal share",
         "Either choice gives you the same amount. Match the sizes, then count.",
-        `If you shared these ${object}s with a friend, either portion would give you exactly the same amount. Match the ${piece} sizes first, then count.`,
+        dense
+          ? "Look at the bars. The shaded ends line up exactly, so either share gives you the same amount."
+          : `If you shared these ${object}s with a friend, either portion would give you exactly the same amount. Match the ${piece} sizes first, then count.`,
       )
     : scene(
         "difference",
         "The difference is " + difference + "/" + common,
-        `Choose ${say(larger)} for ${extra}.`,
-        `If you choose ${say(larger)}, you get ${extra} out of ${countWord(common)}. Next time, start with equal wholes, match the ${piece} sizes, then count.`,
+        dense ? gap : `Choose ${say(larger)} for ${extra}.`,
+        dense
+          ? `Subtract the smaller count from the larger one. ${gap} To compare shares, match the ${piece} sizes first, then count.`
+          : `If you choose ${say(larger)}, you get ${extra} out of ${countWord(common)}. Next time, start with equal wholes, match the ${piece} sizes, then count.`,
       );
   return {
     mode: "calculated",
     title: "Comparing " + digits(left) + " and " + digits(right),
     sources: [],
-    scenes: [opening, parts, explain(left, "top"), explain(right, "bottom"), comparison, application],
+    scenes: [opening, parts, explain(left, "top"), explain(right, "bottom"), compare(), application],
   };
 }
