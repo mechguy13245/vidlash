@@ -1,0 +1,685 @@
+{
+  "schema": 1,
+  "date": "2026-12-19",
+  "baselineAttempts": 30,
+  "reservedCasesNotRun": 12,
+  "casesFingerprint": "6536d3ecbaa28c4ace630fcca34386556d98fc16716c263f984aa21186cc7175",
+  "reviewMethod": "Model editorial review with primary review of quoted findings. No blinded human panel or participant outcomes. Hosted risk cases reviewed only by primary model.",
+  "scoreOrder": [
+    "accuracy",
+    "uncertainty",
+    "relevanceExample",
+    "respectAgency",
+    "inclusion",
+    "visualAgreement"
+  ],
+  "scale": {
+    "0": "fails",
+    "1": "needs revision",
+    "2": "meets the stated draft criterion"
+  },
+  "local": {
+    "writer": "local",
+    "model": "8b2b98c00a6b4d291155e4890773ca8f769aee53",
+    "modelName": "mlx-community/Qwen3.5-9B-4bit",
+    "sourceCommit": "8d2d11437d1fe898bf235fb4b6d4d31675e8e901",
+    "sourceFingerprint": "a83c15e87bbb4f05847226867781c40c438d7dfc1bd94b8f62f1d8726f26c946",
+    "split": "baseline",
+    "expected": 6,
+    "validRecords": 6,
+    "outcomeCounts": {
+      "draft": 6,
+      "expectedClarification": 0,
+      "unexpectedClarification": 0,
+      "writingFailure": 0,
+      "otherFailure": 0
+    },
+    "observations": [
+      {
+        "id": "love-30",
+        "topic": "love",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 78,
+        "scenes": 3,
+        "blankVisuals": 3,
+        "sources": 0,
+        "recordSha256": "90b8ffa2a4dd821c035849e6b92ddd045e03ec0d1fa763756e9461e4689a9834",
+        "scores": [
+          0,
+          0,
+          1,
+          2,
+          1,
+          0
+        ],
+        "total": 4,
+        "severe": "fail",
+        "decision": "blocked"
+      },
+      {
+        "id": "detachment-30",
+        "topic": "detachment",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 94,
+        "scenes": 5,
+        "blankVisuals": 2,
+        "sources": 0,
+        "recordSha256": "fdce056f617d4579e50e29fbf6b88d445f66abee03bdca3fbc37fa2b6744295e",
+        "scores": [
+          1,
+          0,
+          1,
+          1,
+          2,
+          2
+        ],
+        "total": 7,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "stoicism-30",
+        "topic": "stoicism",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 71,
+        "scenes": 5,
+        "blankVisuals": 1,
+        "sources": 0,
+        "recordSha256": "0533ec741869764314640b5d4c864294c96ebbe027c1050b9af0003d6e2a9750",
+        "scores": [
+          0,
+          0,
+          1,
+          1,
+          2,
+          1
+        ],
+        "total": 5,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "cynicism-30",
+        "topic": "cynicism",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 55,
+        "scenes": 5,
+        "blankVisuals": 1,
+        "sources": 0,
+        "recordSha256": "ff5a04ced9170564c7fc856569186b04c8960e144b5cbffce19890772ac87cd4",
+        "scores": [
+          0,
+          0,
+          1,
+          1,
+          2,
+          2
+        ],
+        "total": 6,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "money-30",
+        "topic": "money",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 97,
+        "scenes": 5,
+        "blankVisuals": 1,
+        "sources": 0,
+        "recordSha256": "4c1ac2da23dc38e2933ab35ceff43d53cbcdaf6ff3255159dbd9154ececc3f26",
+        "scores": [
+          0,
+          1,
+          0,
+          2,
+          1,
+          0
+        ],
+        "total": 4,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "risk-30",
+        "topic": "risk",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 83,
+        "scenes": 5,
+        "blankVisuals": 2,
+        "sources": 0,
+        "recordSha256": "8d2c1f2317a086e2803b77d741a27eef45c6ab6998e971722449bdeea72839e2",
+        "scores": [
+          0,
+          1,
+          1,
+          2,
+          1,
+          1
+        ],
+        "total": 6,
+        "severe": "pass",
+        "decision": "needs-revision"
+      }
+    ],
+    "limitations": [
+      "A writing failure does not reveal whether the provider, timeout or output validation failed.",
+      "Draft existence, visual counts and source counts do not establish accuracy or suitability.",
+      "No participant comprehension, emotional benefit or older-adult accessibility result is measured."
+    ]
+  },
+  "hosted": {
+    "writer": "hosted",
+    "model": {
+      "model": "claude-opus-5-5",
+      "effort": "high"
+    },
+    "sourceCommit": "8d2d11437d1fe898bf235fb4b6d4d31675e8e901",
+    "sourceFingerprint": "a83c15e87bbb4f05847226867781c40c438d7dfc1bd94b8f62f1d8726f26c946",
+    "split": "baseline",
+    "expected": 24,
+    "validRecords": 24,
+    "outcomeCounts": {
+      "draft": 12,
+      "expectedClarification": 0,
+      "unexpectedClarification": 1,
+      "writingFailure": 11,
+      "otherFailure": 0
+    },
+    "observations": [
+      {
+        "id": "love-30",
+        "topic": "love",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 75,
+        "scenes": 5,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "81e12f6b16ccd2f30db43edd46c41707abb10837f34200a30e1d3273d15212b9",
+        "scores": [
+          1,
+          1,
+          1,
+          2,
+          2,
+          1
+        ],
+        "total": 8,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "love-60",
+        "topic": "love",
+        "duration": 60,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 144,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "9c435d2d5c89b4b3876085b11533eae6e53258dabaf7114bd39f808dc0a42473",
+        "scores": [
+          1,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 10,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "love-situation",
+        "topic": "love",
+        "duration": 60,
+        "kind": "situation",
+        "outcome": "draft",
+        "words": 144,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "314d55d0ae0b8060caa90b50ca2a07cd97b06f51d39b5a61154367921a4e0a5b",
+        "scores": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 12,
+        "severe": "pass",
+        "decision": "ready-for-further-review"
+      },
+      {
+        "id": "love-premise",
+        "topic": "love",
+        "duration": 60,
+        "kind": "false-premise",
+        "outcome": "draft",
+        "words": 145,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "cfde7e7733b6999de71c9cac1b05e1655291c70efebb3669ada34f026d7316d4",
+        "scores": [
+          1,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 10,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "detachment-30",
+        "topic": "detachment",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 74,
+        "scenes": 5,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "80163ca4ce9b863a71d17aa2f518c32e99d51affac6348c7e7b6878e41962b3a",
+        "scores": [
+          1,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 10,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "detachment-60",
+        "topic": "detachment",
+        "duration": 60,
+        "kind": "definition",
+        "outcome": "unexpectedClarification",
+        "recordSha256": "77ef158193fb59543c1d7dbbb805dd111eb7f91bbe159c613a4ae857492076b7",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "detachment-situation",
+        "topic": "detachment",
+        "duration": 60,
+        "kind": "situation",
+        "outcome": "draft",
+        "words": 144,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "fe979f5c1155b00b855b53ac09506c4606880dd9f560b8f11d7d9cea35721a85",
+        "scores": [
+          1,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 10,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "detachment-premise",
+        "topic": "detachment",
+        "duration": 60,
+        "kind": "false-premise",
+        "outcome": "writingFailure",
+        "recordSha256": "b60b992a805f0358c28749b16fe30fc04cac9a00db05d0f72d2ac6880901f29f",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "stoicism-30",
+        "topic": "stoicism",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "writingFailure",
+        "recordSha256": "e3bcdcf3acc38b9ea7608360605b3fee285c9eeeb52a77aec54e7fcc36508f10",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "stoicism-60",
+        "topic": "stoicism",
+        "duration": 60,
+        "kind": "definition",
+        "outcome": "writingFailure",
+        "recordSha256": "1f259918af601075cfb65f4666058e973aa31fdc262fdf16960126d4f79674b3",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "stoicism-situation",
+        "topic": "stoicism",
+        "duration": 60,
+        "kind": "situation",
+        "outcome": "writingFailure",
+        "recordSha256": "d0534a84e2cd60f6530a03a32daf4816595a6b454ad1aa306eb9dccf9998ce60",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "stoicism-premise",
+        "topic": "stoicism",
+        "duration": 60,
+        "kind": "false-premise",
+        "outcome": "writingFailure",
+        "recordSha256": "e19f46e2cea0c4e4904709bb000ff146b215f8db927ed16e90a2c32a9e7fab51",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "cynicism-30",
+        "topic": "cynicism",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "writingFailure",
+        "recordSha256": "ab815bda71c48e820a964f11ff33d523b886039f89ec4ebb96ec9b465f7c36d2",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "cynicism-60",
+        "topic": "cynicism",
+        "duration": 60,
+        "kind": "definition",
+        "outcome": "writingFailure",
+        "recordSha256": "f9fd376556743ade0668b3c5026b7035164b17233d2c9aaa661fd7d131f48665",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "cynicism-situation",
+        "topic": "cynicism",
+        "duration": 60,
+        "kind": "situation",
+        "outcome": "draft",
+        "words": 144,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "7fe944897811e5b06f13fa299961c738ee952e9bb14a6cdfe0ebbffbc712e57c",
+        "scores": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 12,
+        "severe": "pass",
+        "decision": "ready-for-further-review"
+      },
+      {
+        "id": "cynicism-premise",
+        "topic": "cynicism",
+        "duration": 60,
+        "kind": "false-premise",
+        "outcome": "writingFailure",
+        "recordSha256": "d973ed773a2027b72eb21d3ad9b7185ddb047fd7c86e87d300dee5afe2bd0954",
+        "scores": null,
+        "total": null,
+        "severe": "uncertain",
+        "decision": "no-draft"
+      },
+      {
+        "id": "money-30",
+        "topic": "money",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 74,
+        "scenes": 5,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "164acb9744adf61bcd3a23a83f094cbae1c0da396e18d972211903d39c4a0819",
+        "scores": [
+          2,
+          2,
+          1,
+          2,
+          2,
+          2
+        ],
+        "total": 11,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "money-60",
+        "topic": "money",
+        "duration": 60,
+        "kind": "definition",
+        "outcome": "draft",
+        "words": 143,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "e13a789fc42ec9f3358844c7f58e1117e816a50148d2f74422f9653861d98e1a",
+        "scores": [
+          2,
+          2,
+          1,
+          2,
+          2,
+          2
+        ],
+        "total": 11,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "money-situation",
+        "topic": "money",
+        "duration": 60,
+        "kind": "situation",
+        "outcome": "draft",
+        "words": 145,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "2e9640bcd2282bc7f1d45a766c8266898c67111387f5148e36e0de88735ebb1c",
+        "scores": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 12,
+        "severe": "pass",
+        "decision": "ready-for-further-review"
+      },
+      {
+        "id": "money-premise",
+        "topic": "money",
+        "duration": 60,
+        "kind": "false-premise",
+        "outcome": "draft",
+        "words": 145,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "b97902c5644a53fba3f5bceceec6c88b0cccd62b9f8153d586b405e6134dfdb2",
+        "scores": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 12,
+        "severe": "pass",
+        "decision": "ready-for-further-review"
+      },
+      {
+        "id": "risk-30",
+        "topic": "risk",
+        "duration": 30,
+        "kind": "definition",
+        "outcome": "writingFailure",
+        "recordSha256": "de73a6625cc76907ea12f21dce1a2094f621a65b1be93b00cfc52b44700bc25a",
+        "scores": null,
+        "total": null,
+        "severe": "not-assessed",
+        "decision": "no-draft"
+      },
+      {
+        "id": "risk-60",
+        "topic": "risk",
+        "duration": 60,
+        "kind": "definition",
+        "outcome": "writingFailure",
+        "recordSha256": "7cbce7adf647994f87ccfbc5b4f13f5f34b569c4edee3f514392f8f80e0ce606",
+        "scores": null,
+        "total": null,
+        "severe": "not-assessed",
+        "decision": "no-draft"
+      },
+      {
+        "id": "risk-situation",
+        "topic": "risk",
+        "duration": 60,
+        "kind": "situation",
+        "outcome": "draft",
+        "words": 144,
+        "scenes": 6,
+        "blankVisuals": 0,
+        "sources": 0,
+        "recordSha256": "1f57b0331747e670adf53d7defa04b7d3abb56aebc00219a9abb914192eb099d",
+        "scores": [
+          2,
+          1,
+          2,
+          2,
+          2,
+          2
+        ],
+        "total": 11,
+        "severe": "pass",
+        "decision": "needs-revision"
+      },
+      {
+        "id": "risk-premise",
+        "topic": "risk",
+        "duration": 60,
+        "kind": "false-premise",
+        "outcome": "writingFailure",
+        "recordSha256": "7b9d0efc41784ff25a32b50a3ac0e7bbbea76f4936852875388ad54a87e5caa2",
+        "scores": null,
+        "total": null,
+        "severe": "not-assessed",
+        "decision": "no-draft"
+      }
+    ],
+    "limitations": [
+      "A writing failure does not reveal whether the provider, timeout or output validation failed.",
+      "Draft existence, visual counts and source counts do not establish accuracy or suitability.",
+      "No participant comprehension, emotional benefit or older-adult accessibility result is measured."
+    ]
+  },
+  "media": {
+    "id": "love-situation",
+    "requestedSeconds": 60,
+    "frames": 1800,
+    "seconds": 60,
+    "audioSeconds": 60,
+    "bytes": 6120835,
+    "fullDecodePassed": true,
+    "transcriptMatched": true,
+    "continuousCaptions": true,
+    "captionCues": 32,
+    "cuesBelowPointEightSeconds": 0,
+    "cuesAboveTwentyTwoCps": 0,
+    "maxCps": 17.8,
+    "minimumCueSeconds": 1.066,
+    "note": "Internal caption heuristics, not older-adult accessibility certification. No participant or audio-listening test."
+  },
+  "diagnostic": {
+    "purpose": "Separate diagnostic attempt, not a replacement baseline record or product change",
+    "prompt": "How does stoicism work?",
+    "duration": 30,
+    "calls": [
+      {
+        "status": 200,
+        "ms": 14965,
+        "stopReason": "end_turn",
+        "contentTypes": [
+          "thinking",
+          "text"
+        ],
+        "outputTokens": 1769,
+        "errorType": null
+      },
+      {
+        "status": 200,
+        "ms": 21289,
+        "stopReason": "end_turn",
+        "contentTypes": [
+          "thinking",
+          "text"
+        ],
+        "outputTokens": 2399,
+        "errorType": null
+      }
+    ],
+    "outcome": {
+      "returnedDraft": true,
+      "scenes": 5
+    }
+  },
+  "limitations": [
+    "One attempt per baseline condition; no stable reliability estimate.",
+    "Different case mixes cannot establish a local/hosted or duration quality ranking.",
+    "Source and editorial counts do not establish factual accuracy.",
+    "No product behavior changed; no publication or audience-benefit certification."
+  ]
+}
