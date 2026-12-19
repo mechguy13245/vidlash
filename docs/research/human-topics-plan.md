@@ -1,6 +1,6 @@
 # Human topics: evidence and implementation proposal
 
-Research date: 19 December 2026. Status: **implementation authorized after baseline review**. The original proposal and evaluation criteria are retained below; implementation and validation are now in progress. “Sponsors” was clarified as “spawn research subagents”; sponsorship is outside this task.
+Research date: 19 December 2026. Status: **implemented and evaluated, with publication limits recorded** in the [implementation and validation report](human-topics-implementation.md). The original proposal and its prospective evaluation criteria are retained below as historical context; later execution and protocol limitations are reported separately. “Sponsors” was clarified as “spawn research subagents”; sponsorship is outside this task.
 
 ## Product direction
 
