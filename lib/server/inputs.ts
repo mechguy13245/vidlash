@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** Request shapes shared by the API routes (mirrors lib/canvas/types.ts). */
 export const BriefInput = z.object({
-  topic: z.string().trim().min(3, "Give a topic of at least 3 characters").max(140),
+  topic: z.string().trim().min(3, "Give a topic of at least 3 characters").max(1000),
   duration: z.union([z.literal(30), z.literal(60)]),
   tone: z.enum(["funny", "eli5", "fast", "story"]),
   language: z.literal("en").default("en"),

@@ -44,6 +44,8 @@ export type Scene = {
 };
 
 export type Script = {
+  /** Stable across local edits. A new server script creates a new revision. */
+  runId?: string;
   title: string;
   version: number;
   scenes: Scene[];
@@ -90,6 +92,7 @@ export type AssetsState = {
   runId?: string;
   /** The last finished run; its scenes are what the canvas shows and the render uses. */
   doneRunId?: string;
+  scriptRunId?: string;
   scenes: import("./assets").SceneAsset[];
   /** Scene ids being made by the current run (shown with a spinner). */
   making: string[];

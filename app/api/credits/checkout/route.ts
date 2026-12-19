@@ -1,22 +1,29 @@
 import { z } from "zod";
 import { getOwnerId } from "@/lib/server/auth";
+import { getBalance } from "@/lib/server/credits";
 import { fail, json, parseBody } from "@/lib/server/http";
-import { store } from "@/lib/server/store";
+import { store, usingMemoryStore } from "@/lib/server/store";
 
 const Body = z.object({ planId: z.string().min(1).max(40) });
 
-/**
- * Starts buying a credit pack. Not live yet: the crypto payment provider is
- * still to be chosen. When it is, this creates a `credit_purchases` row
- * (pending), opens the provider's invoice, and a webhook marks it paid and
- * adds a "purchase" ledger row keyed `purchase:<id>`.
- */
 export async function POST(request: Request) {
   const userId = await getOwnerId();
-  if (!userId) return fail(401, "Sign in to buy credits.");
+  if (!userId) return fail(401, "Sign in to see your credits.");
   const body = await parseBody(request, Body);
   if (body.error) return body.error;
-  const plan = await store.getPlan(body.data.planId);
-  if (!plan) return fail(404, "That plan doesn't exist.");
-  return json({ error: "Checkout is coming soon.", code: "checkout_unavailable", plan }, 501);
+
+  // No provider, invoice or persistent ledger is involved in a test refill.
+  if (process.env.VIDLASH_OFFLINE === "1" && usingMemoryStore() && body.data.planId === "local-test") {
+    const key = request.headers.get("Idempotency-Key");
+    if (!key || !z.string().uuid().safeParse(key).success) return fail(400, "A request ID is required.");
+    const added = await store.addLedger({
+      userId,
+      delta: 50,
+      kind: "grant",
+      reason: "Free test refill",
+      idempotencyKey: "test:" + userId + ":" + key,
+    });
+    return json({ test: true, added: added ? 50 : 0, balance: await getBalance(userId) });
+  }
+  return json({ error: "Purchases are unavailable.", code: "checkout_unavailable" }, 501);
 }

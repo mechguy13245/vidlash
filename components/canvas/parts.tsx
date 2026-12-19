@@ -1,8 +1,10 @@
 "use client";
-import { Handle, Position } from "@xyflow/react";
+import { Handle, Position, useNodeId } from "@xyflow/react";
 import type { ReactNode } from "react";
 import { PRESETS } from "@/lib/canvas/presets";
 import type { Character } from "@/lib/canvas/types";
+
+export const localStudio = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1";
 
 export function NodeShell({
   step,
@@ -23,16 +25,17 @@ export function NodeShell({
   wide?: boolean;
   children: ReactNode;
 }) {
+  const nodeId = useNodeId();
   return (
     <div className={`vc-node vc-node-${tone} ${wide ? "vc-node-wide" : ""}`}>
-      {input && <Handle type="target" position={Position.Left} isConnectable={false} />}
+      {nodeId && input && <Handle type="target" position={Position.Left} isConnectable={false} />}
       <header className="vc-node-head">
         <span className="vc-step">{step}</span>
         <h2>{title}</h2>
         {badge && <span className="vc-node-badge">{badge}</span>}
       </header>
       <div className="vc-node-body">{children}</div>
-      {output && <Handle type="source" position={Position.Right} isConnectable={false} />}
+      {nodeId && output && <Handle type="source" position={Position.Right} isConnectable={false} />}
     </div>
   );
 }

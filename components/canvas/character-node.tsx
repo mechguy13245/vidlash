@@ -2,11 +2,9 @@
 import { memo, useState, type ChangeEvent } from "react";
 import { PRESETS } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
-import { Avatar, NodeShell } from "./parts";
+import { Avatar, localStudio, NodeShell } from "./parts";
 
 async function resizeImage(file: File): Promise<string> {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024)
-    throw new Error("Use a JPG, PNG or WebP under 8 MB.");
   const bitmap = await createImageBitmap(file);
   const ratio = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
@@ -27,12 +25,16 @@ export function CharacterPicker({ compact = false }: { compact?: boolean }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size > 8 * 1024 * 1024) {
+      setError("Use a JPG, PNG or WebP up to 8 MB.");
+      return;
+    }
     try {
       setError("");
       const image = await resizeImage(file);
       setCharacter({ kind: "custom", name: "My character", image, consent: false });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that image.");
+    } catch {
+      setError("Can’t open this image. Try another file.");
     }
   };
 
@@ -97,11 +99,36 @@ export function CharacterPicker({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** A draft created in an online studio can still contain a custom portrait. */
+export function LocalPortraitNotice() {
+  const custom = useStudio((s) => s.character.kind === "custom");
+  const setCharacter = useStudio((s) => s.setCharacter);
+  if (!custom) return null;
+  return (
+    <div className="vc-warn">
+      Remove the portrait to use illustrations.
+      <button type="button" className="vc-secondary nodrag" onClick={() => setCharacter({ kind: "preset", presetId: PRESETS[0].id })}>
+        Remove portrait
+      </button>
+    </div>
+  );
+}
+
 function CharacterNode() {
+  if (localStudio) {
+    return (
+      <NodeShell step="02" title="Style" input={false}>
+        <LocalPortraitNotice />
+        <div className="vc-row vc-meta"><span>Video</span><strong>Vertical · 9:16</strong></div>
+        <div className="vc-row vc-meta"><span>Visuals</span><strong>Illustrations</strong></div>
+        <div className="vc-row vc-meta"><span>Captions</span><strong>On</strong></div>
+      </NodeShell>
+    );
+  }
   return (
     <NodeShell step="02" title="Character" input={false}>
       <CharacterPicker compact />
-      <p className="vc-hint">Each character has its own voice. You’ll hear it in the final video.</p>
+      <p className="vc-hint">Changing the character also changes the voice.</p>
     </NodeShell>
   );
 }

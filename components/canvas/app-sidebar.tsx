@@ -4,16 +4,12 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   Clapperboard,
-  Drama,
   FolderOpen,
-  HandCoins,
   PanelLeftClose,
   PanelLeftOpen,
   PenLine,
-  Plug,
   Plus,
   Settings,
-  Sparkles,
   UserRound,
   WalletMinimal,
   Zap,
@@ -27,22 +23,28 @@ import { cn } from "@/lib/utils";
 import CreditsDialog from "./credits-dialog";
 
 const OPEN_KEY = "vidlash-sidebar-open";
+const local = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1";
+const accountsEnabled =
+  !local &&
+  Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 
 /** The studio's left panel: create, sections, credits and the signed-in user. */
 export default function AppSidebar() {
-  const [open, setOpenState] = useState(() =>
-    typeof window === "undefined" ? true : window.localStorage.getItem(OPEN_KEY) !== "0",
-  );
+  const [open, setOpenState] = useState(() => {
+    try { return window.localStorage.getItem(OPEN_KEY) !== "0"; }
+    catch { return true; }
+  });
   const setOpen = (next: boolean) => {
     setOpenState(next);
-    window.localStorage.setItem(OPEN_KEY, next ? "1" : "0");
+    try { window.localStorage.setItem(OPEN_KEY, next ? "1" : "0"); }
+    catch { /* Storage may be disabled. */ }
   };
   const creditsOpen = useStudio((s) => s.creditsOpen);
   const closeCredits = useStudio((s) => s.closeCredits);
   return (
     <>
       <Sidebar open={open} setOpen={setOpen}>
-        <SidebarBody className="gap-2" mobileTitle={<Brand />}>
+        <SidebarBody className="gap-2" mobileTitle={<Link href="/" aria-label="VidLash home"><Brand /></Link>}>
           <Panel />
         </SidebarBody>
       </Sidebar>
@@ -52,7 +54,6 @@ export default function AppSidebar() {
   );
 }
 
-const soon = (what: string) => () => useStudio.setState({ toast: `${what} is coming soon.` });
 const icon = "size-[19px]";
 
 function Panel() {
@@ -60,18 +61,17 @@ function Panel() {
   const reset = useStudio((s) => s.reset);
   const hasWork = useStudio((s) => Boolean(s.script) || s.brief.topic.trim().length > 0);
 
+  const { setMobileOpen } = useSidebar();
   const studio: SidebarItem[] = [
-    { label: "Shorts studio", icon: <Zap className={icon} />, href: "/", active: true },
-    { label: "Explainer series", icon: <Clapperboard className={icon} />, badge: "Soon", onClick: soon("Long explainer videos") },
-    { label: "Characters", icon: <Drama className={icon} />, badge: "New", onClick: soon("The character library") },
-    { label: "Toolbox", icon: <Sparkles className={icon} />, onClick: soon("More tools") },
+    { label: "Quick video", icon: <Zap className={icon} />, href: "/" },
+    { label: "Advanced studio", icon: <Clapperboard className={icon} />, href: "/studio", active: true },
   ];
   const yours: SidebarItem[] = [
-    { label: "Library", icon: <FolderOpen className={icon} />, onClick: soon("Your video library") },
-    { label: "Connect via MCP", icon: <Plug className={icon} />, onClick: soon("The VidLash MCP server") },
-    { label: "Refer & earn", icon: <HandCoins className={icon} />, onClick: soon("Referrals") },
-    { label: "Preferences", icon: <Settings className={icon} />, href: "/account" },
+    { label: "My videos", icon: <FolderOpen className={icon} />, href: "/#videos" },
   ];
+  if (accountsEnabled) {
+    yours.push({ label: "Preferences", icon: <Settings className={icon} />, href: "/account" });
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -80,7 +80,9 @@ function Panel() {
       <button
         type="button"
         onClick={() => {
-          if (!hasWork || window.confirm("Start a new explainer? This clears the current canvas.")) reset();
+          if (hasWork && !window.confirm("Start a new explainer? This clears the current studio draft.")) return;
+          reset();
+          setMobileOpen(false);
         }}
         title={expanded ? undefined : "New explainer"}
         className={cn(
@@ -105,7 +107,7 @@ function Panel() {
       </nav>
 
       <CreditsBox />
-      <UserRow />
+      {accountsEnabled && <UserRow />}
     </div>
   );
 }
@@ -116,9 +118,8 @@ function Header() {
   return (
     <div className={cn("flex h-9 shrink-0 items-center", expanded ? "justify-between pl-2" : "justify-center")}>
       {expanded && (
-        <Link href="/" className="flex items-center gap-2 text-lg text-[#211a17] no-underline [font-family:var(--display)]">
+        <Link href="/" aria-label="VidLash home" className="flex items-center gap-2 text-lg text-[#211a17] no-underline [font-family:var(--display)]">
           <Brand />
-          <span className="rounded-md bg-[#f4e6df] px-1.5 py-0.5 font-sans text-[11px] font-bold text-[#c8203a]">BETA</span>
         </Link>
       )}
       <button
@@ -138,7 +139,7 @@ function Group({ label, items }: { label: string; items: SidebarItem[] }) {
   return (
     <div className="mt-3 flex flex-col gap-0.5 first:mt-1">
       {expanded ? (
-        <span className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#a99a91]">{label}</span>
+        <span className="px-3 pb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-[#76655a]">{label}</span>
       ) : (
         <span className="mx-auto mb-1 h-px w-6 bg-[#e4d6cf]" aria-hidden="true" />
       )}
@@ -149,57 +150,45 @@ function Group({ label, items }: { label: string; items: SidebarItem[] }) {
   );
 }
 
-/** A dark "wallet" card: balance, roughly how many videos it covers, and a top-up pill. */
 function CreditsBox() {
   const credits = useStudio((s) => s.credits);
+  const refill = useStudio((s) => s.openCredits);
+  const { setMobileOpen } = useSidebar();
   const known = useStudio((s) => s.creditsKnown);
   const expanded = useSidebarExpanded();
-  const addCredits = useStudio((s) => s.openCredits);
   const videos = Math.floor(credits / fullVideoCredits(6));
-
-  if (!expanded) {
-    return (
-      <button
-        type="button"
-        onClick={addCredits}
-        title={`${known ? credits : "—"} credits · Top up`}
-        className="mt-3 flex shrink-0 flex-col items-center gap-1 rounded-2xl border-0 bg-[#211a17] py-2.5 text-[#faf7f2] hover:bg-[#3a2f2a]"
-      >
-        <WalletMinimal className="size-4 text-[#f4b183]" />
-        <span className="text-xs font-bold">{known ? credits : "—"}</span>
-      </button>
-    );
-  }
+  const label = local ? "Test credits" : "Studio credits";
+  if (!known) return null;
   return (
     <section
-      aria-label="Credits"
-      className="relative mt-3 shrink-0 overflow-hidden rounded-2xl bg-[#211a17] p-4 text-[#faf7f2]"
+      aria-label={`${credits} ${label.toLowerCase()}`}
+      title={expanded ? undefined : `${credits} ${label.toLowerCase()}`}
+      className={cn("mt-3 shrink-0 rounded-2xl bg-[#211a17] text-[#faf7f2]", expanded ? "p-4" : "py-3 text-center text-xs")}
     >
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-8 -top-10 size-28 rounded-full bg-[radial-gradient(circle,#c8203a_0%,transparent_70%)] opacity-60"
-      />
-      <div className="relative flex items-center justify-between">
-        <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4b183]">
-          <WalletMinimal className="size-3.5" />
-          Wallet
-        </span>
+      <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4b183]">
+        <WalletMinimal className="size-4" />
+        {expanded && label}
+      </div>
+      <p className={cn("m-0 mt-1 font-bold", expanded && "text-center text-2xl")}>
+        {credits.toLocaleString("en-US")}
+      </p>
+      {expanded && (
+        <p className="m-0 mt-1.5 text-center text-xs text-[#c9b8ae]">
+          {videos > 0 ? `About ${videos} one-minute video${videos === 1 ? "" : "s"}` : "Quick videos are free"}
+        </p>
+      )}
+      {local && (
         <button
           type="button"
-          onClick={addCredits}
-          className="flex h-7 items-center gap-1 rounded-full border-0 bg-[#faf7f2] px-3 text-xs font-bold text-[#211a17] transition-colors hover:bg-[#f4b183]"
+          className="mt-3 flex min-h-9 w-full items-center justify-center gap-1 rounded-xl bg-[#fffaf2] text-xs font-semibold text-[#211a17]"
+          onClick={() => { setMobileOpen(false); refill(); }}
+          aria-label="Refill test credits"
+          title="Refill test credits"
         >
-          <Plus className="size-3.5" />
-          Top up
+          <Plus className="size-4" />
+          {expanded && "Refill test credits"}
         </button>
-      </div>
-      <p className="relative m-0 mt-3 flex items-baseline gap-1.5">
-        <span className="text-[28px] leading-none [font-family:var(--display)]">{known ? credits.toLocaleString("en-US") : "—"}</span>
-        <span className="text-sm text-[#c9b8ae]">credits</span>
-      </p>
-      <p className="relative m-0 mt-1.5 text-xs text-[#a99a91]">
-        {!known ? "Sign in to see your balance" : videos > 0 ? `Enough for ~${videos} video${videos === 1 ? "" : "s"}` : "Top up to make your next video"}
-      </p>
+      )}
     </section>
   );
 }

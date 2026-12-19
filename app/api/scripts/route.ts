@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { inngest, EVENTS } from "@/lib/inngest/client";
+import { prepareRun } from "@/lib/server/run-submission";
 import type { ScriptRunInput } from "@/lib/inngest/functions";
 import { getOwnerId } from "@/lib/server/auth";
-import { fail, inngestUnavailable, json, parseBody } from "@/lib/server/http";
+import { fail, parseBody } from "@/lib/server/http";
 import { BriefInput, CharacterInput, ProjectId, VoiceInput } from "@/lib/server/inputs";
 import { store } from "@/lib/server/store";
-import { chargeRun, refundRun } from "@/lib/server/credits";
 import { COST } from "@/lib/billing/pricing";
 
 const Body = z.object({
@@ -25,22 +24,15 @@ export async function POST(request: Request) {
   const { projectId, brief, character, voice, hookChoice } = body.data;
   if (character.kind === "custom" && !character.consent) return fail(400, "Confirm you have the rights to the character image.");
 
-  const project = await store.upsertProject({ id: projectId, userId, brief, character, voice });
+  const submission = await prepareRun(request, userId, "script", body.data);
+  if (submission instanceof Response) return submission;
+  const project = await store.ensureProject({ id: projectId, userId, brief, character, voice });
   if (!project) return fail(404, "Project not found.");
   const input: ScriptRunInput = { brief, character, voice, hookChoice };
-  const run = await store.createRun({ id: crypto.randomUUID(), userId, projectId, kind: "script", input, stage: "queued" });
-  const cost = COST.script;
-  const charge = await chargeRun(userId, run.id, cost, `Script: ${brief.topic.slice(0, 80)}`);
-  if (!charge.ok) {
-    await store.updateRun(run.id, { status: "failed", error: "Not enough credits" });
-    return json({ error: `This needs ${cost} credits and you have ${charge.balance}.`, code: "insufficient_credits", needed: cost, balance: charge.balance }, 402);
-  }
-  try {
-    await inngest.send({ name: EVENTS.scriptRequested, data: { runId: run.id, userId } });
-  } catch (error) {
-    await refundRun(run.id, "job runner unavailable");
-    await store.updateRun(run.id, { status: "failed", error: "Job runner unavailable" });
-    return inngestUnavailable(error);
-  }
-  return json({ runId: run.id, charged: cost, balance: charge.balance }, 202);
+  return submission.submit({
+    input,
+    cost: COST.script,
+    reason: `Script: ${brief.topic.slice(0, 80)}`,
+    beforeDispatch: () => store.updateProject(projectId, { brief, character, voice }),
+  });
 }

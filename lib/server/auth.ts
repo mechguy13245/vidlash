@@ -1,4 +1,5 @@
 import "server-only";
+import { libraryId } from "./visitor";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -7,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
  * requires a session because these routes spend money.
  */
 export async function getOwnerId(): Promise<string | null> {
+  if (process.env.VIDLASH_OFFLINE === "1") return libraryId();
   try {
     const supabase = await createClient();
     const { data } = await supabase.auth.getUser();
@@ -14,5 +16,10 @@ export async function getOwnerId(): Promise<string | null> {
   } catch {
     // Supabase not reachable: fall through.
   }
-  return process.env.NODE_ENV === "development" ? "dev-anonymous" : null;
+  return process.env.NODE_ENV === "development" &&
+    !process.env.DATABASE_URL &&
+    process.env.VIDLASH_AI_LIVE !== "1" &&
+    process.env.VIDLASH_MEDIA_LIVE !== "1"
+    ? libraryId()
+    : null;
 }

@@ -20,6 +20,7 @@ export const BUNDLE_DIR = path.join(process.cwd(), "remotion-build");
 
 /** Vercel Sandbox needs Vercel credentials (OIDC on Vercel) and a Blob store. */
 export function sandboxAvailable() {
+  if (process.env.VIDLASH_OFFLINE === "1" || process.env.VIDLASH_MEDIA_LIVE !== "1") return false;
   const vercelAuth = Boolean(process.env.VERCEL_OIDC_TOKEN || process.env.VERCEL || process.env.VERCEL_TOKEN);
   return vercelAuth && Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 }
@@ -28,6 +29,7 @@ export type SandboxRender = { sandboxId: string; cmdId: string };
 
 /** Starts a detached render in a new Vercel Sandbox and returns its handle. */
 export async function startSandboxRender(props: ExplainerProps, blobPath: string): Promise<SandboxRender> {
+  if (!sandboxAvailable()) throw new Error("Remote rendering is disabled.");
   const { addBundleToSandbox, createSandbox, renderMediaOnVercel } = await import("@remotion/vercel");
   // 4 vCPUs (the default). The sandbox lives 10 min to finish setup, then the
   // detached render extends it by up to 20 min.
@@ -59,6 +61,7 @@ export type SandboxProgress =
   | { state: "error"; message: string };
 
 export async function sandboxRenderProgress(handle: SandboxRender): Promise<SandboxProgress> {
+  if (!sandboxAvailable()) throw new Error("Remote rendering is disabled.");
   const { getRenderProgress } = await import("@remotion/vercel");
   const p = await getRenderProgress(handle);
   if (p.stage === "done") return { state: "done", url: p.url };
@@ -69,6 +72,7 @@ export async function sandboxRenderProgress(handle: SandboxRender): Promise<Sand
 
 /** Downloads a file from the private Blob store. */
 export async function readPrivateBlob(url: string): Promise<Blob> {
+  if (!sandboxAvailable()) throw new Error("Remote rendering is disabled.");
   const { get } = await import("@vercel/blob");
   const res = await get(url, { access: "private", token: process.env.BLOB_READ_WRITE_TOKEN });
   if (!res || !("stream" in res) || !res.stream) throw new Error("The rendered video is missing from Blob storage");
@@ -77,6 +81,7 @@ export async function readPrivateBlob(url: string): Promise<Blob> {
 
 /** Stops the sandbox and deletes the temporary Blob file. Never throws. */
 export async function cleanupSandboxRender(handle: SandboxRender, blobUrl?: string) {
+  if (!sandboxAvailable()) throw new Error("Remote rendering is disabled.");
   const { Sandbox } = await import("@vercel/sandbox");
   await Sandbox.get({ sandboxId: handle.sandboxId })
     .then((s) => s.stop())

@@ -4,6 +4,9 @@ import { NonRetriableError, type GetStepTools } from "inngest";
 import { inngest, EVENTS } from "./client";
 import { store } from "@/lib/server/store";
 import { characterBible } from "@/lib/ai/playbook";
+import { sceneBudgets } from "@/lib/ai/playbook";
+import { lintScript } from "@/lib/ai/lint";
+import { isMockAI } from "@/lib/ai/claude";
 import { SCHEMA_VERSION, type FactSheet, type HookCandidate, type ScriptDraft, type StoryboardScene } from "@/lib/ai/schemas";
 import { groundTopic } from "@/lib/ai/agents/grounding";
 import { generateAngles, generateHooks, rankHooks, type RankedHook } from "@/lib/ai/agents/hooks";
@@ -57,6 +60,8 @@ export type VideoRunInput = { assetsRunId: string; props: ExplainerProps };
 /** What the canvas receives when a script run finishes. */
 export type ScriptRunOutput = {
   schemaVersion: string;
+  /** True when the output uses synthetic fixtures rather than live research and generation. */
+  demo: boolean;
   title: string;
   scenes: (ScriptDraft["scenes"][number] & { storyboard: StoryboardScene; renderPrompt: string })[];
   hook: HookCandidate;
@@ -162,11 +167,14 @@ export const scriptPipeline = inngest.createFunction(
       return verifyClaims(p, facts, checked.script, ctx);
     });
 
+    const finalLintIssues = lintScript(verified.script, sceneBudgets(p.duration, p.tone), facts);
+
     const output = await step.run("storyboard", async () => {
       await setStage(runId, "storyboarding", 90);
       const board = await buildStoryboard(p, verified.script, ctx);
       const result: ScriptRunOutput = {
         schemaVersion: SCHEMA_VERSION,
+        demo: isMockAI(),
         title: verified.script.title,
         scenes: verified.script.scenes.map((s, i) => ({
           ...s,
@@ -175,9 +183,9 @@ export const scriptPipeline = inngest.createFunction(
         })),
         hook,
         hooks: ranked,
-        lintIssues: checked.issues,
+        lintIssues: finalLintIssues,
         factCheck: { verdicts: verified.verdicts.length, fixedScenes: verified.fixed },
-        facts: { claims: facts.claims.length, sources: [...new Set(facts.claims.map((c) => c.source_url))] },
+        facts: { claims: facts.claims.length, sources: [...new Set(facts.claims.map((c) => c.source_url).filter(Boolean))] },
       };
       await store.updateProject(run.projectId, { script: verified.script, storyboard: board, title: verified.script.title });
       await store.updateRun(runId, { status: "done", stage: "done", progress: 100, output: result });
@@ -279,7 +287,7 @@ export const assetGeneration = inngest.createFunction(
           pauseAfterMs: scene.storyboard?.pause_after_ms ?? old?.pauseAfterMs ?? 150,
           showCharacter: scene.storyboard?.show_character ?? old?.showCharacter ?? (i === 0 || i === input.scenes.length - 1),
           // A reused asset keeps the key it was made with, so it still shows as changed if it is.
-          voiceKey: scene.makeVoice || !old ? voiceKey(scene.dialogue, input.voice.voiceId) : old.voiceKey,
+          voiceKey: scene.makeVoice || !old ? voiceKey(scene.dialogue, input.voice, scene.storyboard?.voice_tag) : old.voiceKey,
           imageKey: scene.makeImage || !old ? imageKey(scene.visual, scene.storyboard, input.character) : old.imageKey,
         };
       }),

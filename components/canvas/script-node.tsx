@@ -7,8 +7,9 @@ import {
   estimateSeconds,
   wordCount,
 } from "@/lib/canvas/presets";
+import { sceneIssues } from "@/lib/canvas/validation";
 import { useStudio } from "@/lib/canvas/store";
-import { NodeShell } from "./parts";
+import { localStudio, NodeShell } from "./parts";
 
 function pacing(words: number, target: number) {
   const ratio = words / target;
@@ -28,6 +29,7 @@ function ScriptNode() {
   const rewriteScene = useStudio((s) => s.rewriteScene);
   const stage = useStudio((s) => s.scriptStage);
   const [rewriting, setRewriting] = useState<string | null>(null);
+  const locked = status === "writing" || rewriting !== null;
 
   if (status === "writing" && !script) {
     return (
@@ -38,7 +40,7 @@ function ScriptNode() {
           ))}
         </div>
         <p className="vc-hint" aria-live="polite">
-          {stage && stage !== "queued" ? `${stage.charAt(0).toUpperCase()}${stage.slice(1)}…` : "Writing a hook-first script…"}
+          {stage && stage !== "queued" ? `${stage.charAt(0).toUpperCase()}${stage.slice(1)}…` : "Writing your script…"}
         </p>
       </NodeShell>
     );
@@ -48,8 +50,7 @@ function ScriptNode() {
     return (
       <NodeShell step="03" title="Script" wide>
         <div className="vc-empty">
-          <strong>No script yet.</strong>
-          <span>Type a topic in the Topic node and hit “Write my script”.</span>
+          <span>Choose a topic to write a script.</span>
         </div>
       </NodeShell>
     );
@@ -81,8 +82,11 @@ function ScriptNode() {
         </div>
       </div>
 
+      {status === "writing" && <p role="status">Rewriting script…</p>}
       <ol className="vc-scene-list nowheel">
         {script.scenes.map((scene, i) => {
+          const issues = sceneIssues(scene, localStudio);
+          const hintId = `scene-error-${i}`;
           const words = wordCount(scene.dialogue);
           const sec = estimateSeconds(scene.dialogue, speed);
           const off = sec < 4 || sec > 11;
@@ -100,26 +104,41 @@ function ScriptNode() {
                 className="vc-field nodrag"
                 rows={3}
                 aria-label={`Scene ${i + 1} dialogue`}
+                readOnly={locked}
+                aria-invalid={!!issues.dialogue}
+                aria-describedby={issues.dialogue ? hintId : undefined}
                 value={scene.dialogue}
-                placeholder="What the character says"
+                placeholder="Spoken narration"
                 onChange={(e) => updateScene(scene.id, { dialogue: e.target.value })}
               />
               <input
                 className="vc-field vc-field-small nodrag"
-                aria-label={`Scene ${i + 1} visual cue`}
+                aria-label={`Scene ${i + 1} ${localStudio ? "heading" : "visual cue"}`}
+                readOnly={locked}
+                aria-invalid={!!issues.visual}
+                aria-describedby={issues.visual && !issues.dialogue ? hintId : undefined}
                 value={scene.visual}
-                placeholder="Visual cue: what we see"
+                placeholder={localStudio ? "Scene heading" : "What should we see?"}
                 onChange={(e) => updateScene(scene.id, { visual: e.target.value })}
               />
+              {(issues.dialogue || issues.visual) && (
+                <p id={hintId} className="vc-warn" role="status">{issues.dialogue || issues.visual}</p>
+              )}
               <div className="vc-row vc-scene-actions nodrag">
                 <button
                   type="button"
-                  disabled={script.scenes.length >= MAX_SCENES}
-                  onClick={() => addScene(i)}
+                  aria-label={`Add scene below scene ${i + 1}`}
+                  disabled={locked || script.scenes.length >= MAX_SCENES}
+                  onClick={() => {
+                    addScene(i);
+                    requestAnimationFrame(() => {
+                      document.querySelector<HTMLTextAreaElement>(`[aria-label="Scene ${i + 2} dialogue"]`)?.focus();
+                    });
+                  }}
                 >
                   + Scene below
                 </button>
-                {/^s\d+$/.test(scene.id) && (
+                {!localStudio && /^s\d+$/.test(scene.id) && (
                   <button
                     type="button"
                     disabled={rewriting !== null || status === "writing"}
@@ -129,13 +148,22 @@ function ScriptNode() {
                       setRewriting(null);
                     }}
                   >
-                    {rewriting === scene.id ? "Rewriting…" : "Punch it up"}
+                    {rewriting === scene.id ? "Rewriting…" : "Rewrite line"}
                   </button>
                 )}
                 <button
                   type="button"
-                  disabled={script.scenes.length <= MIN_SCENES}
-                  onClick={() => removeScene(scene.id)}
+                  aria-label={`Remove scene ${i + 1}`}
+                  disabled={locked || script.scenes.length <= MIN_SCENES}
+                  onClick={() => {
+                    if ((scene.dialogue.trim() || scene.visual?.trim()) &&
+                      !window.confirm(`Remove scene ${i + 1}? Its narration and visual will be lost.`)) return;
+                    removeScene(scene.id);
+                    const next = Math.min(i + 1, script.scenes.length - 1);
+                    requestAnimationFrame(() => {
+                      document.querySelector<HTMLTextAreaElement>(`[aria-label="Scene ${next} dialogue"]`)?.focus();
+                    });
+                  }}
                 >
                   Remove
                 </button>
@@ -145,7 +173,7 @@ function ScriptNode() {
         })}
       </ol>
       <p className="vc-hint">
-        {MIN_SCENES}–{MAX_SCENES} scenes. Edit freely: nothing is voiced until you generate assets.
+        {MIN_SCENES}–{MAX_SCENES} scenes. Check facts before sharing.
       </p>
     </NodeShell>
   );

@@ -1,5 +1,7 @@
 import { hash } from "./hash";
-import type { Character, Word } from "./types";
+import type { StoryboardScene } from "@/lib/ai/schemas";
+import { PRESETS } from "./presets";
+import type { Character, Voice, Word } from "./types";
 
 /**
  * Assets are the voice and image of each scene, made in the Assets step before
@@ -23,26 +25,22 @@ export function characterKey(character: Character) {
   return character.kind === "preset" ? character.presetId : `custom:${character.name}:${character.image.length}:${hash(character.image)}`;
 }
 
-/** The voice depends on the line and who says it. */
-export function voiceKey(dialogue: string, voiceId: string) {
-  return String(hash(`${voiceId}§${dialogue.trim()}`));
+/** Voice selection is fixed per character in both the studio and the worker. */
+export function voiceFor(character: Character): Voice {
+  const preset = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId) : undefined;
+  return { voiceId: preset?.voiceId ?? "narrator", speed: 1, emotion: "upbeat" };
 }
 
-/** The image depends on the visual idea, its storyboard row and the character. */
-export function imageKey(visual: string, storyboard: unknown, character: Character) {
-  return String(hash(`${characterKey(character)}§${visual.trim()}§${storyboard ? stable(storyboard) : ""}`));
+/** Old keys lacked speed and direction. A version mismatch requires a fresh clip. */
+export function voiceKey(dialogue: string, voice: Pick<Voice, "voiceId" | "speed">, voiceTag = "") {
+  return "v2:" + hash(JSON.stringify([voice.voiceId, voice.speed, voiceTag, dialogue.trim()]));
 }
 
-/** JSON with sorted keys, so the same object always gives the same key. */
-function stable(v: unknown): string {
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  if (v && typeof v === "object") {
-    const o = v as Record<string, unknown>;
-    return `{${Object.keys(o)
-      .filter((k) => o[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
-      .join(",")}}`;
-  }
-  return JSON.stringify(v ?? null);
+/** Mirror the inputs to renderPrompt. Re-timing and voice directions never repaint a scene. */
+export function imageKey(visual: string, row: StoryboardScene | null, character: Character) {
+  const shot = row && [
+    row.shot_type, row.camera_move, row.subject, row.action, row.setting, row.show_character,
+    row.show_character ? row.emotion : null,
+  ];
+  return "i2:" + hash(JSON.stringify([characterKey(character), visual.trim(), shot]));
 }

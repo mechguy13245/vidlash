@@ -1,7 +1,6 @@
 /**
- * Deterministic outputs for every agent, used when no Claude credentials are
- * configured. They are shaped like real outputs and pass the lint checks, so
- * the full pipeline, API and canvas can be exercised offline.
+ * Deterministic synthetic outputs for exercising pipeline plumbing offline.
+ * These are not researched, topic-correct lesson content.
  */
 import type { Budget } from "../playbook";
 import type { Angles, FactSheet, HookCandidate, ScriptDraft, Storyboard } from "../schemas";
@@ -11,8 +10,8 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function mockResearch(topic: string) {
   return {
-    notes: `Mock research notes for "${topic}". Configure ANTHROPIC_API_KEY to research with web search.`,
-    urls: ["https://en.wikipedia.org/wiki/Special:Search?search=" + encodeURIComponent(topic)],
+    notes: `Synthetic demo placeholder for "${topic}". No research was performed.`,
+    urls: [],
   };
 }
 
@@ -21,9 +20,9 @@ export function mockFactSheet(input: PipelineInput, url: string): FactSheet {
   return {
     topic_summary: `${cap(t)} solves one annoying problem. Everything else is detail.`,
     claims: [
-      { claim_id: "c1", claim: `${cap(t)} exists to solve one core problem.`, source_url: url, quote: "(mock)", numbers: [], confidence: "medium" },
-      { claim_id: "c2", claim: `Most people describe ${t} wrong.`, source_url: url, quote: "(mock)", numbers: [], confidence: "low" },
-      { claim_id: "c3", claim: `${cap(t)} works by a simple check step.`, source_url: url, quote: "(mock)", numbers: [], confidence: "medium" },
+      { claim_id: "c1", claim: `${cap(t)} exists to solve one core problem.`, source_url: url, quote: "Synthetic demo placeholder. Not researched.", numbers: [], confidence: "low" },
+      { claim_id: "c2", claim: `Most people describe ${t} wrong.`, source_url: url, quote: "Synthetic demo placeholder. Not researched.", numbers: [], confidence: "low" },
+      { claim_id: "c3", claim: `${cap(t)} works by a simple check step.`, source_url: url, quote: "Synthetic demo placeholder. Not researched.", numbers: [], confidence: "low" },
     ],
     misconceptions: [`${cap(t)} is only for experts.`],
   };

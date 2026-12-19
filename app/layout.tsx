@@ -4,9 +4,9 @@ import "@fontsource/archivo-black/latin-400.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VidLash Studio",
+  title: "VidLash · Make an educational video",
   description:
-    "VidLash Studio — turn your script into a story. Plan scenes, preview your video, and make it yours.",
+    "Turn a question or your own script into a short narrated video with diagrams, captions and a downloadable MP4.",
 };
 
 export default function RootLayout({

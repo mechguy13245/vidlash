@@ -4,8 +4,8 @@ import { persist } from "zustand/middleware";
 import { hash } from "./hash";
 import * as api from "./api-engine";
 import { COST, MAX_SCENES, MIN_SCENES, PRESETS, RENDER_COST, assetsCost } from "./presets";
-import { imageKey, voiceKey, type SceneAsset } from "./assets";
-import type { AssetsState, Brief, CaptionStyle, Character, ExportSettings, FinalVideo, Project, Scene, Script, Voice } from "./types";
+import { characterKey, imageKey, voiceFor, voiceKey, type SceneAsset } from "./assets";
+import type { AssetsState, Brief, CaptionStyle, Character, ExportSettings, FinalVideo, Project, Scene, Script } from "./types";
 
 type XY = { x: number; y: number };
 
@@ -16,6 +16,9 @@ type State = Project & {
   started: boolean;
   /** What the script pipeline is doing right now ("researching", "judging hooks", …). */
   scriptStage: string;
+  scriptError?: string;
+  pendingScriptId?: string;
+  resumeScript: () => Promise<void>;
   assets: AssetsState;
   video: FinalVideo;
   /** Display copy of the server balance (GET /api/credits). */
@@ -61,9 +64,9 @@ export type SceneAssetStatus = "missing" | "changed" | "ready";
 
 /** Whether a scene's assets match its current text, and what re-making them costs. */
 export function sceneAssetStatus(scene: Scene, asset: SceneAsset | undefined, character: Character) {
-  const sb = scene.storyboard && scene.visual === scene.storyboardVisual ? scene.storyboard : null;
+  const sb = api.sentStoryboard(scene);
   if (!asset) return { status: "missing" as SceneAssetStatus, voice: true, image: true };
-  const voice = asset.voiceKey !== voiceKey(scene.dialogue, voiceFor(character).voiceId);
+  const voice = asset.voiceKey !== voiceKey(scene.dialogue, voiceFor(character), sb?.voice_tag);
   const image = asset.imageKey !== imageKey(scene.visual, sb, character);
   return { status: (voice || image ? "changed" : "ready") as SceneAssetStatus, voice, image };
 }
@@ -74,7 +77,7 @@ export function assetsPlan(script: Script | null, assets: AssetsState, character
   const rows = (script?.scenes ?? []).map((scene) => ({ scene, asset: byId.get(scene.id), ...sceneAssetStatus(scene, byId.get(scene.id), character) }));
   const voices = rows.filter((r) => r.voice).length;
   const images = rows.filter((r) => r.image).length;
-  const orderMatches = assets.scenes.length === rows.length && rows.every((r, i) => assets.scenes[i]?.sceneId === r.scene.id);
+  const orderMatches = assets.scriptRunId === script?.runId && assets.scenes.length === rows.length && rows.every((r, i) => assets.scenes[i]?.sceneId === r.scene.id);
   return {
     rows,
     voices,
@@ -89,7 +92,9 @@ function initial() {
   return {
     projectId: crypto.randomUUID(),
     started: false,
+    scriptError: undefined,
     scriptStage: "",
+    pendingScriptId: undefined,
     assets: IDLE_ASSETS,
     video: IDLE_VIDEO,
     title: "Untitled explainer",
@@ -107,17 +112,17 @@ function initial() {
   };
 }
 
-/** Each character has a fixed voice (no voice controls in the product). */
-export function voiceFor(character: Character): Voice {
-  const preset = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId) : undefined;
-  return { voiceId: preset?.voiceId ?? "narrator", speed: 1, emotion: "upbeat" };
-}
-
-/** Everything the final video depends on. If this changes, the video is out of date. */
-export function videoInputHash(script: Script | null, character: Character, captionStyle: CaptionStyle) {
+/** Final video depends on the selected assets, timing, captions and character. */
+export function videoInputHash(script: Script | null, character: Character, captionStyle: CaptionStyle, assetsRunId?: string) {
   if (!script) return "";
-  const who = character.kind === "preset" ? character.presetId : `custom:${character.name}:${character.image.length}`;
-  return String(hash([...script.scenes.map((s) => `${s.dialogue}§${s.visual}`), who, captionStyle].join("|")));
+  const scenes = script.scenes.map((s) => {
+    const sb = api.sentStoryboard(s);
+    return [
+      s.id, voiceKey(s.dialogue, voiceFor(character), sb?.voice_tag), imageKey(s.visual, sb, character),
+      sb?.pause_after_ms, s.onScreenText, s.emphasis,
+    ];
+  });
+  return String(hash(JSON.stringify([script.runId, assetsRunId, characterKey(character), captionStyle, scenes])));
 }
 
 export const useStudio = create<State>()(
@@ -127,6 +132,39 @@ export const useStudio = create<State>()(
         set((s) =>
           s.script ? { script: { ...s.script, scenes: s.script.scenes.map((sc) => (sc.id === id ? { ...sc, ...patch } : sc)) } } : {},
         );
+
+      const scriptFailed = (error: unknown) => {
+        const message = error instanceof api.ApiError ? error.message : "Couldn’t write the script. Try again.";
+        const broke = error instanceof api.ApiError && error.code === "insufficient_credits";
+        set((cur) => ({
+          started: !!cur.script,
+          scriptStatus: cur.script ? "ready" : "idle",
+          pendingScriptId: undefined,
+          scriptStage: "",
+          scriptError: message,
+          creditsOpen: broke || cur.creditsOpen,
+        }));
+        void get().refreshCredits();
+      };
+
+      const followScript = async (runId: string) => {
+        try {
+          const script = await api.waitForScript(runId, (scriptStage) => {
+            if (get().pendingScriptId === runId) set({ scriptStage });
+          });
+          if (get().pendingScriptId !== runId) return;
+          set((cur) => ({
+            script: { ...script, version: (cur.script?.version ?? 0) + 1 },
+            scriptStatus: "ready",
+            pendingScriptId: undefined,
+            scriptStage: "",
+            title: cur.title === "Untitled explainer" || cur.title === cur.script?.title ? script.title : cur.title,
+          }));
+          void get().refreshCredits();
+        } catch (error) {
+          if (get().pendingScriptId === runId) scriptFailed(error);
+        }
+      };
 
       const follow = async (runId: string, madeFor: string) => {
         try {
@@ -139,7 +177,7 @@ export const useStudio = create<State>()(
         } catch (error) {
           if (get().video.runId !== runId) return;
           const message = error instanceof api.ApiError ? error.message : "The video failed.";
-          set({ video: { ...IDLE_VIDEO, status: "failed", error: message }, toast: `${message} Credits refunded.` });
+          set({ video: { ...IDLE_VIDEO, status: "failed", error: message } });
           void get().refreshCredits();
         }
       };
@@ -150,7 +188,7 @@ export const useStudio = create<State>()(
             set((s) => (s.assets.runId === runId ? { assets: { ...s.assets, stage, progress } } : {})),
           );
           if (get().assets.runId !== runId) return;
-          set({ assets: { status: "ready", stage: "", progress: 100, doneRunId: runId, scenes, making: [] } });
+          set({ assets: { status: "ready", stage: "", progress: 100, doneRunId: runId, scriptRunId: get().script?.runId, scenes, making: [] } });
           void get().refreshCredits();
         } catch (error) {
           if (get().assets.runId !== runId) return;
@@ -158,7 +196,6 @@ export const useStudio = create<State>()(
           // Earlier assets stay usable.
           set((s) => ({
             assets: { ...s.assets, status: s.assets.doneRunId ? "ready" : "failed", stage: "", progress: 0, runId: undefined, making: [], error: message },
-            toast: `${message} Credits refunded.`,
           }));
           void get().refreshCredits();
         }
@@ -166,9 +203,9 @@ export const useStudio = create<State>()(
 
       const startAssets = async (opts: { redo?: string }) => {
         const { script, character, projectId, credits, creditsKnown, assets } = get();
-        if (!script || assets.status === "making") return;
+        if (!script || assets.status === "making" || get().scriptStatus === "writing") return;
         if (character.kind === "custom" && !character.consent) {
-          set({ toast: "Confirm image rights in the Character node first." });
+          set({ toast: "Confirm image rights in Character first." });
           return;
         }
         if (script.scenes.some((s) => !s.dialogue.trim())) {
@@ -190,12 +227,15 @@ export const useStudio = create<State>()(
             projectId,
             character,
             scenes: script.scenes,
+            scriptRunId: script.runId,
+            expectedCost: cost,
             fromRunId: assets.doneRunId ?? null,
             redoImages: opts.redo ? [opts.redo] : [],
             mode: opts.redo ? "only-redo" : "changed",
           });
+          if (get().projectId !== projectId) return;
           if (res.unchanged) {
-            set((s) => ({ assets: { ...s.assets, status: "ready", stage: "", progress: 100, making: [] } }));
+            set((s) => ({ assets: { ...s.assets, status: "ready", scriptRunId: script.runId, doneRunId: res.runId, scenes: res.scenes, stage: "", progress: 100, making: [] } }));
             void get().refreshCredits();
             return;
           }
@@ -203,11 +243,11 @@ export const useStudio = create<State>()(
           void get().refreshCredits();
           await followAssets(res.runId);
         } catch (error) {
+          if (get().projectId !== projectId) return;
           const message = error instanceof api.ApiError ? error.message : "The assets failed to start.";
           const broke = error instanceof api.ApiError && error.code === "insufficient_credits";
           set((s) => ({
             assets: { ...s.assets, status: s.assets.doneRunId ? "ready" : "failed", stage: "", progress: 0, making: [], error: message },
-            toast: broke ? message : `${message} Credits refunded.`,
             creditsOpen: broke || s.creditsOpen,
           }));
           void get().refreshCredits();
@@ -217,38 +257,29 @@ export const useStudio = create<State>()(
       return {
         ...initial(),
         setTitle: (title) => set({ title }),
-        updateBrief: (patch) => set((s) => ({ brief: { ...s.brief, ...patch } })),
+        updateBrief: (patch) => set((s) => ({ brief: { ...s.brief, ...patch }, scriptError: undefined })),
         writeScript: async () => {
           const s = get();
-          if (s.scriptStatus === "writing") return;
+          if (s.scriptStatus === "writing" || s.assets.status === "making" || s.video.status === "making") return;
           if (s.creditsKnown && s.credits < COST.script) {
             set({ toast: `Writing a script needs ${COST.script} credits.`, creditsOpen: true });
             return;
           }
           // Optimistic; the server charges and the balance is refreshed below.
-          set({ scriptStatus: "writing", scriptStage: "queued", credits: Math.max(0, s.credits - COST.script) });
+          set({ scriptStatus: "writing", scriptError: undefined, scriptStage: "queued", credits: Math.max(0, s.credits - COST.script) });
           try {
-            const { projectId, brief, character, voice } = get();
-            const script = await api.generateScript({ projectId, brief, character, voice }, (scriptStage) => set({ scriptStage }));
-            const version = (get().script?.version ?? 0) + 1;
-            set((cur) => ({
-              script: { ...script, version },
-              scriptStatus: "ready",
-              scriptStage: "",
-              title: cur.title === "Untitled explainer" || cur.title === cur.script?.title ? script.title : cur.title,
-            }));
-            void get().refreshCredits();
+            const { projectId, brief, character, voice } = s;
+            const pendingScriptId = await api.startScript({ projectId, brief, character, voice });
+            if (get().projectId !== projectId) return;
+            set({ pendingScriptId });
+            await followScript(pendingScriptId);
           } catch (error) {
-            const message = error instanceof api.ApiError ? error.message : "Script writing failed.";
-            const broke = error instanceof api.ApiError && error.code === "insufficient_credits";
-            set((cur) => ({
-              scriptStatus: cur.script ? "ready" : "idle",
-              scriptStage: "",
-              toast: broke ? message : `${message} Credits refunded.`,
-              creditsOpen: broke || cur.creditsOpen,
-            }));
-            void get().refreshCredits();
+            if (get().projectId === s.projectId) scriptFailed(error);
           }
+        },
+        resumeScript: async () => {
+          const { scriptStatus, pendingScriptId } = get();
+          if (scriptStatus === "writing" && pendingScriptId) await followScript(pendingScriptId);
         },
         start: () => {
           const { brief, character, credits, creditsKnown } = get();
@@ -283,6 +314,7 @@ export const useStudio = create<State>()(
           if (!script) return;
           try {
             const { scene } = await api.rewriteScene({ projectId, sceneId: id, instruction, scenes: script.scenes });
+            if (get().projectId !== projectId || get().script !== script) return;
             patchScene(id, { dialogue: scene.dialogue, onScreenText: scene.on_screen_text, emphasis: scene.caption_emphasis });
           } catch (error) {
             set({ toast: error instanceof api.ApiError ? error.message : "Rewrite failed." });
@@ -298,10 +330,10 @@ export const useStudio = create<State>()(
         },
         makeVideo: async () => {
           const { script, character, exportSettings, projectId, credits, creditsKnown, video, assets } = get();
-          if (!script || video.status === "making") return;
+          if (!script || video.status === "making" || assets.status === "making" || get().scriptStatus === "writing") return;
           const plan = assetsPlan(script, assets, character);
           if (!plan.ready || !assets.doneRunId) {
-            set({ toast: "Generate the assets first: every scene needs its voice and image." });
+            set({ toast: "Generate assets first." });
             return;
           }
           const cost = RENDER_COST;
@@ -309,19 +341,20 @@ export const useStudio = create<State>()(
             set({ toast: `Rendering needs ${cost} credit.`, creditsOpen: true });
             return;
           }
-          const madeFor = videoInputHash(script, character, exportSettings.captionStyle);
+          const madeFor = videoInputHash(script, character, exportSettings.captionStyle, assets.doneRunId);
           set({ credits: Math.max(0, credits - cost), video: { status: "making", stage: "starting", progress: 2, madeFor, cost } });
           try {
-            const runId = await api.startVideo({ projectId, assetsRunId: assets.doneRunId, captionStyle: exportSettings.captionStyle, scenes: script.scenes });
+            const runId = await api.startVideo({ projectId, character, scriptRunId: script.runId, assetsRunId: assets.doneRunId, captionStyle: exportSettings.captionStyle, scenes: script.scenes });
+            if (get().projectId !== projectId) return;
             set((s) => ({ video: { ...s.video, runId } }));
             void get().refreshCredits();
             await follow(runId, madeFor);
           } catch (error) {
+            if (get().projectId !== projectId) return;
             const message = error instanceof api.ApiError ? error.message : "The video failed to start.";
             const broke = error instanceof api.ApiError && error.code === "insufficient_credits";
             set((s) => ({
               video: { ...IDLE_VIDEO, status: "failed", error: message },
-              toast: broke ? message : `${message} Credits refunded.`,
               creditsOpen: broke || s.creditsOpen,
             }));
             void get().refreshCredits();
@@ -357,6 +390,7 @@ export const useStudio = create<State>()(
         title: s.title,
         brief: s.brief,
         scriptStatus: s.scriptStatus,
+        pendingScriptId: s.pendingScriptId,
         script: s.script,
         character: s.character,
         voice: s.voice,
@@ -365,7 +399,7 @@ export const useStudio = create<State>()(
         exportSettings: s.exportSettings,
         positions: s.positions,
       }),
-      // A script mid-write cannot survive a reload; assets and a video in progress are resumed by resumeAssets() / resumeVideo().
+      // Older drafts may lack an accepted run ID. Never submit a new job on load.
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         return {
@@ -376,7 +410,7 @@ export const useStudio = create<State>()(
           started: p.started ?? Boolean(p.script),
           assets: { ...IDLE_ASSETS, ...(p.assets ?? {}) },
           video: p.video ?? IDLE_VIDEO,
-          scriptStatus: p.scriptStatus === "writing" ? (p.script ? "ready" : "idle") : (p.scriptStatus ?? current.scriptStatus),
+          scriptStatus: p.scriptStatus === "writing" && !p.pendingScriptId ? (p.script ? "ready" : "idle") : (p.scriptStatus ?? current.scriptStatus),
         };
       },
     },

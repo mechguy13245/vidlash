@@ -225,9 +225,11 @@ export default function LessonDetails({ job, jobs, generation, pending, submit, 
       <div className={styles.center}>
         <CircleAlert size={34} aria-hidden="true" />
         <h1>Video unfinished</h1>
-        {requestError || <p role="alert">{lessonMessage(job.error, "Try again or change the text below.")}</p>}
+        {requestError || (!missingParent && (
+          <p role="alert">{lessonMessage(job.error, job.captionOnly ? "Try again or choose a different style." : "Try again or change the text below.")}</p>
+        ))}
         {missingParent ? (
-          <p>
+          <p role="alert">
             The original video is unavailable. <a href="#new">Start a new video</a>.
           </p>
         ) : (

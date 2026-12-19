@@ -11,8 +11,10 @@ import {
   type Node,
   type OnNodeDrag,
   type OnNodesChange,
+  type ReactFlowInstance,
 } from "@xyflow/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { RENDER_COST } from "@/lib/canvas/presets";
 import { assetsPlan, useStudio, videoInputHash } from "@/lib/canvas/store";
 import { takePendingTopic } from "@/lib/pending-topic";
@@ -20,7 +22,8 @@ import AppSidebar from "./app-sidebar";
 import AssetsNode from "./assets-node";
 import CharacterNode from "./character-node";
 import ExportNode from "./export-node";
-import { Credits } from "./parts";
+import { scriptIssue } from "@/lib/canvas/validation";
+import { Credits, localStudio } from "./parts";
 import ScriptNode from "./script-node";
 import StartScreen from "./start-screen";
 import TopicNode from "./topic-node";
@@ -92,22 +95,115 @@ function buildEdges(
   ];
 }
 
+const compactQuery = "(max-width: 1024px)";
+function subscribeToLayout(update: () => void) {
+  const media = window.matchMedia(compactQuery);
+  media.addEventListener("change", update);
+  return () => media.removeEventListener("change", update);
+}
+
+const steps = [
+  { id: "topic", label: "Topic", Panel: TopicNode },
+  { id: "character", label: localStudio ? "Style" : "Character", Panel: CharacterNode },
+  { id: "script", label: "Script", Panel: ScriptNode },
+  { id: "assets", label: "Assets", Panel: AssetsNode },
+  { id: "video", label: "Video", Panel: ExportNode },
+];
+
+function goToStep(id: string) {
+  const target = document.getElementById(`vc-step-${id}`);
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "start" });
+}
+
+function StepLinks({ jump }: { jump: (id: string) => void }) {
+  return (
+    <nav className="vc-jump" aria-label="Jump to a step">
+      {steps.map(({ id, label }) => (
+        <button key={id} type="button" onClick={() => jump(id)}>
+          {label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/** Reuse the editors at full size, without a zoomable canvas intercepting touch. */
+function CompactStudio({ workingOn }: { workingOn: string | undefined }) {
+  useEffect(() => {
+    if (workingOn) goToStep(workingOn);
+  }, [workingOn]);
+
+  return (
+    <>
+      <StepLinks jump={goToStep} />
+      <div className="vc-panels">
+        {steps.map(({ id, label, Panel }) => (
+          <section key={id} id={`vc-step-${id}`} aria-label={label} tabIndex={-1}>
+            <Panel />
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default function CanvasApp() {
-  // A topic typed on the landing page (carried through sign-up) fills the brief.
+  const compact = useSyncExternalStore(
+    subscribeToLayout,
+    () => window.matchMedia(compactQuery).matches,
+    () => false,
+  );
   useEffect(() => {
-    const topic = takePendingTopic();
-    if (topic) useStudio.getState().updateBrief({ topic });
-  }, []);
-  // A video that was rendering when the page was reloaded keeps going.
-  useEffect(() => {
-    void useStudio.getState().refreshCredits();
-    void useStudio.getState().resumeAssets();
-    void useStudio.getState().resumeVideo();
+    const state = useStudio.getState();
+    try {
+      const topic = takePendingTopic();
+      if (!state.started && topic) state.updateBrief({ topic });
+    } catch { /* Storage may be disabled. */ }
+    const timer = window.setTimeout(() => {
+      void state.refreshCredits();
+      void state.resumeScript();
+      void state.resumeAssets();
+      void state.resumeVideo();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const assetsBusy = useStudio((s) => s.assets.status === "making");
   const making = useStudio((s) => s.video.status === "making");
+  const openingStep = useStudio((s) => {
+    if (s.scriptStatus === "writing") return "script";
+    if (s.assets.status === "making") return "assets";
+    if (s.video.status === "making" || s.video.status === "ready") return "final";
+    return s.script ? "script" : "topic";
+  });
   const [nodes, setNodes] = useState<Node[]>(() => buildNodes([]));
+  const flow = useRef<ReactFlowInstance | null>(null);
+  function jump(id: string) {
+    if (compact) return goToStep(id);
+    const node = flow.current?.getNode(id === "video" ? "final" : id);
+    if (!node) return;
+    void flow.current?.fitView({
+      nodes: [node],
+      padding: 0.06,
+      maxZoom: 1.12,
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 220,
+    });
+  }
+  // The final scene list and player can be taller than their progress indicators.
+  const currentStep = writing ? "script" : assetsBusy ? "assets" : making ? "final" : undefined;
+  const previousStep = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const target = currentStep || previousStep.current;
+    previousStep.current = currentStep;
+    if (compact || !target) return;
+    const frame = requestAnimationFrame(() => {
+      const node = flow.current?.getNode(target);
+      if (node) void flow.current?.fitView({ nodes: [node], padding: 0.06, maxZoom: 1.12 });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [compact, currentStep]);
+
   const edges = useMemo(
     () => buildEdges(writing, assetsBusy, making),
     [writing, assetsBusy, making],
@@ -128,37 +224,45 @@ export default function CanvasApp() {
           <StartScreen />
         ) : (
           <>
-            <TopBar />
-            <div className="vc-canvas">
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                nodeTypes={nodeTypes}
-                onNodesChange={onNodesChange}
-                onNodeDragStop={onNodeDragStop}
-                nodesConnectable={false}
-                deleteKeyCode={null}
-                fitView
-                fitViewOptions={{ padding: 0.15, maxZoom: 0.9 }}
-                minZoom={0.2}
-                maxZoom={1.5}
-                proOptions={{ hideAttribution: true }}
-              >
-                <Background
-                  variant={BackgroundVariant.Dots}
-                  gap={22}
-                  size={1.4}
-                  color="#d8bfb6"
-                />
-                <Controls showInteractive={false} />
-                <MiniMap
-                  pannable
-                  zoomable
-                  nodeColor="#ead0c9"
-                  maskColor="rgba(250,247,242,.7)"
-                />
-              </ReactFlow>
-            </div>
+            <TopBar onView={jump} />
+            <DraftRecovery />
+            {compact ? (
+              <CompactStudio workingOn={making ? "video" : assetsBusy ? "assets" : writing ? "script" : undefined} />
+            ) : (
+              <div className="vc-canvas">
+                <StepLinks jump={jump} />
+                <div className="vc-viewport">
+                  <ReactFlow
+                    onInit={(instance) => { flow.current = instance; }}
+                    nodes={nodes}
+                    edges={edges}
+                    nodeTypes={nodeTypes}
+                    onNodesChange={onNodesChange}
+                    onNodeDragStop={onNodeDragStop}
+                    nodesConnectable={false}
+                    deleteKeyCode={null}
+                    fitView
+                    fitViewOptions={{ nodes: [{ id: openingStep }], padding: 0.06, maxZoom: 1.12 }}
+                    minZoom={0.2}
+                    maxZoom={1.5}
+                  >
+                    <Background
+                      variant={BackgroundVariant.Dots}
+                      gap={22}
+                      size={1.4}
+                      color="#d8bfb6"
+                    />
+                    <Controls showInteractive={false} />
+                    <MiniMap
+                      pannable
+                      zoomable
+                      nodeColor="#ead0c9"
+                      maskColor="rgba(250,247,242,.7)"
+                    />
+                  </ReactFlow>
+                </div>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -167,8 +271,60 @@ export default function CanvasApp() {
   );
 }
 
+/** Browser drafts outlive in-memory jobs. A missing job is different from
+ * a transient connection failure, so a restart is always user initiated. */
+function DraftRecovery() {
+  const script = useStudio((s) => s.script);
+  const writing = useStudio((s) => s.scriptStatus === "writing");
+  const scriptError = useStudio((s) => s.scriptError);
+  const missingJob = useStudio((s) =>
+    [s.video.error, s.assets.error].some((message) => /lost track|not found/i.test(message || "")),
+  );
+  const [missingId, setMissingId] = useState<string>();
+  const id = script?.runId;
+  useEffect(() => {
+    if (!localStudio || !id) return;
+    const controller = new AbortController();
+    void fetch(`/api/runs/${encodeURIComponent(id)}`, { signal: controller.signal, cache: "no-store" })
+      .then((response) => {
+        if (response.status === 404) setMissingId(id);
+      })
+      .catch(() => { /* Never discard a draft because of a connection issue. */ });
+    return () => controller.abort();
+  }, [id]);
+
+  if (writing) return null;
+  if (script && id && missingId !== id && !missingJob) {
+    return scriptError ? <p className="vc-warn text-center" role="alert">{scriptError} Your original script is saved.</p> : null;
+  }
+  function restart() {
+    const { reset, brief, updateBrief } = useStudio.getState();
+    if (script && !window.confirm("Restart with your prompt? This clears draft edits. Download the script first to keep them.")) return;
+    reset();
+    updateBrief(brief);
+  }
+  return (
+    <aside role={scriptError ? "alert" : "status"} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-[#f4e6df] px-3 py-2 text-center text-sm">
+      <span>{script ? "Session expired. Your draft is still here." : scriptError || "Script interrupted."}</span>
+      {script && (
+        <a
+          className="font-semibold underline"
+          download="vidlash-script.txt"
+          href={`data:text/plain;charset=utf-8,${encodeURIComponent(script.scenes.map((scene) => scene.dialogue).join("\n\n"))}`}
+        >
+          Save script
+        </a>
+      )}
+      {localStudio && <Link href="/#videos" className="font-semibold underline">My videos</Link>}
+      <button type="button" className="vc-secondary text-sm" onClick={restart}>
+        {script ? "Restart with prompt" : "Back to prompt"}
+      </button>
+    </aside>
+  );
+}
+
 /** The top bar always offers the next step: assets first, then the video. */
-function TopBar() {
+function TopBar({ onView }: { onView: (step: string) => void }) {
   const title = useStudio((s) => s.title);
   const setTitle = useStudio((s) => s.setTitle);
   const script = useStudio((s) => s.script);
@@ -181,12 +337,13 @@ function TopBar() {
 
   const scenes = script?.scenes ?? [];
   const plan = assetsPlan(script, assets, character);
-  const blocked = character.kind === "custom" && !character.consent;
-  const empty = scenes.some((sc) => !sc.dialogue.trim());
-  const busy = assets.status === "making" || video.status === "making";
+  const blocked = character.kind === "custom" && (localStudio || !character.consent);
+  const issue = scriptIssue(scenes, localStudio);
+  const writing = useStudio((s) => s.scriptStatus === "writing");
+  const busy = writing || assets.status === "making" || video.status === "making";
   const upToDate =
     video.status === "ready" &&
-    video.madeFor === videoInputHash(script, character, captionStyle);
+    video.madeFor === videoInputHash(script, character, captionStyle, assets.doneRunId);
   const assetsStep = !plan.ready;
   const label =
     assets.status === "making"
@@ -198,8 +355,8 @@ function TopBar() {
             ? "Update assets"
             : "Generate assets"
           : upToDate
-            ? "Video ready"
-            : "Make my video";
+            ? "View video"
+            : "Make video";
   const cost = assetsStep ? plan.cost : RENDER_COST;
 
   return (
@@ -210,7 +367,7 @@ function TopBar() {
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      <ProviderBadge />
+      {!localStudio && <ProviderBadge />}
       <div className="vc-topbar-actions">
         <button
           type="button"
@@ -218,20 +375,23 @@ function TopBar() {
           disabled={
             !scenes.length ||
             busy ||
-            (!assetsStep && upToDate) ||
             blocked ||
-            empty
+            !!issue
           }
           title={
             blocked
-              ? "Confirm image rights in the Character node first"
-              : empty
-                ? "Every scene needs dialogue"
+              ? localStudio ? "Remove the portrait in Style first" : "Confirm image rights in the Character first"
+              : issue
+                ? issue
                 : !scenes.length
                   ? "Write a script first"
                   : undefined
           }
-          onClick={() => void (assetsStep ? generateAssets() : makeVideo())}
+          onClick={() => {
+            onView(assetsStep ? "assets" : "video");
+            if (assetsStep) void generateAssets();
+            else if (!upToDate) void makeVideo();
+          }}
         >
           {label}
           {scenes.length > 0 && !busy && !(!assetsStep && upToDate) && (
@@ -283,10 +443,9 @@ function ProviderBadge() {
   return (
     <span
       className="vc-demo"
-      title={`No provider key configured for: ${mocked.join(", ")}`}
+      title="Use Quick video instead."
     >
-      Demo mode ·{" "}
-      {mocked.length === 3 ? "AI simulated" : `${mocked.join(" + ")} simulated`}
+      Studio unavailable
     </span>
   );
 }

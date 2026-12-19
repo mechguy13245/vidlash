@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, notInArray, sql } from "drizzle-orm";
 import { DEFAULT_PLANS, type CreditPlan } from "@/lib/billing/pricing";
 import { isDatabaseConfigured } from "@/lib/db/connection";
 
@@ -84,11 +84,13 @@ type RunInsert = Pick<RunRecord, "id" | "userId" | "projectId" | "kind"> & Parti
 type RunPatch = Partial<Pick<RunRecord, "status" | "stage" | "progress" | "output" | "error">>;
 
 export interface Store {
-  /** Creates the project, or updates its inputs if it exists and belongs to the user. Returns null if owned by someone else. */
-  upsertProject(p: ProjectInsert): Promise<ProjectRecord | null>;
+  /** Ensures a project exists for the run FK. Existing inputs are updated only by a successful claim. */
+  ensureProject(p: ProjectInsert): Promise<ProjectRecord | null>;
   getProject(id: string): Promise<ProjectRecord | null>;
   updateProject(id: string, patch: ProjectPatch): Promise<void>;
-  createRun(r: RunInsert): Promise<RunRecord>;
+  /** Only the caller that inserts the row may debit credits and dispatch work. */
+  createRun(r: RunInsert): Promise<RunRecord | null>;
+  latestRun(projectId: string, kind: RunKind): Promise<Pick<RunRecord, "id" | "status"> | null>;
   getRun(id: string): Promise<RunRecord | null>;
   updateRun(id: string, patch: RunPatch): Promise<void>;
   logLlmCall(c: LlmCallRecord): Promise<void>;
@@ -115,27 +117,25 @@ class MemoryStore implements Store {
   runs = new Map<string, RunRecord>();
   calls: LlmCallRecord[] = [];
 
-  async upsertProject(p: ProjectInsert) {
+  async ensureProject(p: ProjectInsert) {
     const existing = this.projects.get(p.id);
-    if (existing && existing.userId !== p.userId) return null;
-    const record: ProjectRecord = existing
-      ? { ...existing, brief: p.brief, character: p.character, voice: p.voice, title: p.title ?? existing.title, updatedAt: now() }
-      : {
-          id: p.id,
-          userId: p.userId,
-          title: p.title ?? "Untitled explainer",
-          brief: p.brief,
-          character: p.character,
-          voice: p.voice,
-          factSheet: null,
-          angles: null,
-          hooks: null,
-          chosenHookId: null,
-          script: null,
-          storyboard: null,
-          createdAt: now(),
-          updatedAt: now(),
-        };
+    if (existing) return existing.userId === p.userId ? structuredClone(existing) : null;
+    const record: ProjectRecord = {
+      id: p.id,
+      userId: p.userId,
+      title: p.title ?? "Untitled explainer",
+      brief: p.brief,
+      character: p.character,
+      voice: p.voice,
+      factSheet: null,
+      angles: null,
+      hooks: null,
+      chosenHookId: null,
+      script: null,
+      storyboard: null,
+      createdAt: now(),
+      updatedAt: now(),
+    };
     this.projects.set(p.id, record);
     return structuredClone(record);
   }
@@ -148,6 +148,7 @@ class MemoryStore implements Store {
     if (p) this.projects.set(id, { ...p, ...structuredClone(patch), updatedAt: now() });
   }
   async createRun(r: RunInsert) {
+    if (this.runs.has(r.id)) return null;
     const run: RunRecord = {
       sceneId: null,
       input: null,
@@ -164,13 +165,20 @@ class MemoryStore implements Store {
     this.runs.set(run.id, run);
     return structuredClone(run);
   }
+  async latestRun(projectId: string, kind: RunKind) {
+    let latest = null;
+    for (const run of this.runs.values()) {
+      if (run.projectId === projectId && run.kind === kind && run.status !== "failed") latest = { id: run.id, status: run.status };
+    }
+    return latest;
+  }
   async getRun(id: string) {
     const r = this.runs.get(id);
     return r ? structuredClone(r) : null;
   }
   async updateRun(id: string, patch: RunPatch) {
     const r = this.runs.get(id);
-    if (r) this.runs.set(id, { ...r, ...structuredClone(patch), updatedAt: now() });
+    if (r && r.status !== "done" && r.status !== "failed") this.runs.set(id, { ...r, ...structuredClone(patch), updatedAt: now() });
   }
   async logLlmCall(c: LlmCallRecord) {
     this.calls.push(c);
@@ -292,24 +300,15 @@ function toPlan(r: { id: string; name: string; priceUsdCents: number; credits: n
 }
 
 class PostgresStore extends PostgresCredits implements Store {
-  async upsertProject(p: ProjectInsert) {
+  async ensureProject(p: ProjectInsert) {
     const { db, projects } = await this.db();
     const rows = await db
       .insert(projects)
       .values({ ...p, title: p.title ?? "Untitled explainer" })
-      .onConflictDoUpdate({
-        target: projects.id,
-        set: {
-          brief: p.brief,
-          character: p.character,
-          voice: p.voice,
-          ...(p.title ? { title: p.title } : {}),
-          updatedAt: sql`now()`,
-        },
-        setWhere: eq(projects.userId, p.userId),
-      })
+      .onConflictDoNothing({ target: projects.id })
       .returning();
-    return (rows[0] as ProjectRecord | undefined) ?? null;
+    const project = rows[0] ?? await this.getProject(p.id);
+    return project?.userId === p.userId ? project : null;
   }
   async getProject(id: string) {
     const { db, projects } = await this.db();
@@ -322,8 +321,17 @@ class PostgresStore extends PostgresCredits implements Store {
   }
   async createRun(r: RunInsert) {
     const { db, pipelineRuns } = await this.db();
-    const rows = await db.insert(pipelineRuns).values({ ...r, status: "queued" }).returning();
-    return rows[0] as RunRecord;
+    const rows = await db.insert(pipelineRuns).values({ ...r, status: "queued" })
+      .onConflictDoNothing({ target: pipelineRuns.id }).returning();
+    return (rows[0] as RunRecord | undefined) ?? null;
+  }
+  async latestRun(projectId: string, kind: RunKind) {
+    const { db, pipelineRuns } = await this.db();
+    const rows = await db.select({ id: pipelineRuns.id, status: pipelineRuns.status })
+      .from(pipelineRuns)
+      .where(and(eq(pipelineRuns.projectId, projectId), eq(pipelineRuns.kind, kind), ne(pipelineRuns.status, "failed")))
+      .orderBy(desc(pipelineRuns.createdAt)).limit(1);
+    return (rows[0] as Pick<RunRecord, "id" | "status"> | undefined) ?? null;
   }
   async getRun(id: string) {
     const { db, pipelineRuns } = await this.db();
@@ -332,7 +340,7 @@ class PostgresStore extends PostgresCredits implements Store {
   }
   async updateRun(id: string, patch: RunPatch) {
     const { db, pipelineRuns } = await this.db();
-    await db.update(pipelineRuns).set({ ...patch, updatedAt: sql`now()` }).where(eq(pipelineRuns.id, id));
+    await db.update(pipelineRuns).set({ ...patch, updatedAt: sql`now()` }).where(and(eq(pipelineRuns.id, id), notInArray(pipelineRuns.status, ["done", "failed"])));
   }
   async logLlmCall(c: LlmCallRecord) {
     const { db, llmCalls, pipelineRuns } = await this.db();
@@ -351,7 +359,7 @@ class PostgresStore extends PostgresCredits implements Store {
  * Bump STORE_VERSION when the Store interface changes, so a running dev server
  * swaps an old in-memory instance for one with the new methods.
  */
-const STORE_VERSION = 2;
+const STORE_VERSION = 3;
 const g = globalThis as unknown as { vidlashStore?: Store; vidlashStoreVersion?: number };
 if (!g.vidlashStore || g.vidlashStoreVersion !== STORE_VERSION) {
   g.vidlashStore = isDatabaseConfigured() ? new PostgresStore() : new MemoryStore();

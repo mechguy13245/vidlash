@@ -6,7 +6,7 @@ import "server-only";
  * Images only: no lip-sync or avatar models (docs/build-plan.md §10).
  * Model ids are env-configurable; verify them against fal's catalogue before launch.
  */
-export const hasFal = () => Boolean(process.env.FAL_KEY);
+export const hasFal = () => process.env.VIDLASH_OFFLINE !== "1" && process.env.VIDLASH_MEDIA_LIVE === "1" && Boolean(process.env.FAL_KEY);
 
 export const FAL_MODELS = {
   image: () => process.env.FAL_IMAGE_MODEL || "fal-ai/nano-banana",
@@ -16,6 +16,7 @@ export const FAL_MODELS = {
 export type FalJob = { model: string; requestId: string; statusUrl: string; responseUrl: string };
 
 function headers() {
+  if (!hasFal()) throw new Error("Remote images are disabled.");
   return { authorization: `Key ${process.env.FAL_KEY}`, "content-type": "application/json" };
 }
 

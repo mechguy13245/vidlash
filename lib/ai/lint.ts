@@ -40,7 +40,8 @@ export function lintScript(script: ScriptDraft, budgets: Budget[], facts: FactSh
   }
 
   budgets.forEach((budget, i) => {
-    const scene = script.scenes.find((s) => s.scene_id === budget.scene_id) ?? script.scenes[i];
+    const scene = script.scenes.find((s) => s.scene_id === budget.scene_id);
+    if (scene && scene !== script.scenes[i]) add(budget.scene_id, "scene_order", "Keep each scene in its assigned position.");
     if (!scene) {
       add(budget.scene_id, "missing_scene", `Scene ${budget.scene_id} (${budget.beat}) is missing.`);
       return;

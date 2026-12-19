@@ -1,10 +1,14 @@
 "use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { COST, TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
-import { CharacterPicker } from "./character-node";
-import { Chips, Credits } from "./parts";
+import { CharacterPicker, LocalPortraitNotice } from "./character-node";
+import { Chips, Credits, localStudio as local } from "./parts";
 
-const EXAMPLES = ["How JWT authentication works", "How Docker works", "The water cycle", "Why the sky is blue"];
+import { EXAMPLES } from "@/lib/lessons/types";
+import { topicIssue } from "@/lib/lessons/messages";
 
 /**
  * The first screen of a new explainer: everything we need from the user, on
@@ -12,13 +16,34 @@ const EXAMPLES = ["How JWT authentication works", "How Docker works", "The water
  * and the script already being written.
  */
 export default function StartScreen() {
+  const [demoMode, setDemoMode] = useState(false);
+  const error = useStudio((s) => s.scriptError);
   const brief = useStudio((s) => s.brief);
   const character = useStudio((s) => s.character);
   const updateBrief = useStudio((s) => s.updateBrief);
   const start = useStudio((s) => s.start);
 
-  const needsConsent = character.kind === "custom" && !character.consent;
-  const ready = brief.topic.trim().length >= 3 && !needsConsent;
+  useEffect(() => {
+    if (local) return;
+    fetch("/api/health").then((response) => response.ok ? response.json() : null)
+      .then((health) => setDemoMode(health?.llm !== "claude" || health?.voice !== "elevenlabs" || health?.visuals !== "fal" || health?.storage !== "cloudinary"))
+      .catch(() => setDemoMode(true));
+  }, []);
+
+  const needsConsent = character.kind === "custom" && (local || !character.consent);
+  const issue = topicIssue(brief.topic);
+  const ready = !!brief.topic.trim() && !issue && !needsConsent && !demoMode;
+  const length = (
+    <div className="vc-start-section">
+      <span className="vc-label">Length</span>
+      <Chips
+        label="Length"
+        value={brief.duration}
+        options={[{ id: 30, label: "30 sec" }, { id: 60, label: "60 sec" }]}
+        onChange={(duration) => updateBrief({ duration })}
+      />
+    </div>
+  );
 
   return (
     <div className="vc-start">
@@ -30,67 +55,68 @@ export default function StartScreen() {
         }}
       >
         <header className="vc-start-head">
-          <h1>What should we explain?</h1>
-          <p>Give us a topic and pick who explains it. We’ll write the script and open your studio.</p>
+          <h1>What’s your topic?</h1>
+          {demoMode && <p role="note">Studio is unavailable. <Link href="/">Use the video creator</Link></p>}
         </header>
 
         <section className="vc-start-section">
-          <label className="vc-label" htmlFor="vc-start-topic">
-            Topic
+          <label className="sr-only" htmlFor="vc-start-topic">
+            Your prompt
           </label>
           <textarea
             id="vc-start-topic"
             className="vc-field vc-start-topic"
             rows={2}
-            maxLength={140}
+            aria-invalid={!!issue}
+            aria-describedby={issue ? "start-error" : undefined}
             autoFocus
-            placeholder="e.g. How JWT authentication works"
+            placeholder="Ask a question or describe a topic"
             value={brief.topic}
             onChange={(e) => updateBrief({ topic: e.target.value })}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 if (ready) start();
               }
             }}
           />
+          {error && <p className="vc-warn" role="alert">{error}</p>}
+          {issue && <p role="status" className="vc-warn" id="start-error">{issue}</p>}
           <div className="vc-examples">
-            {EXAMPLES.map((ex) => (
+            {EXAMPLES.map((ex, i) => (
               <button key={ex} type="button" onClick={() => updateBrief({ topic: ex })}>
-                {ex}
+                {["Rainbows", "Thunder", "Metal and wood", "Bread"][i]}
               </button>
             ))}
           </div>
         </section>
 
-        <section className="vc-start-row">
-          <div>
-            <span className="vc-label">Length</span>
-            <Chips
-              label="Length"
-              value={brief.duration}
-              options={[
-                { id: 30, label: "30 sec" },
-                { id: 60, label: "60 sec" },
-              ]}
-              onChange={(duration) => updateBrief({ duration })}
-            />
-          </div>
-          <div>
-            <span className="vc-label">Tone</span>
-            <Chips label="Tone" value={brief.tone} options={TONES} onChange={(tone) => updateBrief({ tone })} />
-          </div>
-        </section>
-
-        <section className="vc-start-section">
-          <span className="vc-label">Character</span>
-          <CharacterPicker />
-        </section>
+        {local && <LocalPortraitNotice />}
+        {local ? length : (
+          <details className="vc-start-options">
+            <summary>Video options</summary>
+            <section className="vc-start-row">
+              {length}
+              <div>
+                <span className="vc-label">Tone</span>
+                <Chips label="Tone" value={brief.tone} options={TONES} onChange={(tone) => updateBrief({ tone })} />
+              </div>
+            </section>
+            <section className="vc-start-section">
+              <span className="vc-label">Character</span>
+              <CharacterPicker />
+            </section>
+          </details>
+        )}
 
         <button type="submit" className="vc-primary vc-start-go" disabled={!ready}>
-          Write my script <Credits n={COST.script} />
+          Write script <Credits n={COST.script} />
         </button>
-        <p className="vc-hint vc-start-note">You can change anything later on the canvas.</p>
+        <p className="vc-hint vc-start-note">
+          {local
+            ? "Test credits · No charge"
+            : `Voice, images and video cost extra.`}
+        </p>
       </form>
     </div>
   );

@@ -1,8 +1,9 @@
 "use client";
 import { memo } from "react";
+import { scriptIssue } from "@/lib/canvas/validation";
 import { COST } from "@/lib/canvas/presets";
 import { assetsPlan, useStudio } from "@/lib/canvas/store";
-import { Credits, NodeShell } from "./parts";
+import { Credits, localStudio, NodeShell } from "./parts";
 
 /**
  * Step 04. After the script and character are approved, every scene gets its
@@ -19,10 +20,11 @@ function AssetsNode() {
 
   const plan = assetsPlan(script, assets, character);
   const making = assets.status === "making";
+  const rendering = useStudio((s) => s.video.status === "making");
   const hasAny = assets.scenes.length > 0;
   const changed = plan.rows.filter((r) => r.status !== "ready").length;
-  const blocked = character.kind === "custom" && !character.consent;
-  const empty = plan.rows.some((r) => !r.scene.dialogue.trim());
+  const blocked = character.kind === "custom" && (localStudio || !character.consent);
+  const issue = scriptIssue(script?.scenes ?? [], localStudio);
   const total = Math.round(assets.scenes.reduce((sum, a) => sum + a.seconds + a.pauseAfterMs / 1000, 0));
   const scriptReady = useStudio((s) => s.scriptStatus === "ready" && !!s.script);
   const tone = !scriptReady ? "locked" : making ? "busy" : plan.ready ? "ready" : hasAny && changed ? "stale" : assets.status === "failed" ? "failed" : "default";
@@ -33,14 +35,13 @@ function AssetsNode() {
       ? "Generate assets"
       : changed
         ? `Update ${changed} scene${changed > 1 ? "s" : ""}`
-        : "Assets are up to date";
+        : "Assets ready";
 
   return (
     <NodeShell step="04" title="Assets" tone={tone} wide badge={script ? `${plan.rows.length} scenes${total ? ` · ~${total}s` : ""}` : undefined}>
       {!script ? (
         <div className="vc-empty">
-          <strong>Images and voice for each scene</strong>
-          <span>Opens when your script is ready.</span>
+          <span>Write a script first.</span>
         </div>
       ) : (
         <>
@@ -72,7 +73,7 @@ function AssetsNode() {
                         Changed
                       </span>
                     )}
-                    {a && !busy && !making && (
+                    {!localStudio && !issue && a && !busy && !making && !rendering && scriptReady && (
                       <button
                         type="button"
                         className="vc-asset-redo"
@@ -96,25 +97,18 @@ function AssetsNode() {
       <button
         type="button"
         className="vc-primary nodrag"
-        disabled={!scriptReady || making || blocked || empty || plan.ready}
+        disabled={!scriptReady || making || rendering || blocked || !!issue || plan.ready}
         onClick={() => void generateAssets()}
       >
         {label}
         {!making && script && !plan.ready && <Credits n={plan.cost} />}
       </button>
-      <p className={blocked || (hasAny && changed) || assets.error ? "vc-warn" : "vc-hint"}>
-        {blocked
-          ? "Confirm image rights in the Character node first."
-          : empty
-            ? "Every scene needs dialogue."
-            : assets.error && !making
-              ? assets.error
-              : hasAny && changed
-                ? "Only the changed scenes are re-made. The rest keep their images and voice."
-                : plan.ready
-                  ? "Happy with every frame? Make the video. Don't like one? Hover it for a new image."
-                  : "Generating assets approves the script and character. Each scene gets its voice and an image."}
-      </p>
+      {!making && (blocked || issue || assets.error) && (
+        <p className="vc-warn" role="alert">
+          {blocked ? localStudio ? "Remove the portrait in Style." : "Confirm image rights in Character."
+            : issue || assets.error}
+        </p>
+      )}
     </NodeShell>
   );
 }

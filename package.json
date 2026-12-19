@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/local.mjs dev",
-    "build": "npm run remotion:bundle && next build",
+    "build": "npm run remotion:bundle && next build && npm run test:privacy",
     "start": "next start --port 3001",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -33,7 +33,15 @@
     "test:art": "node --import tsx scripts/test-art-recipe.ts",
     "test:references": "node --conditions=react-server --import tsx scripts/test-references.ts",
     "test:fractions": "node --conditions=react-server --import tsx scripts/test-fractions.ts",
-    "try:video:offline": "node --conditions=react-server --import tsx scripts/test-lesson-render.ts"
+    "try:video:offline": "node --conditions=react-server --import tsx scripts/test-lesson-render.ts",
+    "test:offline": "node --import tsx --conditions=react-server scripts/test-offline.ts",
+    "test:studio": "node --import tsx --conditions=react-server scripts/test-studio-runs.ts",
+    "test:ui-states": "node --import tsx --conditions=react-server scripts/test-ui-states.ts",
+    "test:traces": "node --conditions=react-server --import tsx scripts/test-traces.ts",
+    "test:http": "node scripts/test-http.mjs",
+    "test:release": "node scripts/test-release.mjs",
+    "test": "npm run test:offline && npm run test:shorts && npm run test:captions && npm run test:motion && npm run test:traces && npm run test:ui-states && npm run test:lessons && npm run test:fractions && npm run test:art && npm run test:references && npm run test:studio",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run build:offline && npm run test:release"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

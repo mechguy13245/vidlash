@@ -2,16 +2,24 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
-import { costUsd, modelFor, type Stage, type Usage } from "./models";
+import { costUsd, modelFor, supportsFallbacks, type Stage, type Usage } from "./models";
 import { store } from "@/lib/server/store";
 
 /**
- * Without Claude credentials the pipeline runs on deterministic mock outputs, so
- * the whole flow (Inngest, API, canvas) works offline. Force it with VIDLASH_AI_MOCK=1.
+ * Mock inference is the default. A configured Claude credential remains unused
+ * until VIDLASH_AI_LIVE=1 is explicitly set.
  */
 export function isMockAI() {
-  if (process.env.VIDLASH_AI_MOCK === "1") return true;
-  return !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN;
+  // Live inference is opt-in. A configured credential must never silently turn
+  // a local development run into a paid request.
+  return process.env.VIDLASH_OFFLINE === "1" || process.env.VIDLASH_AI_MOCK === "1" || process.env.VIDLASH_AI_LIVE !== "1";
+}
+
+/** Refusal fallbacks (Opus/Sonnet/Fable); Haiku has none, so it gets neither field. */
+function fallbackParams(model: string) {
+  return supportsFallbacks(model)
+    ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
+    : {};
 }
 
 let client: Anthropic | undefined;
@@ -57,8 +65,7 @@ export async function structured<S extends z.ZodType>(args: StructuredArgs<S>): 
   const response = await anthropic().beta.messages.parse({
     model,
     max_tokens: args.maxTokens ?? 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    ...fallbackParams(model),
     system,
     messages: [{ role: "user", content: args.user }],
     output_config: { effort, format: betaZodOutputFormat(args.schema) },
@@ -96,8 +103,7 @@ export async function researchWithWebSearch(args: {
       .beta.messages.stream({
         model,
         max_tokens: 32000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
+        ...fallbackParams(model),
         system: [{ type: "text", text: args.system, cache_control: { type: "ephemeral" } }],
         tools: [{ type: "web_search_20260318", name: "web_search", max_uses: args.maxSearches }],
         output_config: { effort },

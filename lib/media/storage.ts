@@ -9,9 +9,10 @@ export async function uploadToCloudinary(
   file: string | Blob,
   opts: { folder: string; publicId: string; resourceType: "image" | "video" },
 ): Promise<string> {
-  const cloud = process.env.CLOUDINARY_CLOUD_NAME;
-  const key = process.env.CLOUDINARY_API_KEY;
-  const secret = process.env.CLOUDINARY_API_SECRET;
+  const live = process.env.VIDLASH_OFFLINE !== "1" && process.env.VIDLASH_MEDIA_LIVE === "1";
+  const cloud = live ? process.env.CLOUDINARY_CLOUD_NAME : undefined;
+  const key = live ? process.env.CLOUDINARY_API_KEY : undefined;
+  const secret = live ? process.env.CLOUDINARY_API_SECRET : undefined;
   if (!cloud || !key || !secret) {
     if (typeof file === "string") return file;
     throw new Error("Cloudinary is not configured, so the rendered video has nowhere to go.");

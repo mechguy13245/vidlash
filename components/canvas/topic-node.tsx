@@ -2,31 +2,26 @@
 import { memo } from "react";
 import { COST, TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
-import { Chips, Credits, NodeShell } from "./parts";
-
-const EXAMPLES = [
-  "How JWT authentication works",
-  "How Docker works",
-  "The water cycle",
-  "Why the sky is blue",
-];
+import { topicIssue } from "@/lib/lessons/messages";
+import { EXAMPLES } from "@/lib/lessons/types";
+import { Chips, Credits, localStudio, NodeShell } from "./parts";
 
 function TopicNode() {
   const brief = useStudio((s) => s.brief);
   const status = useStudio((s) => s.scriptStatus);
   const hasScript = useStudio((s) => !!s.script);
-  const anyGenerated = useStudio(
-    (s) => !!s.script?.scenes.some((sc) => sc.generatedHash),
-  );
+  const rendering = useStudio((s) => s.assets.status === "making" || s.video.status === "making");
   const updateBrief = useStudio((s) => s.updateBrief);
   const writeScript = useStudio((s) => s.writeScript);
   const writing = status === "writing";
+  const portrait = useStudio((s) => localStudio && s.character.kind === "custom");
 
+  const issue = topicIssue(brief.topic);
   const onWrite = () => {
     if (
-      anyGenerated &&
+      hasScript &&
       !window.confirm(
-        "Rewriting replaces the script and its scenes. Generated scenes will be discarded. Continue?",
+        "Replace the script and discard scene edits? You’ll need to update the assets.",
       )
     )
       return;
@@ -42,15 +37,17 @@ function TopicNode() {
         id="vc-topic"
         className="vc-field nodrag"
         rows={3}
-        maxLength={200}
-        placeholder="e.g. How JWT authentication works"
+        aria-invalid={!!issue}
+        aria-describedby={issue ? "topic-error" : undefined}
+        placeholder={EXAMPLES[0]}
         value={brief.topic}
         onChange={(e) => updateBrief({ topic: e.target.value })}
       />
+      {issue && <p id="topic-error" className="vc-warn" role="status">{issue}</p>}
       <div className="vc-examples nodrag">
-        {EXAMPLES.map((ex) => (
+        {EXAMPLES.map((ex, i) => (
           <button key={ex} type="button" onClick={() => updateBrief({ topic: ex })}>
-            {ex}
+            {["Rainbows", "Thunder", "Metal and wood", "Bread"][i]}
           </button>
         ))}
       </div>
@@ -66,14 +63,18 @@ function TopicNode() {
         onChange={(duration) => updateBrief({ duration })}
       />
 
-      <span className="vc-label">Tone</span>
-      <Chips
-        label="Tone"
-        value={brief.tone}
-        options={TONES}
-        onChange={(tone) => updateBrief({ tone })}
-      />
-      <p className="vc-hint">{TONES.find((t) => t.id === brief.tone)?.hint}</p>
+      {!localStudio && (
+        <>
+          <span className="vc-label">Tone</span>
+          <Chips
+            label="Tone"
+            value={brief.tone}
+            options={TONES}
+            onChange={(tone) => updateBrief({ tone })}
+          />
+          <p className="vc-hint">{TONES.find((t) => t.id === brief.tone)?.hint}</p>
+        </>
+      )}
 
       <div className="vc-row vc-meta">
         <span>Language</span>
@@ -83,10 +84,10 @@ function TopicNode() {
       <button
         type="button"
         className="vc-primary nodrag"
-        disabled={!brief.topic.trim() || writing}
+        disabled={!brief.topic.trim() || !!issue || writing || rendering || portrait}
         onClick={onWrite}
       >
-        {writing ? "Writing your script…" : hasScript ? "Rewrite script" : "Write my script"}
+        {writing ? "Writing your script…" : hasScript ? "Rewrite script" : "Write script"}
         {!writing && <Credits n={COST.script} />}
       </button>
     </NodeShell>

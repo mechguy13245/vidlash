@@ -1,4 +1,5 @@
 export function isDatabaseConfigured() {
+  if (process.env.VIDLASH_OFFLINE === "1") return false;
   const url = process.env.DATABASE_URL;
   return Boolean(url && !/\[YOUR-PASSWORD\]|YOUR_PASSWORD/.test(url));
 }

@@ -7,8 +7,8 @@
  */
 import { cn } from "@/lib/utils";
 import Link from "next/link";
-import React, { createContext, useContext, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import React, { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 
 export type SidebarItem = {
@@ -106,38 +106,53 @@ export const MobileSidebar = ({
   title?: React.ReactNode;
 }) => {
   const { mobileOpen, setMobileOpen } = useSidebar();
+  const panel = useRef<HTMLDialogElement>(null);
+  const id = useId();
+  useEffect(() => {
+    const dialog = panel.current;
+    if (!mobileOpen || !dialog) return;
+    const desktop = window.matchMedia("(min-width: 768px)");
+    const dismissOnResize = () => {
+      if (desktop.matches) setMobileOpen(false);
+    };
+    dialog.showModal();
+    desktop.addEventListener("change", dismissOnResize);
+    return () => {
+      desktop.removeEventListener("change", dismissOnResize);
+      dialog.close();
+    };
+  }, [mobileOpen, setMobileOpen]);
   return (
     <div className="flex h-12 w-full shrink-0 items-center justify-between border-b border-[#e4d6cf] bg-[#fffaf2] px-4 md:hidden">
       <div className="min-w-0">{title}</div>
       <button
         type="button"
         aria-label="Open menu"
-        className="grid size-9 place-items-center rounded-lg text-[#211a17] hover:bg-[#f4e6df]"
+        aria-expanded={mobileOpen}
+        aria-haspopup="dialog"
+        aria-controls={id}
+        className="grid size-11 place-items-center rounded-lg border-0 bg-transparent text-[#211a17] hover:bg-[#f4e6df]"
         onClick={() => setMobileOpen(true)}
       >
         <Menu className="size-5" />
       </button>
-      <AnimatePresence>
-        {mobileOpen && (
-          <motion.div
-            initial={{ x: "-100%", opacity: 0 }}
-            animate={{ x: 0, opacity: 1 }}
-            exit={{ x: "-100%", opacity: 0 }}
-            transition={{ duration: 0.25, ease: "easeInOut" }}
-            className={cn("fixed inset-0 z-[100] flex flex-col overflow-y-auto bg-[#fffaf2] p-5", className)}
-          >
-            <button
-              type="button"
-              aria-label="Close menu"
-              className="absolute right-4 top-4 z-50 grid size-9 place-items-center rounded-lg text-[#211a17] hover:bg-[#f4e6df]"
-              onClick={() => setMobileOpen(false)}
-            >
-              <X className="size-5" />
-            </button>
-            {children}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <dialog
+        ref={panel}
+        id={id}
+        aria-label="Studio menu"
+        onCancel={() => setMobileOpen(false)}
+        className={cn("fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto border-0 bg-[#fffaf2] p-5 text-[#211a17]", className)}
+      >
+        <button
+          type="button"
+          aria-label="Close menu"
+          className="absolute right-4 top-4 z-50 grid size-11 place-items-center rounded-lg border-0 bg-transparent text-[#211a17] hover:bg-[#f4e6df]"
+          onClick={() => setMobileOpen(false)}
+        >
+          <X className="size-5" />
+        </button>
+        {mobileOpen && children}
+      </dialog>
     </div>
   );
 };

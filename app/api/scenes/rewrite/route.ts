@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LessonError, writeLesson } from "@/lib/lessons/author";
 import { rewriteScene } from "@/lib/ai/agents/storyboard";
 import { characterBible } from "@/lib/ai/playbook";
 import { RefusalError } from "@/lib/ai/claude";
@@ -40,6 +41,24 @@ export async function POST(request: Request) {
   };
   const brief = project.brief as Brief;
   try {
+    if (process.env.VIDLASH_OFFLINE === "1") {
+      const i=current.scenes.findIndex(s=>s.scene_id===sceneId);
+      if(i<0) return fail(404,"Scene not found.");
+      const parent={
+        title:script.title,mode:"notes" as const,sources:[],
+        scenes:current.scenes.map(s=>({heading:s.on_screen_text,narration:s.dialogue,visual:s.visual_idea})),
+      };
+      const edited=await writeLesson({
+        id:crypto.randomUUID(),duration:brief.duration,
+        prompt:"Revise scene "+(i+1)+". "+(instruction || "Make the explanation easier to understand."),
+      },parent);
+      const {toScript}=await import("@/lib/server/local-studio");
+      const { dialogue,visual_idea,on_screen_text,caption_emphasis }=toScript(edited).scenes[i];
+      const scene={...current.scenes[i],dialogue,visual_idea,on_screen_text,caption_emphasis};
+      current.scenes[i]=scene;
+      await store.updateProject(projectId,{script:current});
+      return json({scene,issues:[]});
+    }
     const result = await rewriteScene(
       { topic: brief.topic, duration: brief.duration, tone: brief.tone, character: characterBible(project.character as never) },
       project.factSheet as FactSheet | null,
@@ -53,6 +72,7 @@ export async function POST(request: Request) {
     });
     return json(result);
   } catch (error) {
+    if (error instanceof LessonError) return fail(error.status,error.message);
     if (error instanceof RefusalError) return fail(422, "That rewrite was declined. Try a different instruction.");
     if (error instanceof Error && error.message.startsWith("Unknown scene")) return fail(404, error.message);
     console.error("[vidlash] scene rewrite failed", error);

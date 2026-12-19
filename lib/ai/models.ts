@@ -3,7 +3,8 @@ import "server-only";
 /**
  * Model routing for the script pipeline (docs/ai-script-storyboard-agent-research.md
  * "Model choice and cost per video"). Override any stage with an env var, e.g.
- * VIDLASH_MODEL_WRITER=claude-sonnet-5-5 for the cheaper all-Sonnet setup.
+ * VIDLASH_MODEL_WRITER=claude-sonnet-5-5 for the cheaper all-Sonnet setup, or
+ * VIDLASH_MODEL_ALL=claude-haiku-5-5 for the cheapest dev runs.
  */
 export type ModelId = "claude-opus-5-5" | "claude-sonnet-5-5" | "claude-haiku-5-5" | (string & {});
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -31,9 +32,20 @@ const DEFAULTS: Record<Stage, { model: ModelId; effort: Effort }> = {
   sceneRewrite: { model: "claude-sonnet-5-5", effort: "medium" },
 };
 
+/**
+ * VIDLASH_MODEL_ALL sends every stage to one model (e.g. claude-haiku-5-5 to keep
+ * dev runs cheap); a per-stage VIDLASH_MODEL_<STAGE> still wins over it.
+ */
 export function modelFor(stage: Stage) {
-  const env = process.env[`VIDLASH_MODEL_${stage.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}`];
+  const env =
+    process.env[`VIDLASH_MODEL_${stage.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase()}`] ||
+    process.env.VIDLASH_MODEL_ALL;
   return { ...DEFAULTS[stage], ...(env ? { model: env } : {}) };
+}
+
+/** Server-side refusal fallbacks exist for Opus/Sonnet/Fable, not for Haiku. */
+export function supportsFallbacks(model: string) {
+  return !model.startsWith("claude-haiku");
 }
 
 /** USD per million tokens: [input, output, cache read, cache write (5 min)]. */
