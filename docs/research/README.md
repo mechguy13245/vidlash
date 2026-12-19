@@ -2,6 +2,12 @@
 
 **December 19, 2026.** In the [original exports](shorts-visual-audit.md), a child hearing “The shadow grows” saw an empty wall. The lamp, toy and shadow now appear together from the first frame. The change in shadow size starts with the explanation. That is the standard for a new shot. A viewer should be able to point at what changed, even with the sound off.
 
+## December 19 product sprint
+
+- [Sprint results and launch criteria](quality-sprint.md) include first-use tests, corrected lessons, export checks and study limits.
+- [Draft evaluation](draft-evaluation.md) covers the 300 questions and reproducible scoring. The [fact check](lesson-fact-check.md) pairs 18 reviewed drafts with questions to test understanding.
+- [Cleanup and recovery](cleanup-reliability.md) describes worker failure tests. [Shared Supabase boundaries](../shared-supabase.md) records the separate grants and remaining Auth dependencies.
+
 ## Evidence and scope
 
 - [Attention and learning](attention-and-learning.md) uses McKinsey’s consumer survey and YouTube’s guidance to separate interest in the opening from time spent watching.

@@ -2,7 +2,15 @@
 
 **19 December 2026 · 18 synthetic drafts · 6 follow-up drafts**
 
-**Five rewrites resolve the problem identified in the original.** The sixth, case-016, still needs a physics clarification before recording. Show two slightly slanted rays leaving the water. A ray pointing straight up keeps its direction. Among drafts without a second review, fix the cut in case-078 and the missing upward drawings in case-180 first.
+**Five of the first six rewrites resolved the identified issue.** Case-016 still needed a physics clarification. The follow-up below separates those first reviews from later developer checks.
+
+## Follow-up on the corrected drafts
+
+- Case-016 now explicitly distinguishes a perpendicular ray going straight through from slanted rays bending away from vertical. The 60-second recording retained that distinction.
+- Case-078 still omitted a condition on a second generative attempt. A [reviewed geometry lesson](../../lib/lessons/references/parallelogram.ts) now shows the cut and the steep-slant exception. The same original question selected this lesson via the existing matching step. The movement spans six units in both the script and the drawing.
+- Case-180 changed the example to steady horizontal motion across a flipbook. The final question changes the number of pages while holding the turning rate fixed. This avoids making a bounce claim without drawing an upward path.
+- Case-122 no longer links to railway history in the retest. The clock appears at the spoken 2:45 reveal, with the minute hand at 9 and hour hand three quarters of the way from 2 to 3.
+- These targeted fixes have not been validated by learners. A fresh generation can still differ. See the [sprint report](quality-sprint.md) for scope and remaining risks.
 
 Answer the opening question using only the information given so far. In case-047 and case-105 both choices were defensible. In case-092 the example changed the operation halfway through. For procedural lessons, try the last instruction literally. That exposed invalid Python and a geometry construction with a missing condition.
 

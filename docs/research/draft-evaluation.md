@@ -2,6 +2,17 @@
 
 The 19 December 2026 baseline produced **270 drafts for 270 answerable prompts**. One of 30 clarification controls received an invented chart example. The saved drafts used the calculator for 34 of 36 fraction comparisons. The current calculator passes all 36 at both durations in a separate offline check.
 
+## Record a fresh run
+
+Use a new directory name each time to preserve the earlier result. The [recorder](../../scripts/quality/record.ts) uses only the frozen synthetic prompts. Without `--writer` it explicitly disables custom writing, so any unsupported question will be reported as unavailable. The optional writer uses the application's configured local model. Verify its destination before enabling it. The one-time AWS evaluation adapter is separate from the application.
+
+```sh
+node --conditions=react-server --import tsx scripts/quality/record.ts --run local-a --writer
+node --conditions=react-server --import tsx scripts/quality/evaluate.ts .vidlash/quality/local-a
+```
+
+For a small direct check, record with `--run spot --only case-242,case-286,case-300` without a writer. The full evaluator deliberately rejects incomplete directories.
+
 ## Reproduce the checks
 
 From the repository root with Node 22 and the project dependencies installed, run

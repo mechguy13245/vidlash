@@ -6,6 +6,12 @@ Use the optimized local build and record the build ID, model revision, device, b
 
 Give each person a goal without naming controls. Record first attempts before offering assistance. Pause on any privacy incident, unexpected credit change or educational error. Fix the cause before resuming that test with a new participant.
 
+## First five sessions
+
+Show the homepage for five seconds and ask what the person expects it to do. Then ask for a lesson on a subject they choose and stay silent. Count assistance, errors and abandoned attempts. After the first playback, give them a quiet minute to decide what to do. Record whether they voluntarily ask a second, different question before assigning any more tasks. A retry, edit or assigned topic does not count.
+
+For a separate learning test, choose an unfamiliar lesson with a new problem from the [fact check](research/lesson-fact-check.md). Hide the answer key. After viewing once, ask the learner for their answer and why. Record whether they can explain the reason in their own words. Ask whether the video was useful as delivered before showing the editor.
+
 ## Task sheet
 
 | Task to read aloud | Record |
@@ -22,9 +28,9 @@ Ask what surprised them, what they would change, and whether they would choose t
 
 ## Learning and release decisions
 
-Choose an unfamiliar topic from the frozen questions in `scripts/benchmark-lessons.ts`. Capture the learner’s explanation before and after the video, then ask the transfer question. Keep the answer key hidden from participants. Two independent reviewers should check factual accuracy, relevance, audience fit, clarity and visual usefulness on a 1–5 scale. Record misleading statements and the source used to resolve each disagreement. A generated file alone provides no evidence of learning.
+Choose an unfamiliar topic from the [frozen questions](../scripts/quality/questions.txt). Capture the learner’s explanation before and after the video, then ask the transfer question. Keep the answer key hidden from participants. Two independent reviewers should check factual accuracy, relevance, audience fit, clarity and visual usefulness on a 1–5 scale. Record misleading statements and the source used to resolve each disagreement. A generated file alone provides no evidence of learning.
 
-A formative task passes at four of five unaided completions with no critical defect. Count timeouts, refusals and abandonments. For a future seven-day pilot, recruit at least 20 new creators and a separate set of learners. Compare outcomes blind against their usual process. Use [the agreed decision criteria](product-plan.md) and report raw counts. After playback, learners may rate a lesson helpful, unclear or inaccurate. Let them skip this. They can change or clear their answer. The optional local `npm run report:library` measures retained server jobs and counts their current feedback, including a separate unrated total. Each video has at most one response. Ratings are voluntary and do not establish learning. It cannot tell you who watched or learned, and omits removed or expired jobs.
+Use the first five sessions to find failure patterns. Even five successes are insufficient to establish the population success rate. Count timeouts, refusals and abandonments. For a future seven-day pilot, recruit at least 20 new creators and a separate set of learners. Compare outcomes blind against their usual process. Use [the release criteria](research/quality-sprint.md) and report raw counts. After playback, learners may rate a lesson helpful, unclear or inaccurate. Let them skip this. They can change or clear their answer. Count rated and unrated videos separately. Each video has at most one response. Ratings are voluntary and do not establish learning. A retained library omits removed or expired jobs.
 
 ## Blank observation row
 
