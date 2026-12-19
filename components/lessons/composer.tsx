@@ -1,37 +1,19 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import Image from "next/image";
-import { ArrowUpRight, ChevronDown, Clock3, FileText, MessageCircleQuestion, Play, CloudLightning, Croissant, Rainbow, Thermometer } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Clock3, FileText, MessageCircleQuestion, Play, SlidersHorizontal } from "lucide-react";
 import { lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import { EXAMPLES, questionKey, type Catalog } from "@/lib/lessons/types";
 import type { Draft, Submit } from "./lesson-studio";
 import CaptionPicker from "./caption-picker";
+import ExamplePreview from "./example-preview";
 import styles from "./studio.module.css";
-
-const titles = [
-  "How do rainbows form?",
-  "Why does thunder come after lightning?",
-  "Why does metal feel colder than wood?",
-  "What makes bread rise?",
-];
-
-function ExampleArt({ index }: { index: number }) {
-  const [missing, setMissing] = useState(false);
-  const Icon = [Rainbow, CloudLightning, Thermometer, Croissant][index];
-  return (
-    <span className={styles.art}>
-      {missing ? <Icon size={54} aria-hidden="true" /> : (
-        <Image src={`/api/examples/${index}`} alt="" width={240} height={240}
-          unoptimized loading="eager" onError={() => setMissing(true)} />
-      )}
-    </span>
-  );
-}
+import ui from "./composer.module.css";
 
 type Props = {
   catalog: Catalog;
   requestError?: ReactNode;
+  retryAvailable?: boolean;
   initial: Draft;
   generation?: boolean;
   pending: boolean;
@@ -39,8 +21,9 @@ type Props = {
   onDraft: (draft: Draft) => void;
 };
 
-export default function Composer({ catalog, requestError, initial, generation, pending, submit, onDraft }: Props) {
+export default function Composer({ catalog, requestError, retryAvailable, initial, generation, pending, submit, onDraft }: Props) {
   const [draft, setDraft] = useState(initial);
+  const [showOptions, setShowOptions] = useState(false);
   const topic = useRef<HTMLTextAreaElement>(null);
   const script = useRef<HTMLTextAreaElement>(null);
   const useNotes = draft.notes !== undefined;
@@ -65,6 +48,12 @@ export default function Composer({ catalog, requestError, initial, generation, p
     onDraft(updated);
   }
 
+  function chooseQuestion(question: string) {
+    change({ prompt: question });
+    topic.current?.focus({ preventScroll: true });
+    topic.current?.scrollIntoView({ block: "center" });
+  }
+
   function toggleNotes() {
     change({
       prompt: draft.inactivePrompt ?? "",
@@ -77,11 +66,11 @@ export default function Composer({ catalog, requestError, initial, generation, p
 
   return (
     <div className={styles.create}>
-      <header className={styles.hero}>
+      <header className={`${styles.hero} ${ui.headline}`}>
         <h1>
-          {useNotes ? "Your " : "What should we "}
+          {useNotes ? "Your " : "What do you want to "}
           <em>
-            {useNotes ? "script" : "explain?"}
+            {useNotes ? "script" : "learn?"}
             <svg aria-hidden="true" viewBox="0 0 220 15" preserveAspectRatio="none">
               <path d="M2 12Q69 -2 217 6Q136 4 13 14Z" fill="currentColor" />
             </svg>
@@ -93,7 +82,7 @@ export default function Composer({ catalog, requestError, initial, generation, p
         className={styles.composer}
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && !pending && generation !== undefined)
+          if (valid && !pending && !retryAvailable && generation !== undefined)
             submit({ ...draft, prompt: prompt.length >= 3 ? prompt : "My explainer" });
         }}
       >
@@ -115,7 +104,8 @@ export default function Composer({ catalog, requestError, initial, generation, p
           className={styles.textarea}
           ref={useNotes ? script : topic}
           rows={useNotes ? 6 : 3}
-          aria-label={useNotes ? "Narration script" : "Your prompt"}
+          aria-label={useNotes ? "Narration script" : "Your question"}
+          enterKeyHint={useNotes ? "enter" : "go"}
           aria-describedby={requestError ? undefined : "creation-hint"}
           aria-invalid={Boolean(issue && !titleError)}
           readOnly={pending}
@@ -143,82 +133,82 @@ export default function Composer({ catalog, requestError, initial, generation, p
           }}
           required
         />
-        <CaptionPicker
-          value={draft.captionStyle}
-          disabled={pending}
-          onChange={(captionStyle) => change({ captionStyle })}
-        />
-        <div className={styles.bar}>
-          <div className={styles.options}>
-            {useNotes ? (
-              <span className={styles.count}>{draft.notes?.length} / 2,000</span>
-            ) : (
-              <label className={styles.duration}>
-                <Clock3 size={16} aria-hidden="true" />
-                <span>{draft.duration} sec</span>
-                <ChevronDown size={14} aria-hidden="true" />
-                <select
-                  aria-label="Target length"
-                  disabled={pending}
-                  value={draft.duration}
-                  onChange={(event) => change({ duration: event.target.value === "60" ? 60 : 30 })}
-                >
-                  <option value={30}>30 seconds</option>
-                  <option value={60}>60 seconds</option>
-                </select>
-              </label>
-            )}
-            <button type="button" className={styles.tool} disabled={pending} onClick={toggleNotes}>
-              {useNotes ? (
-                <MessageCircleQuestion aria-hidden="true" size={16} />
-              ) : (
-                <FileText aria-hidden="true" size={16} />
-              )}
-              {useNotes ? "Ask a question" : "Use my script"}
-            </button>
-          </div>
+        <div className={`${styles.bar} ${ui.actions}`}>
           <button
-            type="submit"
-            className={styles.primary}
-            disabled={pending || !valid || generation === undefined}
+            className={styles.tool}
+            type="button"
+            aria-controls="video-options"
+            aria-expanded={showOptions}
+            onClick={() => setShowOptions(!showOptions)}
           >
-            <Play size={15} aria-hidden="true" fill="currentColor" />
-            {pending ? "Starting…" : "Make video"}
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Video options
           </button>
+          <div id="video-options" className={ui.panel} hidden={!showOptions}>
+            {!useNotes && (
+              <div className={styles.options}>
+                <label className={styles.duration}>
+                  <Clock3 size={16} aria-hidden="true" />
+                  <span>{draft.duration} sec</span>
+                  <ChevronDown size={14} aria-hidden="true" />
+                  <select
+                    aria-label="Target length"
+                    disabled={pending}
+                    value={draft.duration}
+                    onChange={(event) => change({ duration: event.target.value === "60" ? 60 : 30 })}
+                  >
+                    <option value={30}>30 seconds</option>
+                    <option value={60}>60 seconds</option>
+                  </select>
+                </label>
+              </div>
+            )}
+            <CaptionPicker
+              value={draft.captionStyle}
+              disabled={pending}
+              onChange={(captionStyle) => change({ captionStyle })}
+            />
+          </div>
+          <button type="button" className={styles.tool} disabled={pending} onClick={toggleNotes}>
+            {useNotes ? (
+              <MessageCircleQuestion aria-hidden="true" size={16} />
+            ) : (
+              <FileText aria-hidden="true" size={16} />
+            )}
+            {useNotes ? "Ask a question" : "Use my script"}
+          </button>
+          {!retryAvailable && (
+            <button
+              type="submit"
+              className={styles.primary}
+              disabled={pending || !valid || generation === undefined}
+            >
+              <Play size={15} aria-hidden="true" fill="currentColor" />
+              {pending ? "Starting…" : "Make video"}
+            </button>
+          )}
         </div>
       </form>
       {requestError}
-      <div className={styles.hint} hidden={!!requestError} id="creation-hint" role="status" data-invalid={!!issue}>
-        {issue || (useNotes
-          ? "Length follows your script."
-          : isReference
-            ? "Includes sources"
-            : generation === false && !isExample
-              ? "Choose an example or paste a script."
-              : "English narration · Captions · Vertical MP4")}
+      <div className={styles.hint} hidden={!!requestError} id="creation-hint" data-invalid={!!issue}>
+        {useNotes && !issue && <span>{draft.notes?.length} / 2,000 characters · </span>}
+        <span role="status">
+          {issue || (useNotes
+            ? "Length follows your script."
+            : isReference
+              ? "Includes sources"
+              : generation === false && !isExample
+                ? "Choose a question below or use your own script."
+                : `You’ll get a ${draft.duration}-second video with English narration and captions.`)}
+        </span>
       </div>
 
       {!useNotes && (
         <section className={styles.samples} aria-labelledby="samples-title">
-          <h2 id="samples-title">Examples</h2>
+          <h2 id="samples-title">Watch an example</h2>
           <div className={styles.sampleGrid}>
             {EXAMPLES.map((example, index) => (
-              <button
-                className={styles.sample}
-                key={example}
-                type="button"
-                disabled={pending}
-                onClick={() => {
-                  change({ prompt: example });
-                  topic.current?.focus();
-                }}
-              >
-                <ExampleArt index={index} />
-                <span className={styles.sampleTitle}>
-                  {titles[index] ?? example}
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </span>
-              </button>
+              <ExamplePreview key={example} index={index} disabled={pending} onChoose={chooseQuestion} />
             ))}
           </div>
           <details className={styles.catalog}>
@@ -235,11 +225,7 @@ export default function Composer({ catalog, requestError, initial, generation, p
                       type="button"
                       key={question}
                       disabled={pending}
-                      onClick={() => {
-                        change({ prompt: question });
-                        topic.current?.focus({ preventScroll: true });
-                        topic.current?.scrollIntoView({ block: "center" });
-                      }}
+                      onClick={() => chooseQuestion(question)}
                     >
                       {question}
                       <ArrowUpRight size={16} aria-hidden="true" />
