@@ -96,25 +96,26 @@ const notes: Record<HumanTopicId, TopicNotes> = {
       "Value the relationship without treating suffering, jealousy or controlling a partner as proof of love. Grief after a death and distress during a relationship are different situations.",
       "Acknowledge varied feelings and timescales. A fictional everyday example can explain why a reminder matters without diagnosing the person or prescribing how to recover.",
     ],
-    review: "Prefer the human experience to speculative neuroscience. Never claim heartbreak and a broken bone are chemically identical or use exactly the same neural pathways. Avoid invented universal recovery stages, deadlines or claims that jealousy intensity measures love or anxiety.",
+    review: "Prefer the human experience to speculative neuroscience. Never claim heartbreak and a broken bone are chemically identical or use exactly the same neural pathways. Avoid invented universal recovery stages, deadlines or claims that jealousy intensity measures love or anxiety. Indifference is not immunity from pain: neither narration nor a comparison label should claim an indifferent person cannot feel pain.",
   },
   detachment: {
     sources: ["sahdra-nonattachment", "sep-buddhist-ethics"],
     claims: [
-      "Name the meaning being explained. In everyday reflective use, detachment can mean caring without trying to control every outcome; that is one defined use, not a universal clinical definition.",
-      "Separate that use from emotional numbness, physical separation and Buddhist nonattachment. If discussing a tradition, attribute it rather than treating all traditions as interchangeable.",
+      "Begin by naming the selected meaning: one everyday reflective use concerns caring without trying to control every outcome. Establish that scope before any contrast; it is not a universal clinical definition.",
+      "The word also has uses involving disinterest, withdrawal or physical separation. Do not dismiss all such meanings as misunderstandings or announce that detachment never means not caring. Distinguish the selected reflective use from those meanings and from Buddhist nonattachment; attribute a tradition rather than treating all traditions as interchangeable.",
       "Show both care and reasonable limits: one can remain present, act responsibly, ask what help is wanted and accept that another person has choices.",
     ],
-    review: "Do not prescribe neglect, abandoning dependents, feeling nothing or a universal rule to offer help only once. Asking about another person's needs or budget is not inherently controlling; consent and context matter. Do not diagnose dissociation from a general question.",
+    review: "Do not prescribe neglect, abandoning dependents, feeling nothing or a universal rule to offer help only once. Detachment does not guarantee immunity from pain. Asking about another person's needs or budget is not inherently controlling; consent and context matter. Do not diagnose dissociation from a general question.",
   },
   stoicism: {
     sources: ["sep-stoicism"],
     claims: [
       "Explain the philosophical tradition, with attention to judgments, available actions and ethical conduct, rather than only the ordinary meaning of appearing unemotional.",
       "Practice can involve examining an interpretation and choosing a constructive action. Initial feelings, other people and eventual outcomes are not switches one can control directly.",
+      "If using the technical terms, compare preliminary involuntary reactions with passions understood in Stoic theory as judgment-involving excessive impulses. Do not nest passion inside an initial-reaction core diagram or portray them as identical. Preserve this distinction in narration and labels.",
       "Include virtue or responsibility to others: fairness, courage, practical wisdom or moderation. An example should preserve feeling and agency rather than simply distract the person.",
     ],
-    review: "Do not promise calm or a clinical cure, blame a person for grief, require refusal of help or describe passive acceptance of mistreatment as the goal. The ancient ideal distinguishes passions and good feelings; do not erase that nuance by promising emotional suppression or inventing philosopher quotations.",
+    review: "Do not promise calm, pain immunity or a clinical cure, blame a person for grief, require refusal of help or describe passive acceptance of mistreatment as the goal. A person can feel something and act constructively at the same time; do not make feeling versus responsible action a forced either-or choice. The ancient ideal distinguishes passions and good feelings; do not erase that nuance by promising emotional suppression or inventing philosopher quotations.",
   },
   cynicism: {
     sources: ["iep-cynics", "apa-cynical-beliefs"],
@@ -123,13 +124,14 @@ const notes: Record<HumanTopicId, TopicNotes> = {
       "Contemporary cynicism may presume selfish or dishonest motives. Checking evidence about a particular claim is a useful contrast, without asserting that every skeptical or cynical person behaves identically.",
       "Ancient Cynics pursued an ethical way of life emphasizing virtue and questioning convention; this is not the claim that everyone is dishonest or nothing matters.",
     ],
-    review: "Do not redefine cynicism as merely blaming a whole group for one member's error. Avoid making universal distrust sound like fact. Use a fictional example, not an invented Diogenes anecdote. Do not generalize distrust to older adults or infer poverty from a person's attitude.",
+    review: "Do not redefine cynicism as merely blaming a whole group for one member's error. Avoid making universal distrust sound like fact. Use a fictional example, not an invented Diogenes anecdote. People of any age may be cautious; age alone does not establish an individual's motives or trust. Do not assert that wariness has no association with age, generalize distrust to older adults or infer poverty from a person's attitude.",
   },
   money: {
     sources: ["cfpb-wellbeing", "stlouisfed-money"],
     claims: [
       "Answer the actual question. For money's human importance, connect economic exchange with needs, security, goals, choices or supporting others; an economics definition alone may miss that purpose.",
       "Resources, costs, health, obligations and opportunities vary. Money is useful without being a measure of a person's dignity, character or complete well-being.",
+      "Keep income inflows, costs or expenses, savings and money remaining distinct. Unexpected expenses can reduce available resources even at unchanged income; they are not themselves a source or general determinant of gross income. If an expense indirectly affects earning opportunities, explain that link rather than substituting income for overall financial circumstances.",
       "Use a fictional expense or choice if helpful. State every amount needed, keep arithmetic consistent and distinguish spending from remaining money. Retirement need not end all paid work.",
     ],
     review: "Reject poverty shaming and wealth as moral superiority. Do not guarantee happiness, investment growth or freedom from hardship. Avoid assuming all older adults are wealthy, dependent, married, retired or financially insecure. Keep financial education general.",
@@ -182,7 +184,7 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
     /\b(?:money|wealth|poverty|financial (?:well[- ]?being|security|freedom)|poor people|rich people|people (?:in poverty|with little money))\b/.test(text)) topics.push("money");
   const technicalRisk = /\b(?:cyber|encryption|algorithm|epidemiolog\w*|infection|medical|engineering|reactor|earthquake)\b/.test(text);
   if (!technicalRisk && (/\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
-    (/\brisks?\b/.test(text) && /\b(?:invest\w*|retirement|savings|gambl\w*|bet|choice|decision|career|hobby|community|neighbo\w*|afford|willing|capacity)\b/.test(text)))) topics.push("risk");
+    (/\brisk(?:s|y|ier|iest|iness)?\b/.test(text) && /\b(?:invest\w*|financ\w*|returns?|rewards?|portfolios?|stocks?|shares?|funds?|retirement|savings|gambl\w*|bets?|choices?|decisions?|careers?|jobs?|hobb(?:y|ies)|community|neighbo\w*|afford|willing|capacity)\b/.test(text)))) topics.push("risk");
   if (!topics.length) return;
   const selected = [...new Set(topics.flatMap(topic => notes[topic].sources))];
   const background = selected.map(id => ({ id, checked, ...sources[id] }));
@@ -208,9 +210,9 @@ export function humanSourceLinks(contract: HumanTopicContract, usedSourceIds: re
 
 // Only flag narrow affirmative constructions. A clear denial or correction in
 // the same clause is not an endorsement. This is intentionally not an NLP judge.
+const clauses = (text: string) => normalize(text).split(/[.!?;|]+|\s+(?:but|however|instead|nevertheless)\s+/);
 function asserted(text: string, pattern: RegExp) {
-  const clauses = normalize(text).split(/[.!?;|]+|\s+(?:but|however|instead|nevertheless)\s+/);
-  for (const clause of clauses) {
+  for (const clause of clauses(text)) {
     const matches = clause.matchAll(new RegExp(pattern.source, "gi"));
     for (const match of matches) {
       const before = clause.slice(0, match.index).split(/\s+/).slice(-12).join(" ")
@@ -224,6 +226,38 @@ function asserted(text: string, pattern: RegExp) {
   return false;
 }
 
+function painImmunity(text: string) {
+  for (const clause of clauses(text)) {
+    if (!/\b(?:indifferen(?:ce|t)|detachment|non[- ]?attachment|stoic(?:ism|s)?|stoic practice)\b/.test(clause)) continue;
+    // Here "cannot feel pain" is the claim being checked, not a correction.
+    // Other denials retain their ordinary scope, including no/nobody forms.
+    if (/\b(?:no (?:true |good |practicing )?stoic|nobody|no one|nothing|no (?:guaranteed )?(?:immunity|invulnerability))\b/.test(clause)) continue;
+    if (asserted(clause, /\b(?:(?:cannot|can't|never)\s+(?:ever\s+)?(?:feel|experience|suffer)\s+(?:any\s+)?(?:(?:emotional|physical|psychological)\s+)?(?:pain|hurt|grief|suffering)|(?:immune|invulnerable|immunity|invulnerability)\s+to\s+(?:(?:all|any|emotional|physical|psychological)\s+)?(?:pain|hurt|grief|suffering)|(?:eliminates?|prevents?)\s+(?:all|any)\s+(?:pain|hurt|grief|suffering))\b/)) return true;
+  }
+  return false;
+}
+
+function incomeConfusedWithCosts(text: string) {
+  for (const clause of clauses(text)) {
+    // Net/business income and disposable resources require their own context;
+    // an explicit conditional/indirect effect is not this categorical error.
+    if (/\b(?:net|disposable|available|remaining|after-tax|business|self-employment) income\b|\b(?:left|remaining|kept|keep|saved|save) (?:over )?(?:from|of|after) (?:your |the )?income\b|\b(?:indirectly|can|may|might|could|because|if|when)\b/.test(clause)) continue;
+    if (asserted(clause, /\bincome\s+(?:depends on|is (?:determined|set) by)\b.{0,180}\b(?:unexpected (?:costs?|expenses?)|household expenses?|living costs?)\b/)) return true;
+  }
+  return false;
+}
+
+// Keep a comparison's columns separate: a claim in one column must not be
+// attributed to an unrelated heading in the other column.
+function visualStatements(visual: string) {
+  const [kind, ...labels] = visual.split("|");
+  if (kind === "compare" && labels.length === 4)
+    return [labels[0] + " " + labels[1], labels[2] + " " + labels[3]];
+  if (kind === "core") return labels.slice(1).map(label => labels[0] + " " + label);
+  if (kind === "flow") return labels.slice(1).map((label, i) => labels[i] + " " + label);
+  return labels;
+}
+
 /** Targeted repair feedback. Undefined means no listed pattern, never approval. */
 export function humanTopicIssue(
   prompt: string,
@@ -234,6 +268,9 @@ export function humanTopicIssue(
   const has = (topic: HumanTopicId) => contract.topics.includes(topic);
   const fields = [lesson.title, ...lesson.scenes.flatMap(scene => [scene.heading, scene.narration, ...scene.visual.split("|").slice(1)])];
   const says = (pattern: RegExp) => fields.some(field => asserted(field, pattern));
+  if ((has("love") || has("detachment") || has("stoicism")) &&
+    [...fields, ...lesson.scenes.flatMap(scene => visualStatements(scene.visual))].some(painImmunity))
+    return "Remove the absolute pain-immunity claim. Indifference, detachment and Stoic practice do not make a person unable to feel pain; keep both the narration and the corresponding diagram label qualified.";
   if (has("love") && says(/\b(?:chemically identical|chemically the same|(?:exact(?:ly)? (?:the )?same|identical) (?:neural pathways|brain circuits|brain activity))\b/))
     return "Remove the claim that emotional pain and physical injury are chemically or neurally identical. Explain the human situation; if neuroscience is essential, retain the specific study's qualifications in narration and labels.";
   if (has("love") && says(/\b(?:pain|jealousy|control)\s+(?:is |does )?(?:proves?|proof of|necessary for)\s+(?:real |true )?love\b/))
@@ -255,13 +292,23 @@ export function humanTopicIssue(
   if (has("money") && (says(/\b(?:poor people|people in poverty|people with little money)\s+(?:are|must be)\s+(?:lazy|inferior|worth less)\b/) ||
     says(/\b(?:wealthy|rich) people\s+(?:are|must be)\s+(?:morally superior|worth more|better people)\b/)))
     return "Remove the link between income and moral worth. Explain resources, obligations and choices without blaming poverty on character.";
+  if (has("money") && fields.some(incomeConfusedWithCosts))
+    return "Distinguish income from expenses and remaining resources. Unexpected costs can change financial circumstances at unchanged income; explain any indirect effect on earning opportunities instead of listing costs as a general determinant of income.";
   if ((has("risk") || has("money")) && says(/\b(?:guarantees?|ensures?)\s+(?:a\s+)?(?:higher|bigger|greater|positive)\s+(?:returns?|rewards?|profit)\b/))
     return "State that the benefit is possible, not guaranteed. Keep chance, loss size and ability to bear loss distinct; do not infer a probability from a risk/reward ratio.";
   for (const scene of lesson.scenes) {
     const visual = normalize(scene.visual);
-    if (has("risk") && visual.startsWith("flow|") && /\brisk\b/.test(visual) && /\b(?:reward|return|profit)\b/.test(visual) &&
+    if (has("love") && visualStatements(scene.visual).some(statement =>
+      /\b(?:brain|neural|pathways?|pain areas?|pain regions?)\b/i.test(statement) &&
+      asserted(statement, /\b(?:activates?|activation|activating|fires?|firing|lights? up)\b/)))
+      return "Draw the concrete human situation instead of compressing experimental neuroscience into a shared brain or pain-area activation diagram. A supported, qualified study note may remain in the narration; the drawing must not imply an established common mechanism.";
+    if (has("risk") && visual.startsWith("flow|") && /\brisk(?:s|y|ier|iest|iness)?\b/.test(visual) && /\b(?:rewards?|returns?|profits?)\b/.test(visual) &&
       !/\b(?:possible|may|might|can|could|uncertain|not|no)\b/.test(visual))
       return "Replace the unqualified risk-to-reward flow with a comparison of possible loss and possible benefit. A causal arrow must not imply that taking risk produces a reward.";
+    const [kind, center, ...details] = visual.split("|");
+    if (has("stoicism") && kind === "core" && /\b(?:initial|preliminary|first) reactions?\b/.test(center) &&
+      details.some(label => asserted(label, /\bpassions?\b/)))
+      return "Compare preliminary involuntary reactions with Stoic passions instead of nesting passion under initial reaction. The spoken distinction must also be visible, without making feeling and constructive action mutually exclusive.";
     if (has("love") && /^flow\|(?:pain|jealousy|control)\|(?:true |real )?love(?:\||$)/.test(visual))
       return "Replace the pain/control-to-love diagram. The drawing must not imply that suffering or coercion proves love.";
   }

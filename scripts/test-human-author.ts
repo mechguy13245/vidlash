@@ -69,6 +69,18 @@ async function main() {
   const malformed = await exercise(["not JSON", "not JSON"]);
   await assert.rejects(malformed.run, HumanAuthorError);
   assert.equal(malformed.calls.length, 2);
+  const abstractOnly = JSON.stringify({ ...draft, scenes: draft.scenes.map((scene, index) => index === 1
+    ? { ...scene, heading: "Possible differences", narration: "Different people have different goals and may make decisions others do not prefer." } : scene) });
+  const missingExample = await exercise([abstractOnly, abstractOnly]);
+  await assert.rejects(missingExample.run, HumanAuthorError);
+  assert(missingExample.calls.every(call => !call.classify));
+  assert(missingExample.calls[1].content.includes("hypothetical everyday example"));
+  const invalidDrawing = JSON.stringify({ ...draft, scenes: draft.scenes.map((scene, index) => index === 2
+    ? { ...scene, visual: "core|Support|Care" } : scene) });
+  const drawingRepair = await exercise([invalidDrawing, raw, pass]);
+  await drawingRepair.run;
+  assert(drawingRepair.calls[1].content.includes("Scene 3 has an invalid diagram"));
+  assert(drawingRepair.events.some(event => event.stage === "parsing" && event.outcome === "invalid_schema"));
   const clarification = await exercise(['{"clarify":true}']);
   await assert.rejects(clarification.run, error => error instanceof HumanAuthorError && error.reason === "clarification");
   const providerError = new Error("test-only provider failure");

@@ -22,6 +22,11 @@ const matched: [string, HumanTopicId[]][] = [
   ["Describe risk/reward without inventing probabilities", ["risk"]],
   ["What are the risks of trying a new hobby?", ["risk"]],
   ["How can money and risk affect a career decision?", ["money", "risk"]],
+  ["Can a riskier investment still lose value?", ["risk"]],
+  ["Do risky choices always work out well?", ["risk"]],
+  ["How should someone think about the riskiest career options?", ["risk"]],
+  ["What does riskiness mean for a portfolio?", ["risk"]],
+  ["If an investment is riskier, am I guaranteed a higher return?", ["risk"]],
 ];
 for (const [prompt, expected] of matched) {
   assert.deepEqual(humanTopicContract(prompt)?.topics, expected, prompt);
@@ -35,6 +40,10 @@ for (const prompt of [
   "What is the risk of an infection after surgery?",
   "Risk and reward in medical treatment decisions",
   "How does an algorithm estimate engineering risk?",
+  "Is a riskier algorithm a better choice?",
+  "Which medical procedure is riskiest for a patient?",
+  "Explain how riskiness affects an engineering decision",
+  "What makes a risky choice in reactor design?",
   "Describe Love waves during an earthquake",
   "What does love mean in tennis scoring?",
   "I love chemistry. Explain how atoms bond.",
@@ -110,6 +119,12 @@ const bad: [string, string, RegExp][] = [
   ["Why is money useful?", "Rich people are better people.", /moral worth/],
   ["Explain risk and reward", "More risk guarantees a higher return.", /not guaranteed/],
   ["Explain risk and reward", "Not only courage matters: greater risk guarantees greater rewards.", /not guaranteed/],
+  ["Why does love hurt?", "Indifference means you cannot feel pain.", /pain-immunity/],
+  ["Explain detachment", "Detachment guarantees immunity to emotional pain.", /pain-immunity/],
+  ["Explain Stoicism", "Stoic practice makes people immune to all pain.", /pain-immunity/],
+  ["Explain the importance of money", "Income is determined by unexpected expenses.", /income from expenses/],
+  ["Explain the importance of money", "Income depends on health, access to jobs and unexpected costs.", /income from expenses/],
+  ["Explain the importance of money", "Income depends on many things besides effort, including health, caregiving duties, local jobs, and unexpected costs. Two people earning the same can face different situations.", /income from expenses/],
 ];
 for (const [prompt, narration, expected] of bad) {
   assert.match(humanTopicIssue(prompt, draft(narration)) ?? "", expected, narration);
@@ -134,6 +149,17 @@ const corrections: [string, string][] = [
   ["Explain risk and reward", "Greater risk doesn't guarantee a higher return."],
   ["Explain risk and reward", "Saying that greater risk guarantees greater rewards is false."],
   ["Explain risk and reward", "Greater risk cannot guarantee greater rewards."],
+  ["Why does love hurt?", "Indifference does not mean you cannot feel pain."],
+  ["Why does love hurt?", "The claim that indifference makes someone immune to pain is false."],
+  ["Explain detachment", "Detachment does not guarantee immunity to emotional pain."],
+  ["Explain Stoicism", "Stoicism cannot make anyone immune to pain."],
+  ["Explain Stoicism", "No Stoic is immune to pain."],
+  ["Explain detachment", "Nobody becomes immune to pain through detachment."],
+  ["Explain money", "Income does not depend on household expenses."],
+  ["Explain money", "The claim that income depends on unexpected costs is false."],
+  ["Explain money", "The amount left from income depends on household expenses."],
+  ["Explain money", "Unexpected costs reduce the resources available even with unchanged income."],
+  ["Explain money", "Income may depend on unexpected costs when unaffordable repairs prevent someone from working."],
 ];
 for (const [prompt, narration] of corrections) {
   assert.equal(humanTopicIssue(prompt, draft(narration)), undefined, narration);
@@ -143,6 +169,7 @@ for (const [prompt, narration] of corrections) {
 assert.match(humanTopicIssue("Explain risk and reward", draft("Risk is not simple, but greater risk guarantees greater rewards.")) ?? "", /not guaranteed/);
 assert.match(humanTopicIssue("Explain risk and reward", draft("Return is uncertain.", "flow|More risk|More reward")) ?? "", /unqualified risk-to-reward flow/);
 assert.equal(humanTopicIssue("Explain risk and reward", draft("Return is uncertain.", "compare|Risk|Possible loss|Reward|Possible gain")), undefined);
+assert.match(humanTopicIssue("Explain risky investments", draft("Return is uncertain.", "flow|Riskier investment|Higher returns")) ?? "", /unqualified risk-to-reward flow/);
 assert.match(humanTopicIssue("Why does love hurt?", draft("Pain need not prove love.", "flow|Pain|True love")) ?? "", /drawing must not imply/);
 assert.match(humanTopicIssue("Explain detachment", draft("Care can coexist with boundaries.", "")) ?? "", /each scene/);
 const badHeading = draft("A false belief should be corrected.");
@@ -153,7 +180,25 @@ badTitle.title = "Stoicism cures depression";
 assert.match(humanTopicIssue("Explain Stoicism", badTitle) ?? "", /clinical cure/);
 // These checks apply only to the selected human-topic path.
 assert.equal(humanTopicIssue("Explain thermal conductivity", draft("A discussion of physical processes.", "")), undefined);
-checks += 8;
+checks += 9;
+
+// A comparison label carries a claim too, even when the narration is qualified.
+assert.match(humanTopicIssue("Why does love hurt?", draft("Care can leave a person vulnerable, but pain is not required.", "compare|Deep care|Can feel pain|Indifference|Cannot feel pain")) ?? "", /pain-immunity/);
+assert.match(humanTopicIssue("Explain detachment", draft("This is one reflective use of the word.", "compare|Detachment|Immune to emotional pain|Care|May feel pain")) ?? "", /pain-immunity/);
+assert.equal(humanTopicIssue("Why does love hurt?", draft("Different experiences are possible.", "compare|Deep care|Can feel pain|Indifference|Can still feel pain")), undefined);
+assert.equal(humanTopicIssue("Explain detachment", draft("Detachment is not immunity.", "compare|Detachment|Not immune to pain|Care|Can coexist with pain")), undefined);
+assert.equal(humanTopicIssue("Explain detachment", draft("The practice offers no guarantee.", "compare|Detachment|No immunity to pain|Care|Can coexist with pain")), undefined);
+assert.match(humanTopicIssue("Why does love hurt?", draft("Indifference is not a cure, but an indifferent person cannot feel pain.")) ?? "", /pain-immunity/);
+assert.match(humanTopicIssue("Explain Stoicism", draft("The concepts differ.", "core|Initial reaction|Passion|A sudden feeling")) ?? "", /Compare preliminary involuntary reactions/);
+assert.match(humanTopicIssue("Explain Stoicism", draft("The concepts differ.", "core|Preliminary reactions|Passions|Involuntary response")) ?? "", /Compare preliminary involuntary reactions/);
+assert.equal(humanTopicIssue("Explain Stoicism", draft("The concepts differ.", "compare|Initial reaction|Involuntary response|Passion|Judgment-involving impulse")), undefined);
+assert.equal(humanTopicIssue("Explain Stoicism", draft("A preliminary reaction is not a passion.", "core|Initial reaction|Not a passion|Involuntary response")), undefined);
+assert.match(humanTopicIssue("Why does love hurt?", draft("The study used specific tasks, so overlap alone is not identity.", "compare|Social rejection|Activates pain areas|Physical injury|Activates pain areas")) ?? "", /concrete human situation/);
+assert.match(humanTopicIssue("Why does love hurt?", draft("This is not a universal biological explanation.", "core|Neural pathways|Heartbreak activates pain signals|Injury fires pain signals")) ?? "", /concrete human situation/);
+assert.equal(humanTopicIssue("Why does love hurt?", draft("One study found distinguishable patterns despite overlapping brain activation.", "compare|Shared routine|Can hold meaning|Changed routine|Can bring reminders")), undefined);
+assert.equal(humanTopicIssue("Why does love hurt?", draft("A qualified note describes the specific experiment.", "compare|Rejection|Not identical brain activation|Heat pain|A specific experiment")), undefined);
+assert.equal(humanTopicIssue("Explain how neural activation is measured", draft("The measurement has limitations.", "core|Brain regions|Activation|Measurement")), undefined);
+checks += 15;
 
 // A scene revision often has a generic instruction and a generic title. The
 // already-selected parent contract must still govern its conceptual checks.

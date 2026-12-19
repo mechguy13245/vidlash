@@ -70,7 +70,7 @@ async function main() {
       finishReason: "end_turn", inputTokens: 1, outputTokens: 1, durationMs: 0,
     });
     assert.deepEqual(requests.at(-1), {
-      model: "fixture-writer", max_tokens: 4096, output_config: { effort: "high" },
+      model: "fixture-writer", max_tokens: 8192, output_config: { effort: "high" },
       system: [{ type: "text", text: "Keep the task format." }],
       messages: [{ role: "user", content: "A small lesson." }], stream: false,
     });

@@ -46,7 +46,10 @@ export async function completeHostedLesson(messages: LessonMessage[], classify =
   try {
     const pending = client.messages.create({
       model,
-      max_tokens: classify ? 512 : 4096,
+      // High-effort writing shares its output budget with reasoning. Observed
+      // complete 60-second lessons clipped at 4096; retain the time/call limits
+      // and strict end_turn check while allowing room for a complete answer.
+      max_tokens: classify ? 512 : 8192,
       output_config: { effort },
       system: messages.filter(message => message.role === "system")
         .map(message => ({ type: "text" as const, text: message.content })),

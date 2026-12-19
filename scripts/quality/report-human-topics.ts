@@ -61,7 +61,7 @@ function main() {
     casesFingerprint: manifest.casesFingerprint,
     split: manifest.split, expected: manifest.caseIds.length, validRecords: observations.length,
     outcomeCounts, observations,
-    limitations: ["A writing failure does not reveal whether the provider, timeout or output validation failed.",
+    limitations: ["The public writing error does not identify its cause; attribute a cause only when the saved diagnostics support it. Older records without diagnostics remain unexplained.",
       "Draft existence, visual counts and source counts do not establish accuracy or suitability.",
       "No participant comprehension, emotional benefit or older-adult accessibility result is measured."],
   }, null, 2));
