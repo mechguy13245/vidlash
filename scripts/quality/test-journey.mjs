@@ -151,7 +151,7 @@ async function journey(browser, width, height, question) {
     await billing.waitFor();
     await fits("plans");
     assert.equal(await page.locator('a[download]').count(), 0);
-    await click("Test Creator");
+    await click("Test Starter");
     await billing.waitFor({ state: "hidden" });
     const first = await files(1);
     await button("228 credits, view plans").waitFor();

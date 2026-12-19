@@ -38,11 +38,11 @@ export type CreditPlan = {
   tag: string | null;
 };
 
-/** New IDs deliberately exclude legacy one-time packs from paid export access. */
+/** Keep existing monthly IDs valid for saved paid periods; one-time packs stay excluded. */
 export const DEFAULT_PLANS: CreditPlan[] = [
-  { id: "creator-monthly", name: "Creator", priceUsd: 25, credits: 250, bonusPct: 0, tag: null },
-  { id: "pro-monthly", name: "Pro", priceUsd: 75, credits: 750, bonusPct: 0, tag: null },
-  { id: "studio-monthly", name: "Studio", priceUsd: 200, credits: 2000, bonusPct: 0, tag: null },
+  { id: "creator-monthly", name: "Starter", priceUsd: 99, credits: 990, bonusPct: 0, tag: null },
+  { id: "pro-monthly", name: "Business", priceUsd: 499, credits: 4990, bonusPct: 0, tag: null },
+  { id: "studio-monthly", name: "Enterprise", priceUsd: 999, credits: 9990, bonusPct: 0, tag: null },
 ];
 
 export function formatCreditUSD(credits: number) {

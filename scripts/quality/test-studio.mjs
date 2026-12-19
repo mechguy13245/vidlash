@@ -125,14 +125,14 @@ try {
   await jump("Video");
   await download.click();
   assert.equal(exports.length, 0);
-  await page.getByRole("button", { name: "Test Creator" }).click();
+  await page.getByRole("button", { name: "Test Starter" }).click();
   await page.getByRole("dialog").waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.querySelector(".vc-download")?.getAttribute("aria-haspopup") === null);
   const [file] = await Promise.all([page.waitForEvent("download"), download.click()]);
   assert.equal(await file.failure(), null);
   assert(file.suggestedFilename().endsWith(`-marker-${Math.round(job.seconds)}s-${id.slice(0, 8)}.mp4`));
   assert.deepEqual(exports, [{ id, file: "video.mp4" }]);
-  assert.equal((await credits()).balance, 230);
+  assert.equal((await credits()).balance, 970);
   await jump("Script");
   const remove = script.getByRole("button", { name: "Remove scene 1" });
   for (let i = 6; i > 2; i--) {

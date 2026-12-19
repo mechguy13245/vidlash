@@ -19,11 +19,13 @@ Both video lengths use the same price. Someone who used the welcome credits to p
 
 | Monthly plan | USD per month | New credits each paid month | New videos with one MP4 each |
 | --- | ---: | ---: | ---: |
-| Creator | $25 | 250 | 5 |
-| Pro | $75 | 750 | 15 |
-| Studio | $200 | 2,000 | 40 |
+| Starter | $99 | 990 | 19 |
+| Business | $499 | 4,990 | 99 |
+| Enterprise | $999 | 9,990 | 199 |
 
-The video counts assume one start per idea and no additional files. For example, a creator who spends 30 credits to generate a lesson, 30 to revise it, 20 to export the revised MP4 and 1 on captions uses 81 credits. A 250-credit balance then has 169 remaining.
+The video counts assume one start per idea and no additional files, and round down to whole videos. Each monthly allowance leaves 40 credits after the listed video count. For example, a creator who spends 30 credits to generate a lesson, 30 to revise it, 20 to export the revised MP4 and 1 on captions uses 81 credits. A 990-credit balance then has 909 remaining.
+
+The public plan names and amounts match the landing page. Existing internal IDs (`creator-monthly`, `pro-monthly`, `studio-monthly`) remain unchanged so saved subscription periods keep their identities. Changing the catalog does not rewrite purchased credits or existing balances. The optional owner migration updates future catalog offers only; it is not run by deployment.
 
 Unused credits carry over. Expiry stops export access even when the balance is positive. Users can use the remaining balance for new ideas and can regain export access with another paid month. Monthly grants are issued only for confirmed service periods. There is no automatic top-up, overdraft, annual commitment, or bonus. Existing balances are preserved. The old one-time credit packs do not establish an active monthly entitlement.
 

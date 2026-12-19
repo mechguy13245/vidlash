@@ -164,13 +164,13 @@ export function useBilling() {
             <section className={css.plan} key={plan.id}>
               <h3>{plan.name}</h3>
               <p><strong>${plan.priceUsd}</strong> / month</p>
-              <p>{plan.credits.toLocaleString("en-US")} credits</p>
-              <small>{plan.credits / fullVideoCredits()} videos with one MP4 each</small>
+              <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
+              <small>Enough for {Math.floor(plan.credits / fullVideoCredits())} new videos with one MP4 each</small>
               {account?.sandbox && <button type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>Test {plan.name}</button>}
             </section>
           ))}
         </div>
-        <p className={css.note}>Unused credits carry over. Exporting always requires an active plan.</p>
+        <p className={css.note}>Video counts assume one start and one MP4 export per video. New versions and extra files use credits. Unused credits carry over. Exporting always requires an active plan.</p>
         <p className={css.note}>{account?.sandbox ? "Local test only. No payment or automatic renewal." : "Checkout is not available yet. Prices are in USD."}</p>
         {account?.ledger?.length ? <details className={css.history}>
           <summary>Recent activity</summary>

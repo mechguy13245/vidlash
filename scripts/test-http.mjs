@@ -91,7 +91,10 @@ const balance = async () => (await json("/api/credits")).balance;
 const plans = await json("/api/plans");
 assert.equal(plans.usdPerCredit, 0.1);
 assert.equal(plans.costs.video60s, 50);
-assert.deepEqual(plans.plans.map(p => [p.priceUsd, p.credits, p.videos60s]), [[25,250,5], [75,750,15], [200,2000,40]]);
+assert.deepEqual(plans.plans.map(p => [p.name, p.priceUsd, p.credits, p.videos60s]), [
+  ["Starter",99,990,19], ["Business",499,4990,99], ["Enterprise",999,9990,199],
+]);
+const starterCredits = 990;
 assert.equal(plans.checkoutAvailable, false);
 assert.equal((await json("/api/credits")).paid, false);
 assert.equal((await json("/api/credits")).sandbox, true, "Run against the isolated release instance with VIDLASH_TEST_BILLING=1");
@@ -121,16 +124,16 @@ await call(api + "/" + cancelled.id, 404);
 await call("/api/exports", 402, exportRequest(body.id));
 const activate = { headers: { "Idempotency-Key": randomUUID() }, body: { planId: "creator-monthly", simulate: true } };
 await call("/api/credits/checkout", 400, { ...activate, body: { ...activate.body, credits: 999999 } });
-assert.equal((await json("/api/credits/checkout", 200, activate)).added, 250);
+assert.equal((await json("/api/credits/checkout", 200, activate)).added, starterCredits);
 assert.equal((await json("/api/credits/checkout", 200, activate)).added, 0);
 assert.equal((await json("/api/credits")).paid, true);
-assert.equal(await balance(), 250);
+assert.equal(await balance(), starterCredits);
 await call(api, 202, { body: cancelled });
-assert.equal(await balance(), 220);
+assert.equal(await balance(), starterCredits - 30);
 const stop = api + "/" + cancelled.id + "?cancel=1";
 await call(stop, 404, { cookie: b, method: "DELETE" });
 await call(stop, 200, { method: "DELETE" });
-assert.equal(await balance(), 250, "queued cancellation gives back the start price");
+assert.equal(await balance(), starterCredits, "queued cancellation gives back the start price");
 await call(api + "/" + cancelled.id, 404);
 await call(path, 404, { method: "DELETE", cookie: b });
 const video = await wait(path);
@@ -180,19 +183,19 @@ await call("/api/exports", 402, { ...exportRequest(video.id), cookie: b });
 await call("/api/exports", 402, { ...exportRequest(video.id, "captions.vtt"), cookie: b });
 await call("/api/credits/checkout", 200, { ...activate, cookie: b });
 await call("/api/exports", 404, { ...exportRequest(video.id), cookie: b });
-assert.equal((await json("/api/credits", 200, { cookie: b })).balance, 280);
-assert.equal(await balance(), 250);
+assert.equal((await json("/api/credits", 200, { cookie: b })).balance, starterCredits + 30);
+assert.equal(await balance(), starterCredits);
 const exportOnce = exportRequest(video.id);
 const master = await call("/api/exports", 200, exportOnce);
 assert.match(master.headers.get("content-disposition"), /attachment; filename=.*mp4/);
 assert((await master.arrayBuffer()).byteLength > size, "the paid MP4 must differ from the preview");
 await call("/api/exports", 409, exportOnce);
-assert.equal(await balance(), 230);
+assert.equal(await balance(), starterCredits - 20);
 await (await call("/api/exports", 200, exportRequest(video.id))).arrayBuffer();
-assert.equal(await balance(), 210, "a separate export is another charge");
+assert.equal(await balance(), starterCredits - 40, "a separate export is another charge");
 assert.match(await (await call("/api/exports", 200, exportRequest(video.id, "captions.vtt"))).text(), /^WEBVTT/);
 assert.match(await (await call("/api/exports", 200, exportRequest(video.id, "transcript.txt"))).text(), /rainbow/i);
-assert.equal(await balance(), 208);
+assert.equal(await balance(), starterCredits - 42);
 console.log("PASS paid export, locked previews, owner checks, idempotency and per-file debits");
 const revised = {
   id: randomUUID(),
@@ -239,7 +242,7 @@ const script = {
   voice: { voiceId: "narrator", speed: 1, emotion: "upbeat" },
 };
 const start = await balance();
-assert.equal(start, 144);
+assert.equal(start, starterCredits - 106);
 const headers = { "Idempotency-Key": randomUUID() };
 const { runId } = await json("/api/scripts", 202, { body: script, headers });
 assert.equal((await json("/api/scripts", 202, { body: script, headers })).runId, runId);
@@ -272,11 +275,12 @@ await call(result.output.videoUrl, 404, { cookie: b });
 assert.equal(await balance(), start - 30);
 await (await call("/api/exports", 200, exportRequest(final))).arrayBuffer();
 assert.equal(await balance(), start - 50);
-const race = await Promise.all(Array.from({ length: 8 }, () =>
+const availableExports = Math.floor((start - 50) / 20);
+const race = await Promise.all(Array.from({ length: availableExports + 4 }, () =>
   fetch(base + "/api/exports", { method: "POST", headers: {
     cookie: a, "content-type": "application/json", "Idempotency-Key": randomUUID(),
   }, body: JSON.stringify({ id: final, file: "video.mp4" }) })));
-assert.equal(race.filter(r => r.status === 200).length, 4);
+assert.equal(race.filter(r => r.status === 200).length, availableExports);
 assert.equal(race.filter(r => r.status === 402).length, 4);
 await Promise.all(race.map(r => r.arrayBuffer()));
 assert.equal(await balance(), 14, "concurrent exports cannot overdraw");

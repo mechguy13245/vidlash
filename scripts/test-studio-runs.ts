@@ -50,6 +50,27 @@ async function main() {
   assert.equal(validPeriod(period, Date.parse(period.startsAt)), period);
   assert.equal(validPeriod(period, Date.parse(period.endsAt)), null);
   assert.equal(validPeriod({ ...period, planId: "starter" }, Date.parse(period.startsAt)), null);
+  process.env.VIDLASH_TEST_BILLING = "1";
+  for (const [index, planId, credits] of [
+    ["1", "creator-monthly", 990], ["2", "pro-monthly", 4990], ["3", "studio-monthly", 9990],
+  ] as const) {
+    cookie = index.repeat(64);
+    const account = await getOwnerId();
+    assert(account);
+    const key = crypto.randomUUID();
+    const activate = () => checkout(new Request("http://localhost/api/credits/checkout", {
+      method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+      body: JSON.stringify({ planId, simulate: true }),
+    }));
+    const first = await activate();
+    assert.equal(first.status, 200);
+    assert.equal((await first.json()).added, credits);
+    assert.equal((await (await activate()).json()).added, 0);
+    assert.equal(await store.balance(account), credits + 30);
+    assert.equal((await subscription(account))?.planId, planId);
+  }
+  cookie = "a".repeat(64);
+  process.env.VIDLASH_TEST_BILLING = "0";
   const { refundRun, chargeRun } = await import("@/lib/server/credits");
   const { POST: script } = await import("@/app/api/scripts/route");
   const { POST: assets } = await import("@/app/api/assets/route");

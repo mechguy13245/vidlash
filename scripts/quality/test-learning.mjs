@@ -117,5 +117,5 @@ assert(!moonFrame(drawnMoon.file).equals(moonFrame(originalMoon.file)));
 console.log("PASS Moon drawing preserves supplied narration, AAC, captions and timing while changing pixels");
 const ai = await make("ai", "AI", { captionStyle: "marker" });
 assert.match(ai.transcript, /artificial intelligence/i);
-assert.equal((await get("credits")).balance, credits.balance + 750 - 9 * (30 + 20 + 1 + 1));
+assert.equal((await get("credits")).balance, credits.balance + 4990 - 9 * (30 + 20 + 1 + 1));
 console.log("PASS 9 start charges, 9 master exports and 18 text exports");

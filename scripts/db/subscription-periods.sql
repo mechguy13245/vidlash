@@ -4,9 +4,9 @@
 BEGIN;
 
 INSERT INTO public.credit_plans (id, name, price_usd_cents, credits, sort_order)
-VALUES ('creator-monthly','Creator',2500,250,10),
-       ('pro-monthly','Pro',7500,750,20),
-       ('studio-monthly','Studio',20000,2000,30)
+VALUES ('creator-monthly','Starter',9900,990,10),
+       ('pro-monthly','Business',49900,4990,20),
+       ('studio-monthly','Enterprise',99900,9990,30)
 ON CONFLICT (id) DO UPDATE SET name=excluded.name, price_usd_cents=excluded.price_usd_cents,
     credits=excluded.credits, bonus_pct=0, tag=NULL, sort_order=excluded.sort_order, active=true;
 UPDATE public.credit_plans SET active=false WHERE id IN ('starter','growth','scale');
