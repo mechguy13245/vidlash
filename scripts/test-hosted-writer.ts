@@ -84,7 +84,7 @@ async function main() {
     assert.equal(await withWriterDiagnostics(classification, () => completeHostedLesson(messages, true)), "RELATED");
     assert.equal(classification[0]?.stage, "classification");
     assert.equal(requests.at(-1)?.model, "fixture-judge");
-    assert.equal(requests.at(-1)?.max_tokens, 512);
+    assert.equal(requests.at(-1)?.max_tokens, 1024);
 
     const request = { id: randomUUID(), prompt: "A garden gate", duration: 30 as const };
     const parent = await writeLesson({ ...request, notes: "The gate turns.\nThe latch keeps the gate closed." });
@@ -234,7 +234,7 @@ async function main() {
       bedrockReplies.push(answer("RELATED"));
       assert.equal(await completeHostedLesson(messages, true), "RELATED");
       assert.equal(bedrockRequests.at(-1)?.model, "us.anthropic.claude-sonnet-5-5");
-      assert.equal(bedrockRequests.at(-1)?.body.max_tokens, 512);
+      assert.equal(bedrockRequests.at(-1)?.body.max_tokens, 1024);
 
       for (const [key, invalid] of [
         ["VIDLASH_OFFLINE", "1"], ["VIDLASH_AI_MOCK", "1"], ["VIDLASH_AI_LIVE", "0"],

@@ -49,7 +49,8 @@ export async function completeHostedLesson(messages: LessonMessage[], classify =
       // High-effort writing shares its output budget with reasoning. Observed
       // complete 60-second lessons clipped at 4096; retain the time/call limits
       // and strict end_turn check while allowing room for a complete answer.
-      max_tokens: classify ? 512 : 8192,
+      // A conceptual review that names replacement labels clipped at 512.
+      max_tokens: classify ? 1024 : 8192,
       output_config: { effort },
       system: messages.filter(message => message.role === "system")
         .map(message => ({ type: "text" as const, text: message.content })),
