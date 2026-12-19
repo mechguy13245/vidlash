@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
   const { data: claimsData } = await supabase.auth.getClaims();
 
   if (claimsData?.claims) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   }
 
   revalidatePath("/", "layout");

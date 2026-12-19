@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { z } from "zod";
+import { checkSharedProject } from "./test-shared-project";
 
 async function main() {
+  await checkSharedProject();
   Object.assign(process.env, {
     VIDLASH_OFFLINE: "1",
     VIDLASH_AI_LIVE: "1",

@@ -2,6 +2,7 @@ import "server-only";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { getDatabaseUrl } from "./connection";
+import { databaseSsl } from "./ssl";
 import * as schema from "./schema";
 
 function connectDatabase() {
@@ -14,7 +15,7 @@ function connectDatabase() {
     max: 5,
     idle_timeout: 20,
     connect_timeout: 10,
-    ssl: "require",
+    ssl: databaseSsl(),
   });
   return drizzle(client, { schema });
 }
