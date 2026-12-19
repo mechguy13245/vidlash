@@ -44,7 +44,7 @@
     "test:offline": "node --import tsx --conditions=react-server scripts/test-offline.ts",
     "test:ui-states": "node --import tsx --conditions=react-server scripts/test-ui-states.ts",
     "test:private-drafts": "node --import tsx --conditions=react-server scripts/test-private-drafts.ts",
-    "test": "npm run test:auth && npm run test:offline && npm run test:shorts && npm run test:captions && npm run test:motion && npm run test:traces && npm run test:ui-states && npm run test:private-drafts && npm run test:lessons && npm run test:fractions && npm run test:art && npm run test:references && npm run test:studio && npm run test:hosted-writer && npm run test:lesson-connected && npm run test:lesson-postgres && npm run test:teaching-studio && npm run test:subscription-periods && npm run test:export-body",
+    "test": "npm run test:auth && npm run test:offline && npm run test:shorts && npm run test:captions && npm run test:motion && npm run test:traces && npm run test:ui-states && npm run test:private-drafts && npm run test:lessons && npm run test:fractions && npm run test:art && npm run test:references && npm run test:studio && npm run test:hosted-writer && npm run test:lesson-connected && npm run test:lesson-postgres && npm run test:teaching-studio && npm run test:subscription-periods && npm run test:export-body && npm run test:payments && npm run test:billing",
     "test:release": "node scripts/test-release.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build:offline && npm run test:release",
     "report:library": "node scripts/library-report.mjs",
@@ -60,7 +60,9 @@
     "test:lesson-postgres": "node --conditions=react-server --import tsx scripts/test-lesson-postgres.ts",
     "test:teaching-studio": "node --conditions=react-server --import tsx scripts/test-teaching-studio.ts",
     "test:subscription-periods": "node scripts/db/test-subscription-periods.mjs",
-    "test:export-body": "node --conditions=react-server --import tsx --test scripts/test-export-body.ts"
+    "test:export-body": "node --conditions=react-server --import tsx --test scripts/test-export-body.ts",
+    "test:payments": "node --import tsx --test lib/payments/payments.test.ts && node lib/payments/cli/manifest.mjs",
+    "test:billing": "node --conditions=react-server --import tsx --test scripts/test-billing.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

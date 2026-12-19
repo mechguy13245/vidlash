@@ -35,6 +35,7 @@ Keep credentials in the deployment's private environment configuration. No crede
 | `VIDLASH_MODEL_ALL`, `VIDLASH_MODEL_WRITER`, `VIDLASH_MODEL_JUDGE` | Optional model routing overrides. Select models available to the configured provider account. |
 | `VIDLASH_OFFLINE`, `VIDLASH_AI_MOCK`, `VIDLASH_LESSON_MODEL` | Mode gates: offline/mock mode or disabling the lesson model prevents hosted writing. Keep them consistent with the connected deployment. |
 | `VIDLASH_PAID_PERIODS` | Optional server access to independently provisioned, verified paid periods. Enabling it does not collect a payment or create an entitlement. |
+| `DODO_PAYMENTS_*`, `PAYMENT_GATEWAYS`, `BILLING_DATABASE_URL` | Dodo Payments web checkout and the `vidlash_billing` database login. Without all of them checkout stays closed. See [payments](payments.md). |
 
 The teaching snapshot provisions its own system voice and artwork renderer. It does not need ElevenLabs, fal or Cloudinary for these lesson artifacts. Their existing cloud-media Studio path has separate configuration and is not the teaching deployment described here. Keep test billing disabled in production. Real payment collection remains unavailable until its separate verified integration is implemented.
 

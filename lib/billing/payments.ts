@@ -1,0 +1,162 @@
+import "server-only";
+import {
+  BILLING_ENV,
+  BillingConflict,
+  BillingError,
+  billingRoutes,
+  billingStorage,
+  createBilling,
+  definePlans,
+  MemoryBillingStore,
+  PostgresBillingStore,
+  postgresJsClient,
+  type BillingLog,
+  type BillingService,
+  type PaidPeriod,
+  type SqlClient,
+} from "@/lib/payments";
+import { DEFAULT_PLANS } from "@/lib/billing/pricing";
+import { databaseSsl } from "@/lib/db/ssl";
+import { publicOrigin } from "@/lib/public-origin";
+import { getOwnerId } from "@/lib/server/auth";
+import { store as ledger, usingMemoryStore } from "@/lib/server/store";
+
+// VidLash's wiring of the shared payments core. A paid month also grants the
+// plan's monthly credits and the export entitlement in the same transaction.
+
+/** The existing plan IDs stay, so saved paid periods keep their identity. */
+export const VIDLASH_PLANS = definePlans({
+  starter: "creator-monthly",
+  business: "pro-monthly",
+  enterprise: "studio-monthly",
+});
+
+const log: BillingLog = (level, message, details) =>
+  console[level === "info" ? "log" : level](`[vidlash billing] ${message}`, details ?? {});
+
+function planCredits(planId: string) {
+  const plan = DEFAULT_PLANS.find((item) => item.id === planId);
+  if (!plan) throw new Error(`Unknown VidLash plan ${planId}`);
+  return plan;
+}
+
+// Local runs keep app data in memory, so their paid months grant credits in
+// the same in-memory ledger. Hosted runs never use this store.
+const memoryHooks = {
+  async periodRecorded(period: PaidPeriod) {
+    const plan = planCredits(period.planId);
+    await ledger.addLedger({
+      userId: period.userId,
+      kind: "purchase",
+      delta: plan.credits,
+      reason: `${plan.name} monthly credits`,
+      idempotencyKey: `paid-month:${period.gateway}:${period.paymentId}`,
+    });
+  },
+  async periodRevoked(period: PaidPeriod) {
+    const plan = planCredits(period.planId);
+    await ledger.addLedger({
+      userId: period.userId,
+      kind: "adjust",
+      delta: -plan.credits,
+      reason: `Reversed (${period.revokedReason ?? "refund"}): ${plan.name} monthly credits`,
+      idempotencyKey: `revoke-month:${period.gateway}:${period.paymentId}`,
+    });
+  },
+};
+
+// Connected runs record live paid months through VidLash's private SQL
+// functions (scripts/db/subscription-periods.sql and billing.sql). Test-mode
+// payments stay in the billing tables and never touch real credits.
+export const paidMonthHooks = {
+  async periodRecorded(tx: SqlClient, period: PaidPeriod) {
+    if (!period.live) return;
+    // record_paid_month refuses periods that start in the future; a few
+    // seconds of clock difference with the gateway must not reject a payment.
+    const begins = new Date(Math.min(Date.parse(period.startsAt), Date.now())).toISOString();
+    try {
+      await tx.query(
+        "SELECT vidlash.record_paid_month($1::uuid, $2, $3, $4, $5, $6, $7, $8)",
+        [period.userId, period.planId, period.gateway, period.paymentId, period.amountCents, "USD", begins, period.endsAt],
+      );
+    } catch (error) {
+      if (error instanceof Error && /Overlapping paid periods/.test(error.message)) {
+        throw new BillingConflict("This account already has an overlapping paid month");
+      }
+      throw error;
+    }
+  },
+  async periodRevoked(tx: SqlClient, period: PaidPeriod) {
+    if (!period.live) return;
+    await tx.query("SELECT vidlash.revoke_paid_month($1, $2, $3)", [
+      period.gateway,
+      period.paymentId,
+      period.revokedReason ?? "refunded",
+    ]);
+  },
+};
+
+const state = globalThis as typeof globalThis & {
+  vidlashBilling?: Promise<BillingService>;
+  vidlashBillingMemory?: MemoryBillingStore;
+};
+
+async function build(): Promise<BillingService> {
+  const storage = billingStorage();
+  if (storage === "unavailable" || (storage === "memory" && !usingMemoryStore())) {
+    throw new BillingError(
+      503,
+      "billing_unavailable",
+      "Checkout is not available yet. No payment was taken.",
+    );
+  }
+  let store;
+  if (storage === "memory") {
+    store = state.vidlashBillingMemory ??= new MemoryBillingStore(memoryHooks);
+  } else {
+    const { default: postgres } = await import("postgres");
+    const url = process.env[BILLING_ENV.database]!;
+    const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    const sql = postgres(url, {
+      // Same pooler settings as the app connection (see lib/db/index.ts).
+      prepare: false,
+      max: 2,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      // A local rehearsal database has no TLS; hosted Supabase always does.
+      ssl: ["localhost", "127.0.0.1", "::1"].includes(host) ? false : databaseSsl(),
+    });
+    store = new PostgresBillingStore(postgresJsClient(sql), "vidlash", paidMonthHooks);
+  }
+  return createBilling({ app: "vidlash", plans: VIDLASH_PLANS, store, log });
+}
+
+/** The configured billing service, created once per server instance. */
+export function billing(): Promise<BillingService> {
+  return (state.vidlashBilling ??= build().catch((error: unknown) => {
+    delete state.vidlashBilling;
+    throw error;
+  }));
+}
+
+async function billingUser() {
+  const id = await getOwnerId();
+  if (!id) return null;
+  if (process.env.VIDLASH_OFFLINE === "1") return { id };
+  try {
+    const { createClient } = await import("@/lib/supabase/server");
+    const { data } = await (await createClient()).auth.getUser();
+    return { id, email: data.user?.id === id ? (data.user.email ?? null) : null };
+  } catch {
+    return { id };
+  }
+}
+
+export const billingHandlers = billingRoutes({
+  service: billing,
+  user: billingUser,
+  origin: () => publicOrigin,
+  cancelPath: "/?billing=cancelled",
+  portalReturnPath: "/",
+  log,
+});

@@ -7,7 +7,11 @@ export async function proxy(request: NextRequest) {
   // Establish the offline identity once before concurrent library and balance requests.
   if (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/studio") {
     const response = NextResponse.next();
-    if (process.env.VIDLASH_OFFLINE === "1" && !/^[a-f0-9]{64}$/.test(request.cookies.get("vidlash-library")?.value ?? "")) {
+    // Browsers withhold the strict library cookie when arriving from another
+    // site, such as the payment portal. Minting a new one then would replace
+    // the visitor's library; the page's own requests carry the cookie instead.
+    const crossSite = request.headers.get("sec-fetch-site") === "cross-site";
+    if (process.env.VIDLASH_OFFLINE === "1" && !crossSite && !/^[a-f0-9]{64}$/.test(request.cookies.get("vidlash-library")?.value ?? "")) {
       response.cookies.set("vidlash-library", randomBytes(32).toString("hex"), {
         path: "/", maxAge: 30 * 86400, httpOnly: true, sameSite: "strict", secure: request.nextUrl.protocol === "https:",
       });

@@ -21,6 +21,14 @@ for (const file of [
         env[key] = "";
     }
 }
+// A local checkout rehearsal may pass test-mode billing settings explicitly
+// (for example from lib/payments/cli/fake-dodo.ts). Values in .env files are
+// never used, and nothing passes through in live mode.
+const billingKeys = Object.keys(process.env).filter(
+  (key) => key === "PAYMENT_GATEWAYS" || key === "BILLING_DATABASE_URL" || key.startsWith("DODO_PAYMENTS_"),
+);
+const testBilling = process.env.DODO_PAYMENTS_ENVIRONMENT !== "live_mode";
+for (const key of billingKeys) env[key] = testBilling && operation !== "build" ? process.env[key] : "";
 const traced = operation !== "build" && process.argv[3] === "--trace";
 Object.assign(env, {
   VIDLASH_TRACE_EXPORT: traced ? "mastra" : "",

@@ -19,10 +19,13 @@ export function validPeriod(period: Period | undefined, now = Date.now()) {
 }
 
 export async function subscription(userId: string) {
-  if (billingSandbox()) return validPeriod(periods.get(userId));
-  // Until verified payment events are wired in and the private table is
-  // provisioned, connected accounts have no paid export entitlement.
-  if (usingMemoryStore() || process.env.VIDLASH_PAID_PERIODS !== "1") return null;
+  if (usingMemoryStore()) {
+    const simulated = billingSandbox() ? validPeriod(periods.get(userId)) : null;
+    return simulated ?? (await checkoutPeriod(userId));
+  }
+  // Connected accounts read live paid months recorded by the billing
+  // webhook through vidlash.record_paid_month (lib/billing/payments.ts).
+  if (process.env.VIDLASH_PAID_PERIODS !== "1") return null;
   const { getDatabase } = await import("@/lib/db");
   const rows = await getDatabase().execute<Period>(sql`
     SELECT plan_id AS "planId", starts_at AS "startsAt", ends_at AS "endsAt"
@@ -31,6 +34,15 @@ export async function subscription(userId: string) {
       AND starts_at <= now() AND now() < ends_at
     ORDER BY ends_at DESC LIMIT 1`);
   return validPeriod(rows[0]);
+}
+
+/** Local runs: a month paid through a test-mode checkout, kept in memory. */
+async function checkoutPeriod(userId: string) {
+  const { billing } = await import("@/lib/billing/payments");
+  const service = await billing().catch(() => null);
+  if (!service) return null;
+  const period = await service.store.activePeriod(userId, new Date().toISOString(), service.live);
+  return period ? validPeriod({ planId: period.planId, startsAt: period.startsAt, endsAt: period.endsAt }) : null;
 }
 
 export async function simulatePeriod(userId: string, plan: CreditPlan, key: string) {

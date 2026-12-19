@@ -10,6 +10,18 @@ VidLash, SealByte and Gateleaf can use the same Supabase Auth identities. Each a
 | SealByte | `sealbyte` only, `sealbyte_app`, `sealbyte.schema_migrations` | Separate private Blob storage and host-only SealByte cookies. |
 | Gateleaf | Currently local SQLite. Reserve `gateleaf`, `gateleaf_app` and `gateleaf.schema_migrations` for a future connection. | Local now. Reserve `gateleaf-private` if needed. Unique Gateleaf cookies. |
 
+### Billing roles added on December 20, 2026
+
+Each app's Dodo Payments billing rows live in its own schema with the same five tables (`billing_checkouts`, `billing_customers`, `billing_subscriptions`, `billing_periods`, `billing_events`) from the shared payments core. Each app has a separate billing role with no login until the owner sets a private password, and that login is used only as the app's `BILLING_DATABASE_URL`.
+
+| App | Schema | Billing role | Migration |
+| --- | --- | --- | --- |
+| VidLash | `vidlash` | `vidlash_billing` (also calls `record_paid_month` and `revoke_paid_month`) | [billing.sql](../scripts/db/billing.sql) |
+| Gateleaf | `gateleaf` | `gateleaf_billing` | `supabase/migrations/202612200001_gateleaf_billing.sql` in gateleaf-app |
+| Siftwake | `siftwake` (new) | `siftwake_billing` | `supabase/billing.sql` in siftwake-app |
+
+No billing role can use another app's schema, and the runtime roles (`vidlash_app`, `gateleaf_app`) gain no billing access. Test-mode and live-mode rows are kept apart by a `livemode` column; a test payment never grants live access.
+
 Keep migrations scoped to the owning app. Avoid project resets, broad grants, shared account deletion and changes to shared Auth settings in individual app migrations. Use exact application origins for redirects. No project identifiers or credentials belong in source control.
 
 ## VidLash permissions

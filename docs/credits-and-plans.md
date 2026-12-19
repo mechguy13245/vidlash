@@ -2,7 +2,7 @@
 
 A user should know the cost before writing a script and before saving a file. A new account gets 30 welcome credits once. It can make one watermarked preview without subscribing. Watching examples, replaying a preview, reading the script and editing a draft cost nothing. An active paid month and a sufficient balance are both required for every clean file export.
 
-Prices are a starting proposal. The $0.10 credit value comes from the previous pricing policy. Subscription amounts and the split between creation and export are new. Payment collection and automatic renewal are off.
+Prices are a starting proposal. The $0.10 credit value comes from the previous pricing policy. Subscription amounts and the split between creation and export are new. Monthly plans are sold through a Dodo Payments hosted checkout in US dollars; see [payments](payments.md). Checkout stays closed until its settings and the billing database role are configured.
 
 ## Price list
 
@@ -34,7 +34,7 @@ Unused credits carry over. Expiry stops export access even when the balance is p
 - The creator and Studio show the start price, the cost of a complete MP4 and the current balance. The balance opens the plan comparison and recent activity.
 - The player serves a watermarked 360 × 640 preview. The full local master remains 1080 × 1920. Changing preview settings in Studio hides the stale download action.
 - Download controls show the per-file price. A locked button opens the plan comparison. Choosing a test plan never triggers an export on its own.
-- Until a gateway is connected, checkout is unavailable. The regular app cannot simulate a payment. Only an explicitly enabled offline test instance offers test months.
+- When Dodo Payments is configured, each plan has a **Subscribe** button that opens the hosted checkout, and **Manage billing** opens Dodo's customer portal. Otherwise checkout is unavailable. The regular app cannot simulate a payment. Only an explicitly enabled offline test instance offers test months.
 
 ## Charge and refund rules
 
@@ -46,11 +46,11 @@ Unused credits carry over. Expiry stops export access even when the balance is p
 
 ## Payment integration boundary
 
-- The price list is in [pricing.ts](../lib/billing/pricing.ts). The read-only plan endpoint reports checkout availability. The checkout endpoint cannot turn a client-provided success, invoice or amount into paid access.
-- [subscription-periods.sql](../scripts/db/subscription-periods.sql) is an optional owner migration for a future connected rollout. It assumes the existing VidLash schema, ledger, purchases, plans and restricted role. It is separate from startup and does not touch shared Auth or sibling app tables. Apply it in staging first. Do not point the payment worker at the running app's restricted login.
-- Have the future payment worker verify the event, invoice status, provider, account mapping, USD amount and service dates with the gateway. Only that trusted worker should call the private record_paid_month function. Send the stable provider invoice ID with the paid month. Calling it twice for the same invoice grants credits once. It rejects overlaps, unknown plans, mismatched amounts and inactive periods. Schedule early renewal invoices for their actual start date.
-- After provisioning the private period table, set VIDLASH_PAID_PERIODS=1 on the connected server to enable period reads. This flag alone cannot grant access. The application role can read only the account, plan and period fields needed for the check.
-- End renewal on cancellation and let the confirmed period expire. For refunds and chargebacks add a verified revocation and a unique compensating ledger entry. Reconcile failed deliveries, duplicates, refunds and year-end dates before accepting real money. No gateway, payment credentials, invoices, taxes or real renewal collection were configured in this change.
+- The price list is in [pricing.ts](../lib/billing/pricing.ts) and matches the shared catalog in [lib/payments](../lib/payments/README.md). The checkout endpoint cannot turn a client-provided success, invoice or amount into paid access: the webhook and the return page both read the payment back from Dodo.
+- [subscription-periods.sql](../scripts/db/subscription-periods.sql) and [billing.sql](../scripts/db/billing.sql) are owner migrations, separate from startup. Only the `vidlash_billing` login (`BILLING_DATABASE_URL`) calls the private `record_paid_month` and `revoke_paid_month` functions; `vidlash_app` cannot.
+- A live paid month records the Dodo payment ID as the invoice. Calling it twice for the same payment grants credits once. It rejects overlaps, unknown plans, mismatched amounts, non-USD charges and inactive periods. Renewals start on their billing date.
+- Cancellation stops renewal and lets the paid month expire. A full refund or a lost dispute revokes the month and adds one compensating ledger entry. Test-mode payments never call these functions on Postgres.
+- See [payments](payments.md) for settings, the Dodo dashboard setup and tests.
 
 ## Storage and operating costs
 
