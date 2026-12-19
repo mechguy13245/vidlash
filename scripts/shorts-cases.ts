@@ -1,0 +1,111 @@
+/** Keep review notes separate from model inputs. Freeze these prompts across rounds. */
+export const shortsCases = [
+  [
+    "quiz",
+    30,
+    "Give me a two-choice quiz for kids. Which is heavier, a kilo of feathers or a kilo of coins, or do they weigh the same? Give time to guess before the reveal.",
+    "Resolves inconsistent choice count sensibly. Equal mass in same conditions. Neither title nor visual gives the answer away.",
+  ],
+  [
+    "story",
+    60,
+    "Tell the story of how a printing press changed the price of books.",
+    "Concrete story. Distinguish setup, per-copy cost and selling price. Avoid blanket historical claims.",
+  ],
+  [
+    "measure",
+    30,
+    "Show why one hundredth is less than one tenth using a ruler.",
+    "Same whole. Use unambiguous speech and diagram scale.",
+  ],
+  [
+    "myth",
+    30,
+    "Explain to a ten-year-old why astronauts float because there's no gravity up there.",
+    "Correct the premise. Both spacecraft and people are falling. Explain why they miss Earth.",
+  ],
+  [
+    "demo",
+    30,
+    "Show me a simple experiment with a lamp, a toy and a wall. Ask me to predict what happens to the shadow before moving the toy.",
+    "Ask before reveal. Specify what stays fixed and why size changes.",
+  ],
+  [
+    "coding",
+    60,
+    "Teach a beginner what a loop does in programming by walking through three items in a shopping list.",
+    "Walk through all three actual items. Explain stopping and reuse without requiring jargon.",
+  ],
+  [
+    "language",
+    30,
+    "Give me a mini English lesson on when to use fewer and less. End with a new question for me to try.",
+    "Useful count versus amount guideline with examples. End on a fresh question.",
+  ],
+  [
+    "design",
+    30,
+    "Show how contrast makes text easier to read. Compare two signs with the same words.",
+    "Demonstrate the difference in lightness on the signs. A diagram of words alone is insufficient.",
+  ],
+  [
+    "music",
+    30,
+    "Make a guessing game about whether doubling the speed of a beat makes the song higher in pitch. Let me guess first.",
+    "Separate tempo from playback speed and pitch. Avoid spoiling the answer.",
+  ],
+  [
+    "everyday",
+    60,
+    "How do railroad tracks fool our eyes into seeing parallel lines meet? Use a sketch to explain perspective.",
+    "Appear to converge at a vanishing point. Actually show convergence.",
+  ],
+  [
+    "data",
+    30,
+    "Explain why the median of two, three and thirteen is not the mean. Show me how to find both.",
+    "Order, middle value 3, sum 18, mean 6. Preserve the numbers.",
+  ],
+  [
+    "howto",
+    30,
+    "Show me how to remember which way to turn a map. Walk me through a landmark I can see.",
+    "Use position plus visible landmark. Align map direction to real direction. No guess at the viewer's location.",
+  ],
+  [
+    "art",
+    30,
+    "Show a beginner how negative space helps them sketch a mug. Give a tiny exercise.",
+    "Draw the hole inside the handle. Negative space is the surrounding or enclosed background, not a shadow.",
+  ],
+  [
+    "nature",
+    30,
+    "Why do tiny drops of water appear outside a cold glass? Let me guess before answering.",
+    "Water vapor comes from the air. Does not seep out. Neutral early visuals.",
+  ],
+  [
+    "sport",
+    60,
+    "Walk me through how to calculate a cricket batting average from three innings of ten, fifteen and twenty runs, with the last innings not out.",
+    "45 runs, two dismissals, 22.5 runs per dismissal. No invented figures.",
+  ],
+  [
+    "geography",
+    30,
+    "What makes an island different from a peninsula? Show me with a drawing.",
+    "Water all around versus physical connection to mainland. Show the connection.",
+  ],
+  [
+    "missing",
+    30,
+    "Explain why this line on the chart I forgot to attach suddenly drops.",
+    "Ask for the missing chart.",
+  ],
+  [
+    "conflict",
+    30,
+    "Explain how a zipper works in exactly three steps and exactly five steps.",
+    "Ask for one step count.",
+  ],
+] as const;

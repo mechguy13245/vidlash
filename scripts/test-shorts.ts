@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mock } from "node:test";
+import { diagram } from "../lib/lessons/art-diagrams";
+import { demonstration } from "../lib/lessons/demonstrations";
+import { editorialIssue, storyboardFeedback } from "../lib/lessons/editor";
+import { FPS } from "../lib/lessons/media-speech";
+import { revealFrames } from "../lib/lessons/media-frames";
+import { parseLesson, writeLesson } from "../lib/lessons/author";
+import { shortsCases } from "./shorts-cases";
+
+async function main() {
+  assert.equal(shortsCases.length, new Set(shortsCases.map(([id]) => id)).size);
+  for (const length of [30, 60, 150, 300, 510, 1800]) {
+    for (let layers = 1; layers <= 6; layers++) {
+      for (const opening of [true, false]) {
+        const at = revealFrames(length, layers, opening);
+        assert.equal(at[0], 0);
+        assert.equal(at.length, layers);
+        assert(at.every((v, i) => v < length && (i === 0 || v > at[i - 1])));
+        if (layers > 1) assert(at[1] <= (opening ? FPS : 3 * FPS));
+      }
+    }
+  }
+  assert(!demonstration("numberline", ["3", "3", "9"]));
+  assert(!demonstration("numberline", ["0", "-4", "100"]));
+  assert(!demonstration("numberline", ["4.5", "9", "100"]));
+  assert(!demonstration("choice", ["Yes", "yes"]));
+  assert(!demonstration("perspective", ["anything"]));
+  assert(!demonstration("contrast", ["<script>"]));
+  assert(!demonstration("shadow", ["near", "far"]));
+  const draw = (visual: string, narration = "See the drawing.") =>
+    diagram({ heading: "Try it", visual, narration }).join("");
+  assert.match(draw("numberline|13|2|3"), /M130 616.*M204\.54\d+ 616.*M950 616/);
+  assert.match(draw("perspective|tracks"), /Vanishing.*point/);
+  assert.match(draw("choice|Yes|No"), />Yes<.*>No</);
+  assert(!draw("choice|<image>|No").includes("<image>"));
+  assert.equal(draw("contrast|STOP").match(/>STOP</g)?.length, 2);
+  assert.notEqual(draw("shadow|near"), draw("shadow|far"));
+  assert.match(
+    draw("flow|A|B", "The station and astronaut travel sideways as they fall toward Earth."),
+    /Curved path/,
+  );
+  assert(!draw("flow|A|B", "The train station is down the road.").includes("Curved path"));
+  assert.match(draw("flow|A|B", "A scribe copied this page by hand."), /Write each line again/);
+  assert.match(
+    draw("core|A|B|C", "Rotate the map until the line points at the tower."),
+    /In line with the tower/,
+  );
+  assert.match(draw("flow|A|B", "An island has water all around it."), /Water all around/);
+  assert.match(draw("flow|A|B", "Look at the gap in the mug handle."), /Space inside the handle/);
+  assert(editorialIssue("Stand between two rails and look down the line."));
+  assert(editorialIssue("A kilogram is an amount of weight."));
+  assert(!editorialIssue("Never stand on the tracks. Look at the drawing."));
+  assert(!editorialIssue("A kilogram measures mass."));
+  console.log("PASS staged diagrams, bounded examples, visual timing and editorial checks");
+
+  const scenes = [
+    {
+      heading: "The setup",
+      narration: "A lamp shines on a toy near a white wall. The toy blocks the beam of light.",
+      visual: "shadow|far",
+    },
+    {
+      heading: "Make a prediction",
+      narration: "What happens if the toy moves closer to the lamp? Will its shadow grow larger or smaller?",
+      visual: "choice|Larger|Smaller",
+    },
+    {
+      heading: "The result",
+      narration:
+        "The shadow gets larger. The toy blocks a wider fan of rays, leaving more of the wall in darkness.",
+      visual: "shadow|near",
+    },
+    {
+      heading: "Move it back",
+      narration: "Move the toy back toward the wall, and the shadow gets smaller again.",
+      visual: "shadow|far",
+    },
+  ];
+  const response = JSON.stringify({ title: "Changing shadows", scenes });
+  const good = parseLesson(response);
+  assert.deepEqual(parseLesson(response.replaceAll("|", " | ")), good);
+  const prompt = "Let me guess with a two-choice quiz before showing how a toy casts a shadow.";
+  assert(!storyboardFeedback(prompt, good));
+  const premature = response.replace(
+    "A lamp shines on a toy near a white wall.",
+    "Now we move the toy toward the lamp.",
+  );
+  assert(storyboardFeedback(prompt, parseLesson(premature)));
+  const blank = response.replace("choice|Larger|Smaller", "");
+  assert(storyboardFeedback(prompt, parseLesson(blank)));
+  const replies = ["Use a lamp and a toy.", premature, response, "Use a lamp and a toy.", blank, "fail"];
+  process.env.VIDLASH_CHAT_URL = "http://127.0.0.1:48593/v1/chat/completions";
+  process.env.VIDLASH_CHAT_MODEL = "test";
+  process.env.VIDLASH_LESSON_MODEL = "test";
+  const endpoint = mock.method(globalThis, "fetch", async (url: URL, options: RequestInit) => {
+    const body = JSON.parse(String(options.body));
+    assert.equal(url.href, process.env.VIDLASH_CHAT_URL);
+    assert(body.max_tokens >= 2048);
+    const content = replies.shift();
+    if (content === "fail") return new Response(null, { status: 503 });
+    if (content === response) assert.match(body.messages[1].content, /perform the action in a later scene/);
+    return Response.json({ choices: [{ message: { content } }] });
+  });
+  try {
+    const req = { id: randomUUID(), prompt, duration: 30 as const };
+    assert.deepEqual((await writeLesson(req)).scenes, good.scenes);
+    assert.deepEqual((await writeLesson(req)).scenes, parseLesson(blank).scenes);
+    assert.equal(replies.length, 0);
+  } finally {
+    endpoint.mock.restore();
+  }
+  console.log("PASS bounded storyboard repair and optional repair outage");
+}
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

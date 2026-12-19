@@ -45,3 +45,6 @@ next-env.d.ts
 
 # Remotion bundle (built by `npm run remotion:bundle`, part of `npm run build`)
 /remotion-build
+
+# Private lesson library, render scratch files and development outputs
+/.vidlash/

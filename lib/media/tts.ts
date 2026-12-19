@@ -7,15 +7,37 @@ import { WORDS_PER_SECOND } from "@/lib/canvas/presets";
  * character-level alignment, grouped here into words: that gives the clip
  * length and caption timing with no transcription step.
  */
-export const hasElevenLabs = () => Boolean(process.env.ELEVENLABS_API_KEY);
+export const hasElevenLabs = () => process.env.VIDLASH_OFFLINE !== "1" && process.env.VIDLASH_MEDIA_LIVE === "1" && Boolean(process.env.ELEVENLABS_API_KEY);
 
 /** Canvas voice ids → ElevenLabs voice ids. Set ELEVENLABS_VOICE_<ID> per voice. */
-function elevenVoice(voiceId: string) {
+export function elevenVoice(voiceId: string) {
   return (
     process.env[`ELEVENLABS_VOICE_${voiceId.toUpperCase()}`] ||
     process.env.ELEVENLABS_VOICE_DEFAULT ||
     "21m00Tcm4TlvDq8ikWAM"
   );
+}
+
+/** Quick video uses uncompressed mono PCM so only the finished MP4 is lossy. */
+export async function elevenNarration(text: string, voiceId: string, modelId: string): Promise<Buffer> {
+  if (!hasElevenLabs()) throw new Error("Narration service disabled");
+  const response = await fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=pcm_24000`,
+    {
+      method: "POST",
+      headers: { "xi-api-key": process.env.ELEVENLABS_API_KEY!, "content-type": "application/json" },
+      body: JSON.stringify({ text, model_id: modelId }),
+      signal: AbortSignal.timeout(35000),
+      redirect: "error",
+      cache: "no-store",
+    },
+  );
+  if (!response.ok || !/^(audio\/|application\/octet-stream)/i.test(response.headers.get("content-type") ?? "")) {
+    throw new Error("Could not record narration");
+  }
+  const pcm = Buffer.from(await response.arrayBuffer());
+  if (pcm.length < 4800 || pcm.length > 60 * 48000 || pcm.length % 2) throw new Error("Invalid recording");
+  return pcm;
 }
 
 export type Speech = { audioDataUri: string | null; words: Word[]; seconds: number };
