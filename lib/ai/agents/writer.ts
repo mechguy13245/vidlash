@@ -105,7 +105,7 @@ ${critique.issues.map((i) => `- ${i.scene_id}: ${i.problem} → ${i.fix}`).join(
 Rewrite only these scenes: ${[...targets].join(", ")}. Return the whole script with every other scene unchanged.`,
       schema: ScriptDraft,
       ctx,
-      mock: () => fixMockScript(script, budgets),
+      mock: () => script,
     });
     // Enforce "only the failing scenes change" in code.
     script = {
@@ -163,19 +163,5 @@ Rewrite only these scenes so every assertion is supported: ${targets.join(", ")}
     },
     verdicts: verdicts.verdicts,
     fixed: targets,
-  };
-}
-
-function fixMockScript(script: ScriptDraft, budgets: Budget[]): ScriptDraft {
-  return {
-    ...script,
-    scenes: script.scenes.map((s, i) => {
-      const b = budgets[i];
-      if (!b) return s;
-      const ws = s.dialogue.replace(/\d+/g, "some").split(/\s+/);
-      const dialogue = ws.slice(0, Math.max(b.beat === "hook" ? 3 : 1, Math.round(b.words * 1.05))).join(" ");
-      const emphasis = s.caption_emphasis.filter((k) => dialogue.toLowerCase().includes(k.toLowerCase()));
-      return { ...s, dialogue, caption_emphasis: emphasis.length ? emphasis : [ws[0] ?? "it"] };
-    }),
   };
 }

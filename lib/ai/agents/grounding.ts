@@ -1,4 +1,4 @@
-import { researchWithWebSearch, structured } from "../claude";
+import { isMockAI, researchWithWebSearch, structured } from "../claude";
 import { FactSheet } from "../schemas";
 import { json, type AgentContext, type PipelineInput } from "./context";
 import { mockFactSheet, mockResearch } from "./mock";
@@ -39,5 +39,11 @@ ${research.notes}
 
   // Keep only claims whose source was actually retrieved.
   const allowed = new Set(research.urls);
-  return allowed.size ? { ...facts, claims: facts.claims.filter((c) => allowed.has(c.source_url)) } : facts;
+  if (!allowed.size && isMockAI()) return facts;
+  const kept = facts.claims.filter((c) => allowed.has(c.source_url));
+  if (kept.length < facts.claims.length) {
+    const dropped = facts.claims.filter((c) => !allowed.has(c.source_url)).map((c) => c.source_url);
+    console.warn(`[vidlash] grounding dropped ${dropped.length}/${facts.claims.length} claims with unretrieved sources`, dropped);
+  }
+  return { ...facts, claims: kept };
 }

@@ -23,11 +23,18 @@ Voice: pick at most one voice tag per scene from the character's allowed list, o
     ctx,
     mock: () => mockStoryboard(script),
   });
-  // One row per scene, in script order, whatever the model returned.
+  const scriptIds = script.scenes.map((scene) => scene.scene_id);
+  const boardIds = board.scenes.map((scene) => scene.scene_id);
+  if (new Set(scriptIds).size !== scriptIds.length) throw new Error("Script contains duplicate scene IDs");
+  if (new Set(boardIds).size !== boardIds.length) throw new Error("Storyboard contains duplicate scene IDs");
+  if (scriptIds.length !== boardIds.length || scriptIds.some((id) => !boardIds.includes(id))) {
+    throw new Error("Storyboard scene IDs do not match the script");
+  }
+  // Match by ID so reordered model output cannot pair dialogue with the wrong shot.
   const fallback = mockStoryboard(script).scenes;
   return {
     scenes: script.scenes.map((s, i) => {
-      const row = board.scenes.find((b) => b.scene_id === s.scene_id) ?? fallback[i];
+      const row = board.scenes.find((b) => b.scene_id === s.scene_id)!;
       const cue = s.dialogue.toLowerCase().includes(row.cue_word.toLowerCase()) ? row.cue_word : fallback[i].cue_word;
       const tag = input.character.voiceTags.includes(row.voice_tag) ? row.voice_tag : "";
       return { ...row, scene_id: s.scene_id, cue_word: cue, voice_tag: tag, pause_after_ms: clamp(row.pause_after_ms, 0, 600) };
