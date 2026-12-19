@@ -49,6 +49,15 @@ async function main() {
   );
   assert.match(draw("flow|A|B", "An island has water all around it."), /Water all around/);
   assert.match(draw("flow|A|B", "Look at the gap in the mug handle."), /Space inside the handle/);
+  assert.match(draw("", 'In the sentence "Birds sing" find the verb.'), />Birds sing</);
+  const quiz = diagram({ heading: "Grammar", visual: "", narration: "Which sentence works, “We ran” or “We run”?" });
+  assert.match(quiz[0], />A<.*>We ran<.*>B<.*>We run</);
+  assert(!draw("", 'Did the sign say "Turn left" or "Turn right"?').includes("Your pick?"));
+  assert(!draw("", 'Does the verb need "is" or "are"?').includes("Your pick?"));
+  assert(!draw("", 'Read the paragraph: "Birds sing').includes(">Birds sing<"));
+  const summary = "The wind carried the seeds over the hill and into the green valley beyond it.";
+  const [cards] = diagram({ heading: "Compare", visual: "", narration: `Which sentence works, "${summary}" or "Seeds fell."?` });
+  assert.equal(Array.from(cards.matchAll(/<text [^>]*>([^<]*)<\/text>/g), (m) => m[1]).join(" "), summary + " Seeds fell.");
   assert(editorialIssue("Stand between two rails and look down the line."));
   assert(editorialIssue("A kilogram is an amount of weight."));
   assert(!editorialIssue("Never stand on the tracks. Look at the drawing."));

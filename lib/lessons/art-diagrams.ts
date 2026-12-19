@@ -286,7 +286,11 @@ function passage(text: string, heading: string) {
     candidates.find((s) => s.replace(/[.!?]+$/, "") !== heading) ??
     candidates[0] ??
     (text.length <= 94 ? text : text.slice(0, 91).replace(/\s+\S*$/, "") + "…");
-  if (quote.length <= 48) return label(quote, 540, 866, 888, 68, white, true);
+  return excerpt(quote, 866, white);
+}
+
+function excerpt(quote: string, y: number, color: string) {
+  if (quote.length <= 48) return label(quote, 540, y, 888, 68, color, true);
 
   // Balance longer passages over three lines without splitting a word.
   const words = quote.split(" ");
@@ -300,11 +304,46 @@ function passage(text: string, heading: string) {
     rows.push(row);
   }
   rows.push(words.join(" "));
-  return rows.map((row, i) => label(row, 540, 866 + (i - (rows.length - 1) / 2) * 66, 888, 54, white)).join("");
+  return rows.map((row, i) => label(row, 540, y + (i - (rows.length - 1) / 2) * 66, 888, 54, color)).join("");
+}
+
+// Context identifies the lesson topic only. Never borrow examples from a later scene.
+function writing(scene: LessonScene, context: string) {
+  if (scene.visual || !/["“]/.test(scene.narration)) return;
+  const topic = /\b(?:grammar|writing|sentences?|paragraphs?|punctuation|verbs?|nouns?|pronouns?|adjectives?|participles?|active voice|passive voice)\b/i;
+  const quoted = /"[^"“”]+"|“[^"“”]+”/g;
+  const text = scene.narration.replace(/\s+/g, " ").trim();
+  const rest = text.replace(quoted, " ");
+  if (/["“”]/.test(rest) || !topic.test(scene.heading + " " + rest + " " + context.replace(quoted, " "))) return;
+  const matches = text.match(quoted);
+  if (!matches || matches.length > 3) return;
+  const examples = matches.map((s) => s.slice(1, -1).trim());
+  if (examples.some((s) => !/\p{L}/u.test(s) || s.length > 94 || /\S{24}/.test(s))) return;
+
+  // Only an explicit alternative gets a quiz. Show both options together.
+  const quiz = examples.length > 1 && rest.includes("?");
+  if (quiz) {
+    if (examples.length !== 2 || !/["”]\s*,?\s*or\s*["“]/i.test(text) ||
+        !examples.every((s) => s.includes(" ")) || examples[0] === examples[1]) return;
+    if (examples.every((s) => s.length <= 38)) return choices(examples);
+  }
+
+  const terms = examples.every((s) => !s.includes(" "));
+  const caption = terms && text.length <= 94;
+  const step = terms ? 192 : 304;
+  const cards = examples.map((example, i) => {
+    const y = (caption ? 400 : 540) + (i - (examples.length - 1) / 2) * step;
+    if (terms) return pill(matches[i], 540, y, Math.min(960, 256 + 58 * example.length), gold, 84);
+    return rect(60, y - 134, 960, 268, 24, white) + rect(60, y - 134, 14, 268, 7, gold) + excerpt(example, y, ink);
+  });
+  if (caption) cards.push(excerpt(text, 866, white));
+  return quiz ? [cards.join("")] : cards;
 }
 
 /** Unstructured notes contain no verified edges. Highlight one verbatim passage instead. */
-function fallback(scene: LessonScene, index: number) {
+function fallback(scene: LessonScene, index: number, context: string) {
+  const examples = writing(scene, context);
+  if (examples) return examples;
   const text = (scene.narration || scene.heading).replace(/\s+/g, " ").trim();
   const echo = echoDiagram(text);
   if (echo) return echo;
@@ -361,5 +400,5 @@ export function diagram(scene: LessonScene, index = 0, context = "") {
     )
       return scale(parts);
   }
-  return fallback(scene, index);
+  return fallback(scene, index, context);
 }
