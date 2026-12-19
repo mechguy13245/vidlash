@@ -1153,9 +1153,17 @@
   padding-block: 14px;
   font-size: 16px;
 }
-.vc-start-note {
-  margin: -12px 0 0;
-  text-align: center;
+.vc-idea-pricing {
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.vc-idea-pricing strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink);
+}
+.vc-start .vc-idea-pricing {
+  font-size: 14px;
 }
 @media (max-width: 640px) {
   .vc-start {

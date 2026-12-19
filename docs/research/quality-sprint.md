@@ -52,7 +52,7 @@ Start the [learner pilot](../pilot.md) with five people. Note whether each perso
 
 ## Repeat the tests
 
-Use Node 22 with the project dependencies. Run browser journeys on a disposable build with a fresh library. The real journey creates and deletes its own videos. Install Playwright separately for optional UI tests. Set `NODE_PATH` to its node_modules directory and `CHROME_PATH` to its Chromium executable if needed. Supply an isolated loopback origin as the final argument of the browser scripts.
+Use Node 22 with the project dependencies. Run browser journeys on a disposable build with a fresh library. The real journey creates and deletes its own videos. Launch its disposable offline server with `VIDLASH_TEST_BILLING=1` and `VIDLASH_LESSON_MODEL=off` so it can exercise a simulated paid export. Install Playwright separately for optional UI tests. Set `NODE_PATH` to its node_modules directory and `CHROME_PATH` to its Chromium executable if needed. Supply an isolated loopback origin as the final argument of the browser scripts.
 
 ```sh
 npm run verify

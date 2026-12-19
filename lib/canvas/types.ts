@@ -75,8 +75,6 @@ export type FinalVideo = {
   runId?: string;
   /** videoInputHash of the script, character and caption style it was made from. */
   madeFor?: string;
-  /** Credits held for this render, refunded if it fails. */
-  cost?: number;
   url?: string;
   poster?: string;
   seconds?: number;

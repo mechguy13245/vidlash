@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   return submission.submit({
     input,
     cost: COST.script,
-    reason: `Script: ${brief.topic.slice(0, 80)}`,
+    reason: "Studio idea",
     beforeDispatch: () => store.updateProject(projectId, { brief, character, voice }),
   });
 }

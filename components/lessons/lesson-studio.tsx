@@ -2,9 +2,12 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUpRight, CircleAlert, Clapperboard, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
+import { useBilling } from "@/components/billing/use-billing";
+import { IDEA_COST } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from "@/lib/lessons/caption-styles";
 import type { Catalog, LessonJob } from "@/lib/lessons/types";
 import { lessonIssues, lessonMessage, progressLabel } from "@/lib/lessons/messages";
@@ -150,6 +153,10 @@ function creating(job: LessonJob) {
 }
 
 export default function LessonStudio({ catalog }: { catalog: Catalog }) {
+  const router = useRouter();
+  const billing = useBilling();
+  const { balance, openPlans, refresh: refreshBilling } = billing;
+  const getCredits = balance !== null && balance < IDEA_COST ? openPlans : undefined;
   const view = useSyncExternalStore(
     subscribe,
     () => window.location.hash,
@@ -177,14 +184,24 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
   const active = jobs.some(creating);
   const selected = jobs.find((job) => job.id === selectedId);
   const main = useRef<HTMLElement>(null);
+  const rendering = useRef<string[]>([]);
+
+  // A worker failure or a cancellation can return credits while another
+  // video is still rendering. Refresh once on that change, not on each poll.
+  useEffect(() => {
+    if (!library) return;
+    if (rendering.current.some(id => !library.jobs.some(job => job.id === id && job.status !== "failed"))) {
+      void refreshBilling();
+    }
+    rendering.current = library.jobs.filter(creating).map(job => job.id);
+  }, [library, refreshBilling]);
 
   useEffect(() => {
     if (problem) main.current?.querySelector("[data-request-error]")?.scrollIntoView({ block: "nearest" });
   }, [problem]);
 
   const refresh = useCallback(async () => {
-    // The initial read creates the private library cookie. Serialize reads so
-    // simultaneous mount, navigation and reconnect events share that library.
+    // Share an in-flight library read across mount, navigation and reconnect.
     if (refreshing.current) return;
     refreshing.current = true;
     const token = ++requestSeq.current;
@@ -195,6 +212,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       setLoadError("");
       const interrupted = readDraft("vidlash-submission");
       if (!busy.current && interrupted?.id && result.jobs.some((job) => job.id === interrupted.id)) {
+        void refreshBilling();
         save("vidlash-submission");
         lastRequest.current = undefined;
         setFailure(undefined);
@@ -212,7 +230,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
     } finally {
       refreshing.current = false;
     }
-  }, []);
+  }, [refreshBilling]);
 
   useEffect(() => {
     const sync = () => {
@@ -307,6 +325,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
     // is still unavailable after reloading. Fresh drafts need the initial read.
     const replay = input === lastRequest.current;
     if ((!library && !replay) || busy.current) return;
+    if (!replay && getCredits) return getCredits();
     busy.current = true;
     setPending(true);
     if (!replay) setFailure(undefined);
@@ -341,6 +360,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         body: JSON.stringify(data),
       });
       if (job.id !== id) throw new ServiceError("Couldn’t confirm the video. Retry.", 502);
+      void refreshBilling();
       setFailure(undefined);
       lastRequest.current = undefined;
       save("vidlash-submission");
@@ -364,6 +384,12 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       if (err instanceof ServiceError && err.status >= 400 && err.status < 500 && err.status !== 408) {
         save("vidlash-submission");
         lastRequest.current = undefined;
+        if (err.status === 401 || err.status === 402) {
+          setFailure(undefined);
+          if (err.status === 401) router.push("/login");
+          else openPlans();
+          return;
+        }
       }
       setFailure({ message: errorMessage(err), retry: lastRequest.current });
       void refresh();
@@ -413,6 +439,8 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
 
   const inLibrary = view === "#videos";
   const home = !inLibrary && !selectedId;
+  const credits = balance === null ? "Plans" : balance.toLocaleString("en-US");
+  const unit = balance === 1 ? "credit" : "credits";
   const requestError = problem && (
     <div role="alert" data-request-error className={styles.alert}>
       <CircleAlert size={18} aria-hidden="true" />
@@ -435,7 +463,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       </button>
     </div>
   );
-  return (
+  const creator = (
     <div className={styles.shell}>
       <header className={styles.header}>
         <div className={styles.nav}>
@@ -443,9 +471,21 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
             <Brand />
           </a>
           <nav aria-label="Video tools">
+            <button
+              type="button"
+              className={styles.credits}
+              onClick={openPlans}
+              title="View plans and credit history"
+              aria-haspopup="dialog"
+              aria-label={balance === null ? "View plans" : `${credits} ${unit}, view plans`}
+            >
+              <Coins size={16} aria-hidden="true" />
+              {credits}
+              {balance !== null && <span>{unit}</span>}
+            </button>
             {!home && (
-              <a className={styles.navAction} href="#new">
-                <Plus aria-hidden="true" size={17} /> New video
+              <a className={styles.navAction} href="#new" aria-label="New video">
+                <Plus aria-hidden="true" size={17} /> <span>New video</span>
               </a>
             )}
             {!inLibrary && (
@@ -485,6 +525,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
             key={draftVersion}
             initial={draft}
             generation={library?.generation}
+            getCredits={getCredits}
             submit={submit}
             pending={pending}
             onDraft={edit}
@@ -503,6 +544,8 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
             job={selected}
             jobs={jobs}
             generation={library.generation}
+            billing={billing}
+            getCredits={getCredits}
             pending={pending}
             submit={submit}
             cancel={() => remove(selected.id, true)}
@@ -514,7 +557,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
           <div className={styles.center}>
             <h1>Video unavailable</h1>
             <p>
-              Try the browser you used to make it. Videos expire after 7 days.
+              This video isn’t in your library. Videos expire after 7 days.
             </p>
             <a className={styles.secondary} href="#videos">
               View my videos
@@ -527,6 +570,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       </main>
     </div>
   );
+  return <>{creator}{billing.panel}</>;
 }
 
 function VideoLibrary({
@@ -542,7 +586,7 @@ function VideoLibrary({
   return (
     <section className={styles.library}>
       <h1>My videos</h1>
-      {!!jobs.length && <p>Available here for 7 days. Download before clearing cookies.</p>}
+      {!!jobs.length && <p>Videos stay in your library for 7 days. Exports require a paid plan.</p>}
       {!jobs.length ? (
         <div className={styles.center}>
           <Clapperboard size={38} strokeWidth={1.4} aria-hidden="true" />

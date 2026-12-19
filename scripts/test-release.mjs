@@ -14,7 +14,7 @@ const port = listener.address().port;
 listener.close();
 await once(listener, "close");
 const dir = await mkdtemp(join(tmpdir(), "vidlash-release-"));
-const env = { ...process.env, PORT: String(port), VIDLASH_DATA_DIR: dir, VIDLASH_LESSON_MODEL: "off" };
+const env = { ...process.env, PORT: String(port), VIDLASH_DATA_DIR: dir, VIDLASH_LESSON_MODEL: "off", VIDLASH_TEST_BILLING: "1" };
 const server = spawn(process.execPath, ["scripts/local.mjs", "start"], { env, stdio: "inherit" });
 const closed = once(server, "exit");
 try {

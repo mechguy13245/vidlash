@@ -40,6 +40,7 @@ async function check(width, height) {
       return route.abort();
     }
     if (!url.pathname.startsWith("/api/")) return route.continue();
+    if (url.pathname === "/api/credits") return route.fulfill({ json: { paid: true, balance: 250 } });
     if (url.pathname === "/api/lessons") {
       if (req.method() === "GET") {
         if (libraryOffline) return route.abort();
@@ -98,10 +99,9 @@ async function check(width, height) {
   assert.equal(posts.length, 0);
   assert.equal(await page.locator("main textarea:visible, main fieldset:visible").count(), 0);
   assert.equal(await button("Edit scene 1").count(), 0);
-  await page.getByText(/Check the facts/).waitFor();
-  for (const file of ["video.mp4", "transcript.txt", "captions.vtt"]) {
-    await page.locator(`a[download][href="/api/lessons/${job.id}/${file}?download=1"]`).waitFor();
-  }
+  await page.getByText(/Check (the )?facts/).waitFor();
+  for (const label of ["Download MP4", "Download transcript", "Download captions (.vtt)"]) await button(label).waitFor();
+  assert.equal(await page.locator("a[download]").count(), 0);
   await button("Play scene 3").click();
   await page.waitForFunction(() => {
     const video = document.querySelector("main video");

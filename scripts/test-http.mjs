@@ -69,6 +69,18 @@ async function wait(path) {
   }
   assert.fail("Job timed out");
 }
+const balance = async () => (await json("/api/credits")).balance;
+const plans = await json("/api/plans");
+assert.equal(plans.usdPerCredit, 0.1);
+assert.equal(plans.costs.video60s, 50);
+assert.deepEqual(plans.plans.map(p => [p.priceUsd, p.credits, p.videos60s]), [[25,250,5], [75,750,15], [200,2000,40]]);
+assert.equal(plans.checkoutAvailable, false);
+assert.equal((await json("/api/credits")).paid, false);
+assert.equal((await json("/api/credits")).sandbox, true, "Run against the isolated release instance with VIDLASH_TEST_BILLING=1");
+await call("/api/credits/checkout", 501, { body: { planId: "creator-monthly" } });
+await call("/api/credits/checkout", 400, { body: { planId: "local-test" } });
+const exportRequest = (id, file = "video.mp4", key = randomUUID()) =>
+  ({ body: { id, file }, headers: { "Idempotency-Key": key } });
 const body = { id: randomUUID(), prompt: "How do rainbows form?", duration: 30, captionStyle: "marker" };
 await call(api, 400, { body: { ...body, captionStyle: "invalid" } });
 await call(api, 400, { body: { ...body, captionOnly: true } });
@@ -78,15 +90,29 @@ await call(api, 413, { body: { ...body, prompt: "X".repeat(25000) } });
 for (const prompt of ["  ", "X".repeat(1001)]) await call(api, 400, { body: { ...body, prompt } });
 await call(api, 422, { body: { ...body, prompt: "Explain this" } });
 assert.equal((await json(api)).jobs.length, 0);
+assert.equal(await balance(), 30, "invalid submissions cannot burn credits");
+await call("/api/exports", 402, exportRequest(body.id));
 await Promise.all([call(api, 202, { body }), call(api, 202, { body })]);
 await call(api, 409, { body: { ...body, duration: 60 } });
 const path = api + "/" + body.id;
 await call(path, 404, { cookie: b });
 const cancelled = { ...body, id: randomUUID() };
+assert.equal(await balance(), 0, "concurrent replays only debit once");
+await call(api, 402, { body: cancelled });
+await call(api + "/" + cancelled.id, 404);
+await call("/api/exports", 402, exportRequest(body.id));
+const activate = { headers: { "Idempotency-Key": randomUUID() }, body: { planId: "creator-monthly", simulate: true } };
+await call("/api/credits/checkout", 400, { ...activate, body: { ...activate.body, credits: 999999 } });
+assert.equal((await json("/api/credits/checkout", 200, activate)).added, 250);
+assert.equal((await json("/api/credits/checkout", 200, activate)).added, 0);
+assert.equal((await json("/api/credits")).paid, true);
+assert.equal(await balance(), 250);
 await call(api, 202, { body: cancelled });
+assert.equal(await balance(), 220);
 const stop = api + "/" + cancelled.id + "?cancel=1";
 await call(stop, 404, { cookie: b, method: "DELETE" });
 await call(stop, 200, { method: "DELETE" });
+assert.equal(await balance(), 250, "queued cancellation gives back the start price");
 await call(api + "/" + cancelled.id, 404);
 await call(path, 404, { method: "DELETE", cookie: b });
 const video = await wait(path);
@@ -119,7 +145,7 @@ assert.match(part.headers.get("content-range"), /^bytes 0-31\//);
 assert.equal(Buffer.from(await part.arrayBuffer()).toString("ascii", 4, 8), "ftyp");
 await call(path + "/video.mp4", 416, { headers: { range: "bytes=999999999999-" } });
 const head = await call(path + "/video.mp4?download=1", 200, { method: "HEAD" });
-assert.match(head.headers.get("content-disposition"), /attachment; filename=.*mp4/);
+assert.equal(head.headers.get("content-disposition"), null);
 
 assert.equal(head.headers.get("content-type"), "video/mp4");
 const mp4 = await call(path + "/video.mp4?download=1");
@@ -127,8 +153,29 @@ const size = (await mp4.arrayBuffer()).byteLength;
 assert(size > 10000);
 assert.equal(size, Number(part.headers.get("content-range").split("/")[1]));
 if (head.headers.has("content-length")) assert.equal(size, Number(head.headers.get("content-length")));
-assert.match(await (await call(path + "/captions.vtt")).text(), /^WEBVTT/);
-assert.match(await (await call(path + "/transcript.txt")).text(), /rainbow/i);
+await call(path + "/captions.vtt", 404);
+await call(path + "/transcript.txt?download=1", 404);
+await call("/api/exports", 400, { body: { id: video.id, file: "video.mp4" } });
+await call("/api/exports", 403, { ...exportRequest(video.id), headers: { ...exportRequest(video.id).headers, "sec-fetch-site": "cross-site" } });
+await call("/api/exports", 404, exportRequest(randomUUID()));
+await call("/api/exports", 402, { ...exportRequest(video.id), cookie: b });
+await call("/api/exports", 402, { ...exportRequest(video.id, "captions.vtt"), cookie: b });
+await call("/api/credits/checkout", 200, { ...activate, cookie: b });
+await call("/api/exports", 404, { ...exportRequest(video.id), cookie: b });
+assert.equal((await json("/api/credits", 200, { cookie: b })).balance, 280);
+assert.equal(await balance(), 250);
+const exportOnce = exportRequest(video.id);
+const master = await call("/api/exports", 200, exportOnce);
+assert.match(master.headers.get("content-disposition"), /attachment; filename=.*mp4/);
+assert((await master.arrayBuffer()).byteLength > size, "the paid MP4 must differ from the preview");
+await call("/api/exports", 409, exportOnce);
+assert.equal(await balance(), 230);
+await (await call("/api/exports", 200, exportRequest(video.id))).arrayBuffer();
+assert.equal(await balance(), 210, "a separate export is another charge");
+assert.match(await (await call("/api/exports", 200, exportRequest(video.id, "captions.vtt"))).text(), /^WEBVTT/);
+assert.match(await (await call("/api/exports", 200, exportRequest(video.id, "transcript.txt"))).text(), /rainbow/i);
+assert.equal(await balance(), 208);
+console.log("PASS paid export, locked previews, owner checks, idempotency and per-file debits");
 const revised = {
   id: randomUUID(),
   parentId: body.id,
@@ -155,7 +202,8 @@ assert.equal(restyled.captionStyle, "classic");
 assert.deepEqual(restyled.lesson, updated.lesson);
 assert.deepEqual(restyled.sceneStarts, updated.sceneStarts);
 assert.equal(restyled.seconds, updated.seconds);
-const contents = async (id, file) => Buffer.from(await (await call(api + "/" + id + "/" + file)).arrayBuffer());
+const contents = async (id, file) => Buffer.from(await (await (file === "poster.jpg" ?
+  call(api + "/" + id + "/" + file) : call("/api/exports", 200, exportRequest(id, file)))).arrayBuffer());
 for (const file of ["captions.vtt", "transcript.txt"])
   assert((await contents(newStyle.id, file)).equals(await contents(revised.id, file)));
 assert(!(await contents(newStyle.id, "poster.jpg")).equals(await contents(revised.id, "poster.jpg")));
@@ -172,8 +220,8 @@ const script = {
   character,
   voice: { voiceId: "narrator", speed: 1, emotion: "upbeat" },
 };
-const balance = async () => (await json("/api/credits")).balance;
 const start = await balance();
+assert.equal(start, 144);
 const headers = { "Idempotency-Key": randomUUID() };
 const { runId } = await json("/api/scripts", 202, { body: script, headers });
 assert.equal((await json("/api/scripts", 202, { body: script, headers })).runId, runId);
@@ -203,10 +251,16 @@ const result = await wait("/api/runs/" + final);
 assert.equal((await json(api + "/" + final)).job.captionStyle, "classic");
 await call(result.output.videoUrl, 200, { method: "HEAD" });
 await call(result.output.videoUrl, 404, { cookie: b });
-assert.equal(await balance(), start - 25);
-const refill = { headers, body: { planId: "local-test" } };
-assert.equal((await json("/api/credits/checkout", 200, refill)).added, 50);
-assert.equal((await json("/api/credits/checkout", 200, refill)).added, 0);
-assert.equal(await balance(), start + 25);
+assert.equal(await balance(), start - 30);
+await (await call("/api/exports", 200, exportRequest(final))).arrayBuffer();
+assert.equal(await balance(), start - 50);
+const race = await Promise.all(Array.from({ length: 8 }, () =>
+  fetch(base + "/api/exports", { method: "POST", headers: {
+    cookie: a, "content-type": "application/json", "Idempotency-Key": randomUUID(),
+  }, body: JSON.stringify({ id: final, file: "video.mp4" }) })));
+assert.equal(race.filter(r => r.status === 200).length, 4);
+assert.equal(race.filter(r => r.status === 402).length, 4);
+await Promise.all(race.map(r => r.arrayBuffer()));
+assert.equal(await balance(), 14, "concurrent exports cannot overdraw");
 await call(api + "/" + final, 200, { method: "DELETE" });
-console.log("PASS studio through private export, exactly 25 test credits, idempotent refill");
+console.log("PASS Studio preview, 50 credits for idea + export, concurrent spending");

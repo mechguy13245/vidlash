@@ -28,7 +28,7 @@ type RunStatus = {
 
 function requestMessage(status: number, code?: string) {
   if (code === "insufficient_credits") return "You need more credits.";
-  if (code === "assets_outdated") return "Update assets before exporting.";
+  if (code === "assets_outdated") return "Update assets before making a preview.";
   if (code === "cost_changed") return "The cost changed. Review the total and retry.";
   switch (status) {
     case 401: return process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1"
@@ -64,9 +64,13 @@ async function post<T>(url: string, body: unknown, key?: string): Promise<T> {
   return json;
 }
 
+function retrySlot(url: string, body: unknown) {
+  return `vidlash:retry:${url}:${hash(JSON.stringify(body))}`;
+}
+
 /** Keep only an opaque key in this tab so a lost response can be retried even after reload. */
 async function startRun<T>(url: string, body: unknown): Promise<T> {
-  const slot = `vidlash:retry:${url}:${hash(JSON.stringify(body))}`;
+  const slot = retrySlot(url, body);
   let key: string = crypto.randomUUID();
   try {
     key = sessionStorage.getItem(slot) || key;
@@ -133,8 +137,23 @@ async function poll(runId: string, onUpdate: (r: RunStatus) => void, timeoutMs =
   throw new ApiError("Generation is taking too long. Try again.");
 }
 
-export async function startScript(args: { projectId: string; brief: Brief; character: Character; voice: Voice }) {
-  const { runId } = await startRun<{ runId: string }>("/api/scripts", { ...args, hookChoice: "auto" });
+type ScriptRequest = { projectId: string; brief: Brief; character: Character; voice: Voice };
+
+function scriptPayload({ projectId, brief, character, voice }: ScriptRequest) {
+  return { projectId, brief, character, voice, hookChoice: "auto" };
+}
+
+/** An unconfirmed request may already have spent the last credits. Allow a replay of its key. */
+export function hasScriptRetry(args: ScriptRequest) {
+  try {
+    return Boolean(sessionStorage.getItem(retrySlot("/api/scripts", scriptPayload(args))));
+  } catch {
+    return false;
+  }
+}
+
+export async function startScript(args: ScriptRequest) {
+  const { runId } = await startRun<{ runId: string }>("/api/scripts", scriptPayload(args));
   return runId;
 }
 
@@ -221,10 +240,17 @@ export async function startVideo(args: { projectId: string; assetsRunId: string;
   return runId;
 }
 
+/** The job and the player must refer to the same server-controlled preview. */
+export function isVideoPreview(runId?: string, url?: string) {
+  if (!runId) return false;
+  const id = encodeURIComponent(runId);
+  return url === `/api/lessons/${id}/video.mp4` || url === `/api/runs/${id}/preview`;
+}
+
 export async function waitForVideo(runId: string, onStage: (stage: string, progress: number) => void) {
   const run = await poll(runId, (r) => onStage(r.stage ?? "queued", r.progress));
   const result = run.output as { videoUrl: string; posterUrl: string | null; seconds: number };
-  if (typeof result?.videoUrl !== "string" || !/^(https:\/\/|\/api\/lessons\/)/.test(result.videoUrl)) {
+  if (!isVideoPreview(runId, result?.videoUrl)) {
     throw new ApiError("Video link unavailable. Check My videos.");
   }
   return result;
@@ -240,42 +266,4 @@ export async function rewriteScene(args: { projectId: string; sceneId: string; i
       dialogues: args.scenes.map((s) => ({ sceneId: s.id, dialogue: s.dialogue })),
     },
   );
-}
-
-export type CreditPlanView = {
-  id: string;
-  name: string;
-  priceUsd: number;
-  credits: number;
-  bonusPct: number;
-  tag: string | null;
-  centsPerCredit: number;
-  videos60s: number;
-};
-
-export type PlansResponse = {
-  usdPerCredit: number;
-  costs: { script: number; voice: number; visuals: number; render: number; video60s: number };
-  checkoutAvailable: boolean;
-  plans: CreditPlanView[];
-};
-
-export async function getPlans(): Promise<PlansResponse> {
-  const res = await fetch("/api/plans", { cache: "no-store" });
-  if (!res.ok) throw new ApiError("Couldn't load plans.", res.status);
-  return res.json();
-}
-
-/** Balance from the server ledger; null when signed out. */
-export async function getCredits(): Promise<number | null> {
-  const res = await fetch("/api/credits", { cache: "no-store" });
-  if (res.status === 401) return null;
-  if (!res.ok) throw new ApiError("Couldn't load credits.", res.status);
-  const data = await res.json();
-  if (!Number.isFinite(data?.balance)) throw new ApiError("Balance unavailable.");
-  return data.balance as number;
-}
-
-export async function startCheckout(planId: string) {
-  return post<{ checkoutUrl?: string }>("/api/credits/checkout", { planId });
 }

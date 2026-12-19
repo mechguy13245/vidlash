@@ -1,17 +1,21 @@
 "use client";
 import { memo, useState } from "react";
 import Link from "next/link";
-import DownloadLink from "@/components/download-link";
-import { CAPTION_STYLES, LOCAL_CAPTIONS, PRESETS, RENDER_COST, studioCaptionStyle } from "@/lib/canvas/presets";
+import { LockKeyhole } from "lucide-react";
+import { EXPORT_COST } from "@/lib/billing/pricing";
+import { CAPTION_STYLES, LOCAL_CAPTIONS, PRESETS, studioCaptionStyle } from "@/lib/canvas/presets";
 import CaptionPicker from "@/components/lessons/caption-picker";
-import { assetsPlan, useStudio, videoInputHash } from "@/lib/canvas/store";
+import { assetsPlan, currentPreviewId, useStudio } from "@/lib/canvas/store";
 import { Chips, Credits, localStudio, NodeShell } from "./parts";
+import { useStudioBilling } from "./studio-billing";
 
 /**
- * Step 05. Renders the ready assets (voice, images) with captions into the
- * final MP4. Needs every scene's assets to be up to date.
+ * Step 05. Render the preview as part of the idea. A download always goes
+ * through the billing flow, using the run that produced the current preview.
  */
 function FinalVideoNode() {
+  const { paid, balance, loading, exporting, exportFile } = useStudioBilling();
+  const title = useStudio((s) => s.title);
   const script = useStudio((s) => s.script);
   const character = useStudio((s) => s.character);
   const settings = useStudio((s) => s.exportSettings);
@@ -23,21 +27,21 @@ function FinalVideoNode() {
   const [unavailable, setUnavailable] = useState<string>();
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const scenes = script?.scenes ?? [];
-  const cost = RENDER_COST;
   const assetsReady = assetsPlan(script, assets, character).ready;
   const making = video.status === "making";
-  const current = videoInputHash(script, character, settings.captionStyle, assets.doneRunId);
-  const ready = video.status === "ready" && video.url;
-  const stale = ready && video.madeFor !== current;
+  const previewRunId = assetsReady ? currentPreviewId(video, script, character, settings.captionStyle, assets) : undefined;
+  const ready = video.status === "ready" && !!video.url;
+  const stale = ready && !previewRunId;
   const missing = ready && unavailable === video.url;
   // Local caption previews are interactive before assets are ready. Keep
-  // their colors visible while the export button itself stays disabled.
+  // their colors visible while the preview button itself stays disabled.
   const locked = !localStudio && !assetsReady && !ready;
-  const downloadLabel = `Download MP4${video.seconds ? " · " + Math.round(video.seconds) + "s" : ""}`;
+  const lockedDownload = !paid || balance === null || balance < EXPORT_COST;
   const who = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId)?.name : character.name;
 
   return (
-    <NodeShell step="05" title="Final video" output={false} tone={making ? "busy" : ready && !stale ? "ready" : locked ? "locked" : "default"} badge="9:16">
+    <NodeShell step="05" title="Video preview" output={false} tone={making ? "busy" : stale ? "stale" : ready && !missing ? "ready" : locked ? "locked" : "default"}
+      badge={ready && video.seconds ? `9:16 · ${Math.round(video.seconds)}s` : "9:16"}>
       {missing || video.status === "failed" ? (
         <div role="alert" className="vc-empty">
           <strong>{missing ? "Can’t play the saved video" : "The video didn’t finish"}</strong>
@@ -47,8 +51,19 @@ function FinalVideoNode() {
         </div>
       ) : ready ? (
         <div className="vc-final">
-          <video key={video.url} src={video.url} poster={video.poster} controls playsInline aria-label="Final video" className="nodrag"
-            onError={() => setUnavailable(video.url)} />
+          <video
+            key={video.runId}
+            src={video.url}
+            poster={video.poster}
+            controls
+            controlsList="nodownload"
+            playsInline
+            preload="metadata"
+            aria-label="Video preview"
+            className="nodrag"
+            onContextMenu={(event) => event.preventDefault()}
+            onError={() => setUnavailable(video.url)}
+          />
         </div>
       ) : (
         <div className="vc-empty vc-empty-screen">
@@ -60,7 +75,7 @@ function FinalVideoNode() {
               </div>
             </>
           ) : (
-            <span>{assetsReady ? "Ready to export" : "Prepare assets first."}</span>
+            <span>{assetsReady ? "Ready to preview" : "Prepare assets first."}</span>
           )}
         </div>
       )}
@@ -91,23 +106,33 @@ function FinalVideoNode() {
           disabled={!script || (localStudio && character.kind === "custom") || writing || making || assets.status === "making" || !assetsReady}
           onClick={() => void makeVideo()}
         >
-          {making ? "Making video…" : ready ? "Remake video" : "Make video"}
-          {!making && assetsReady && <Credits n={cost} />}
+          {making ? "Making preview…" : ready ? "Remake preview" : "Make preview"}
+          {!making && assetsReady && <Credits n={0} />}
         </button>
       )}
-      {ready && !missing && (localStudio ? (
-        <DownloadLink className="vc-secondary vc-download nodrag" href={video.url + "?download=1"}>{downloadLabel}</DownloadLink>
-      ) : (
-        <a className="vc-secondary vc-download nodrag" href={downloadUrl(video.url!)} download>{downloadLabel}</a>
-      ))}
-      {stale && <p className="vc-warn">This video doesn’t include your latest changes.</p>}
+      {previewRunId && !missing && (
+        <button
+          type="button"
+          className="vc-secondary vc-download nodrag"
+          disabled={loading || exporting || writing || assets.status === "making"}
+          aria-busy={exporting}
+          aria-haspopup={lockedDownload ? "dialog" : undefined}
+          aria-describedby="vc-mp4-cost"
+          onClick={() => void exportFile(previewRunId, "video.mp4", title)}
+        >
+          {lockedDownload && <LockKeyhole size={16} aria-hidden="true" />}
+          {exporting ? "Downloading…" : "Download MP4"}
+          {!exporting && <Credits n={EXPORT_COST} />}
+        </button>
+      )}
+      {stale && <p className="vc-warn">Remake the preview to include your latest changes before downloading.</p>}
+      <p className="vc-hint" id="vc-mp4-cost">
+        {paid
+          ? `Each MP4 download costs ${EXPORT_COST} credits, including repeat downloads.`
+          : `MP4 downloads require a paid plan and cost ${EXPORT_COST} credits each.`}
+      </p>
     </NodeShell>
   );
-}
-
-/** Cloudinary serves the file as an attachment with fl_attachment. */
-function downloadUrl(url: string) {
-  return url.includes("res.cloudinary.com") ? url.replace("/video/upload/", "/video/upload/fl_attachment/") : url;
 }
 
 export default memo(FinalVideoNode);

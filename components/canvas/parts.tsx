@@ -86,12 +86,8 @@ export function stopSpeaking() {
     window.speechSynthesis.cancel();
 }
 
-export function Credits({ n }: { n: number }) {
-  return (
-    <span className="vc-credits" title="Estimated credits">
-      ◆ {n}
-    </span>
-  );
+export function Credits({ n, toStart = false }: { n: number; toStart?: boolean }) {
+  return <span className="vc-credits">{n === 0 ? "Included" : `${n} credits`}{toStart && " to start"}</span>;
 }
 
 export function Chips<T extends string | number>({

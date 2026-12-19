@@ -34,6 +34,22 @@ async function main() {
   const { getOwnerId } = await import("@/lib/server/auth");
   const owner = await getOwnerId();
   assert(owner);
+  const { validPeriod, billingSandbox, subscription } = await import("@/lib/server/subscriptions");
+  const { POST: checkout } = await import("@/app/api/credits/checkout/route");
+  process.env.VIDLASH_TEST_BILLING = "0";
+  assert.equal(billingSandbox(), false);
+  const spoof = await checkout(new Request("http://localhost/api/credits/checkout", {
+    method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+    body: JSON.stringify({ planId: "creator-monthly", simulate: true }),
+  }));
+  assert.equal(spoof.status, 501);
+  assert.equal(await store.balance(owner), 0);
+  assert.equal(await subscription(owner), null);
+  const period = { planId: "creator-monthly", startsAt: "2026-01-01T00:00:00Z", endsAt: "2026-02-01T00:00:00Z" };
+  assert.equal(validPeriod(period, Date.parse(period.startsAt) - 1), null);
+  assert.equal(validPeriod(period, Date.parse(period.startsAt)), period);
+  assert.equal(validPeriod(period, Date.parse(period.endsAt)), null);
+  assert.equal(validPeriod({ ...period, planId: "starter" }, Date.parse(period.startsAt)), null);
   const { refundRun, chargeRun } = await import("@/lib/server/credits");
   const { POST: script } = await import("@/app/api/scripts/route");
   const { POST: assets } = await import("@/app/api/assets/route");
@@ -71,11 +87,11 @@ async function main() {
     return results[0].runId as string;
   }
 
-  const scriptRunId = await race(script, input, "script-key", 12);
+  const scriptRunId = await race(script, input, "script-key", 30);
   await jobs.shift()!();
   const run = await store.getRun(scriptRunId);
   assert.equal(run?.status, "done", run?.error ?? undefined);
-  assert.equal(await store.balance(owner), 38);
+  assert.equal(await store.balance(owner), 0);
   const changed = { ...input, brief: { ...brief, topic: "What makes bread rise?" } };
   assert.equal((await post(script, changed, 409, "script-key")).code, "idempotency_conflict");
   assert.equal((await post(script, input, 202, "script-key")).runId, scriptRunId);
@@ -101,17 +117,17 @@ async function main() {
   );
   const assetInput = { projectId, character, scriptRunId, scenes };
   await post(assets, { ...assetInput, expectedCost: 1 }, 409);
-  const assetsRunId = await race(assets, { ...assetInput, expectedCost: 12 }, "assets-key", 12);
+  const assetsRunId = await race(assets, { ...assetInput, expectedCost: 0 }, "assets-key", 0);
   await jobs.shift()!();
   const made = await store.getRun(assetsRunId);
   assert.equal(made?.status, "done", made?.error ?? undefined);
   const output = made.output as AssetsRunOutput;
   assert.equal(output.scenes.length, 6);
   const videoInput = { ...assetInput, assetsRunId, captionStyle: "pop" };
-  const renderId = await race(video, videoInput, "video-key", 1);
+  const renderId = await race(video, videoInput, "video-key", 0);
   jobs.shift();
   await store.updateRun(renderId, { status: "done" });
-  assert.equal(await store.balance(owner), 25);
+  assert.equal(await store.balance(owner), 0);
 
   await post(video, { ...videoInput, character: { ...character, presetId: "cat" } }, 409);
   await post(video, { ...videoInput, scenes: [{ ...first, storyboard: directed }, ...scenes.slice(1)] }, 409);
@@ -130,13 +146,13 @@ async function main() {
   assert(unchanged.unchanged);
   assert.deepEqual(unchanged.scenes, output.scenes);
   await post(assets, { ...assetInput, fromRunId: assetsRunId, redoImages: [first.sceneId] }, 409, "reuse");
-  assert.equal(await store.balance(owner), 25);
+  assert.equal(await store.balance(owner), 0);
   await post(video, videoInput, 409);
   assert.equal((await post(video, videoInput, 202, "video-key")).runId, renderId);
   assert.equal(jobs.length, 0);
   const edited = [{ ...first, dialogue: "Rainbows form in falling water." }, ...scenes.slice(1)];
   const update = await post(assets, { ...assetInput, scenes: edited, fromRunId: unchanged.runId }, 202);
-  assert.deepEqual([update.images, update.voices, update.charged], [0, 1, 1]);
+  assert.deepEqual([update.images, update.voices, update.charged], [0, 1, 0]);
   await jobs.shift()!();
   const editedAssets = (await store.getRun(update.runId))?.output as AssetsRunOutput;
   assert.equal(editedAssets.scenes[0].image, output.scenes[0].image);
@@ -152,14 +168,14 @@ async function main() {
     },
     202,
   );
-  assert.deepEqual([redo.images, redo.voices, redo.charged], [1, 0, 1]);
+  assert.deepEqual([redo.images, redo.voices, redo.charged], [1, 0, 0]);
   await jobs.shift()!();
   const redoInput = (await store.getRun(redo.runId))?.input as AssetsRunInput;
   assert.deepEqual(
     redoInput.scenes.filter((s) => s.makeImage).map((s) => s.sceneId),
     [first.sceneId],
   );
-  assert.equal(await store.balance(owner), 23);
+  assert.equal(await store.balance(owner), 0);
 
   const reordered = await post(
     assets,
@@ -174,19 +190,32 @@ async function main() {
     assetsRunId: reordered.runId,
     captionStyle: "minimal",
   };
+  await store.addLedger({ userId: owner, kind: "grant", delta: 41, reason: "Test funds", idempotencyKey: "race" });
   offline = true;
   const muted = mock.method(console, "error", () => {});
   await post(video, current, 503, "offline");
+  await post(script, changed, 503, "offline-script");
   muted.mock.restore();
   await post(video, current, 503, "offline");
+  await post(script, changed, 503, "offline-script");
   const failed = (await store.ledger(owner, 50)).filter((e) => e.kind === "refund");
   assert.equal(failed.length, 1);
   assert(failed[0].runId);
   assert.equal(await refundRun(failed[0].runId), false);
   await store.updateRun(failed[0].runId, { status: "done" });
   assert.equal((await store.getRun(failed[0].runId))?.status, "failed");
-  assert.equal(await store.balance(owner), 23);
+  assert.equal(await store.balance(owner), 41);
   offline = false;
+  const spend = store.spend.bind(store);
+  const lost = mock.method(store, "spend", async (...args: Parameters<typeof spend>) => {
+    await spend(...args);
+    throw new Error("Lost balance acknowledgement");
+  });
+  await post(script, changed, 503, "lost-charge");
+  lost.mock.restore();
+  await post(script, changed, 503, "lost-charge");
+  assert.equal(await store.balance(owner), 41);
+  assert.equal(jobs.length, 0);
   const newScript = await post(script, changed, 202);
   await jobs.shift()!();
   assert.equal((await store.getRun(newScript.runId))?.status, "done");
@@ -242,11 +271,13 @@ async function main() {
     return response;
   });
   await assert.rejects(api.startScript(browserInput), /couldn’t confirm/);
+  assert(api.hasScriptRetry(browserInput));
   const accepted = await api.startScript(browserInput);
+  assert(!api.hasScriptRetry(browserInput));
   assert.equal(keys.length, 3);
   assert.equal(new Set(keys).size, 1);
   assert.equal(jobs.length, 1);
-  assert.equal(await store.balance(browserOwner), 38);
+  assert.equal(await store.balance(browserOwner), 0);
   await jobs.shift()!();
 
   memory.set(
@@ -266,10 +297,11 @@ async function main() {
   assert.equal(restored.pendingScriptId, undefined);
   assert.equal(jobs.length, 0);
   assert.equal(keys.length, 3);
+  await store.addLedger({ userId: browserOwner, kind: "grant", delta: 30, reason: "Test funds", idempotencyKey: "more" });
   const intentional = await api.startScript(browserInput);
   assert.notEqual(accepted, intentional);
   assert.notEqual(keys[2], keys[3]);
-  assert.equal(await store.balance(browserOwner), 26);
+  assert.equal(await store.balance(browserOwner), 0);
   jobs.shift();
   console.log(
     "Studio run tests passed. Script and scene workers ran offline. No network, real credits or external stores used.",

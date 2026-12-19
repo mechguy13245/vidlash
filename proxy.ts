@@ -1,8 +1,19 @@
+import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
 import { cleanTopic } from "@/lib/pending-topic";
 
 export async function proxy(request: NextRequest) {
+  // Establish the offline identity once before concurrent library and balance requests.
+  if (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/studio") {
+    const response = NextResponse.next();
+    if (process.env.VIDLASH_OFFLINE === "1" && !/^[a-f0-9]{64}$/.test(request.cookies.get("vidlash-library")?.value ?? "")) {
+      response.cookies.set("vidlash-library", randomBytes(32).toString("hex"), {
+        path: "/", maxAge: 30 * 86400, httpOnly: true, sameSite: "strict", secure: request.nextUrl.protocol === "https:",
+      });
+    }
+    return response;
+  }
   // The local build has no identity provider. Don't ask for credentials on
   // bookmarked sign-in links. Keep only the topic, never OAuth parameters.
   if (process.env.VIDLASH_OFFLINE === "1" && !request.nextUrl.pathname.startsWith("/auth/")) {
@@ -17,5 +28,5 @@ export async function proxy(request: NextRequest) {
 
 // The browser-only studio does not require an authentication session.
 export const config = {
-  matcher: ["/account/:path*", "/login", "/signup", "/auth/:path*"],
+  matcher: ["/", "/studio", "/account/:path*", "/login", "/signup", "/auth/:path*"],
 };

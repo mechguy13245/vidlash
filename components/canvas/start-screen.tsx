@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { COST, TONES } from "@/lib/canvas/presets";
+import { IDEA_COST } from "@/lib/billing/pricing";
+import { TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
 import { CharacterPicker, LocalPortraitNotice } from "./character-node";
 import { Chips, Credits, localStudio as local } from "./parts";
+import { IdeaPricing, useStartIdea } from "./studio-billing";
 
 import { EXAMPLES } from "@/lib/lessons/types";
 import { topicIssue } from "@/lib/lessons/messages";
@@ -21,7 +23,7 @@ export default function StartScreen() {
   const brief = useStudio((s) => s.brief);
   const character = useStudio((s) => s.character);
   const updateBrief = useStudio((s) => s.updateBrief);
-  const start = useStudio((s) => s.start);
+  const { start, loading, needsPlan } = useStartIdea();
 
   useEffect(() => {
     if (local) return;
@@ -32,7 +34,7 @@ export default function StartScreen() {
 
   const needsConsent = character.kind === "custom" && (local || !character.consent);
   const issue = topicIssue(brief.topic);
-  const ready = !!brief.topic.trim() && !issue && !needsConsent && !demoMode;
+  const ready = !loading && !demoMode && (needsPlan || (!!brief.topic.trim() && !issue && !needsConsent));
   const length = (
     <div className="vc-start-section">
       <span className="vc-label">Length</span>
@@ -51,11 +53,12 @@ export default function StartScreen() {
         className="vc-start-card"
         onSubmit={(e) => {
           e.preventDefault();
-          if (ready) start();
+          if (ready) void start();
         }}
       >
         <header className="vc-start-head">
           <h1>What’s your topic?</h1>
+          <IdeaPricing />
           {demoMode && <p role="note">Studio is unavailable. <Link href="/">Use the video creator</Link></p>}
         </header>
 
@@ -68,7 +71,7 @@ export default function StartScreen() {
             className="vc-field vc-start-topic"
             rows={2}
             aria-invalid={!!issue}
-            aria-describedby={issue ? "start-error" : undefined}
+            aria-describedby={issue ? "start-error vc-idea-pricing" : "vc-idea-pricing"}
             autoFocus
             placeholder="Ask a question or describe a topic"
             value={brief.topic}
@@ -76,7 +79,7 @@ export default function StartScreen() {
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                if (ready) start();
+                if (ready) void start();
               }
             }}
           />
@@ -109,14 +112,10 @@ export default function StartScreen() {
           </details>
         )}
 
-        <button type="submit" className="vc-primary vc-start-go" disabled={!ready}>
-          Write script <Credits n={COST.script} />
+        <button type="submit" className="vc-primary vc-start-go" disabled={!ready}
+          aria-describedby="vc-idea-pricing" aria-haspopup={needsPlan ? "dialog" : undefined}>
+          {needsPlan ? "View plans" : "Write script"} <Credits n={IDEA_COST} toStart={needsPlan} />
         </button>
-        <p className="vc-hint vc-start-note">
-          {local
-            ? "Test credits · No charge"
-            : `Voice, images and video cost extra.`}
-        </p>
       </form>
     </div>
   );

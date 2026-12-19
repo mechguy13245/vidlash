@@ -1,11 +1,14 @@
 import "server-only";
 import { execFile, spawn } from "node:child_process";
-import { cp, readFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { cp, readFile, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
 import { RenderInternals } from "@remotion/renderer";
 import sharp from "sharp";
+import { LessonError } from "./author";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "./caption-styles";
 import { originalTiming } from "./caption-retime";
 import { frames, HEIGHT, WIDTH } from "./media-frames";
@@ -34,8 +37,13 @@ function binary(type: "ffmpeg" | "ffprobe") {
   };
 }
 
-async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>, source?: string) {
+const previewWidth = 360;
+const previewHeight = 640;
+
+async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>, source?: string, preview?: string) {
   const { file, env } = binary("ffmpeg");
+  const width = preview ? previewWidth : WIDTH;
+  const height = preview ? previewHeight : HEIGHT;
   const child = spawn(
     file,
     [
@@ -45,13 +53,13 @@ async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>,
       "-f",
       "image2pipe",
       "-frame_size",
-      String(WIDTH * HEIGHT * 3),
+      String(width * height * 3),
       "-c:v",
       "rawvideo",
       "-pixel_format",
       "rgb24",
       "-video_size",
-      WIDTH + "x" + HEIGHT,
+      width + "x" + height,
       "-framerate",
       String(FPS),
       "-i",
@@ -66,15 +74,17 @@ async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>,
       "-threads",
       "4",
       "-crf",
-      "18",
+      preview ? "26" : "18",
       "-preset",
       "veryfast",
       "-pix_fmt",
       "yuv420p",
-      ...(source ? ["-c:a", "copy"] : ["-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k"]),
+      ...(preview
+        ? ["-c:a", "aac", "-ac", "1", "-b:a", "64k", "-map_metadata", "-1"]
+        : source ? ["-c:a", "copy"] : ["-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k"]),
       "-movflags",
       "+faststart",
-      "video.mp4",
+      preview ?? "video.mp4",
     ],
     { cwd: dir, env, stdio: ["pipe", "ignore", "pipe"], timeout: 180_000 },
   );
@@ -97,6 +107,87 @@ async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>,
   } finally {
     if (child.exitCode === null) child.kill();
   }
+}
+
+// Remotion ships a minimal FFmpeg without drawtext/overlay. Burn the label
+// into the downscaled RGB frames, keeping at most one frame in this loop.
+async function* previewFrames(dir: string) {
+  const badgeWidth = 120, badgeHeight = 22;
+  const badge = await sharp(Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${badgeWidth}" height="${badgeHeight}">
+      <rect width="100%" height="100%" rx="11" fill="#10223b" opacity=".86"/>
+      <text x="60" y="15" text-anchor="middle" font-family="sans-serif" font-weight="bold"
+        font-size="12" fill="white">VidLash <tspan fill="#95efd2">Preview</tspan></text>
+    </svg>`,
+  )).ensureAlpha().raw().toBuffer();
+  const { file, env } = binary("ffmpeg");
+  const decoder = spawn(file, [
+    "-nostdin", "-v", "error", "-xerror", "-threads", "2", "-i", "video.mp4",
+    "-vf", `scale=${previewWidth}:${previewHeight}`, "-c:v", "rawvideo", "-pix_fmt", "rgb24",
+    "-threads", "1", "-f", "image2pipe", "pipe:1",
+  ], { cwd: dir, env, stdio: ["ignore", "pipe", "ignore"], timeout: 120_000 });
+  const closed = once(decoder, "close").catch(() => [1]);
+  const bytes = previewWidth * previewHeight * 3;
+  let frame = Buffer.allocUnsafe(bytes), filled = 0;
+  try {
+    for await (const chunk of decoder.stdout) {
+      for (let offset = 0; offset < chunk.length;) {
+        const length = chunk.copy(frame, filled, offset);
+        filled += length;
+        offset += length;
+        if (filled < bytes) continue;
+        for (let y = 0; y < badgeHeight; y++) {
+          let pixel = ((y + 6) * previewWidth + previewWidth - badgeWidth - 8) * 3;
+          for (let x = 0; x < badgeWidth; x++) {
+            const i = (y * badgeWidth + x) * 4;
+            const alpha = badge[i + 3] / 255;
+            for (let c = 0; c < 3; c++, pixel++) {
+              frame[pixel] = frame[pixel] * (1 - alpha) + badge[i + c] * alpha;
+            }
+          }
+        }
+        yield frame;
+        frame = Buffer.allocUnsafe(bytes);
+        filled = 0;
+      }
+    }
+    if (filled || (await closed)[0] !== 0) throw new Error("Could not decode the preview.");
+  } finally {
+    if (decoder.exitCode === null) decoder.kill();
+  }
+}
+
+const previews = new Map<string, Promise<void>>();
+let previewQueue = Promise.resolve();
+
+async function makePreview(dir: string, destination: string) {
+  const source = path.join(/*turbopackIgnore: true*/ dir, "video.mp4");
+  if (!(await stat(source).catch(() => null))?.size) throw new LessonError("Video no longer available.", 404);
+  const name = `.preview-${randomUUID()}.mp4`;
+  const temporary = path.join(/*turbopackIgnore: true*/ dir, name);
+  try {
+    await encode(dir, 48000, previewFrames(dir), "video.mp4", name);
+    await rename(temporary, destination);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+// Each attempt has its own immutable directory. Generate on first playback
+// so existing jobs work too. Share concurrent seeks and run one encode per
+// process. Atomic rename keeps other workers from seeing a partial preview.
+export async function ensurePreview(dir: string) {
+  const destination = path.join(/*turbopackIgnore: true*/ dir, "preview.mp4");
+  if ((await stat(destination).catch(() => null))?.size) return;
+  let task = previews.get(dir);
+  if (!task) {
+    task = previewQueue
+      .then(() => makePreview(dir, destination))
+      .finally(() => previews.delete(dir));
+    previews.set(dir, task);
+    previewQueue = task.catch(() => {});
+  }
+  await task;
 }
 
 export async function probeLesson(filePath: string) {

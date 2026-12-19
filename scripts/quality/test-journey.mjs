@@ -1,4 +1,4 @@
-// Run against an isolated offline build with VIDLASH_LESSON_MODEL=off and a
+// Run against an isolated offline build with VIDLASH_LESSON_MODEL=off, VIDLASH_TEST_BILLING=1 and a
 // temporary VIDLASH_DATA_DIR. Each viewport creates two real renders and
 // deletes just those videos. Use a fresh directory in case a check fails.
 // NODE_PATH=<playwright node_modules> CHROME_PATH=<browser executable> \
@@ -77,7 +77,7 @@ async function journey(browser, width, height, question) {
     if (process.env.JOURNEY_DIR) await page.screenshot({ path: path.join(output, width + "-" + name + ".png") });
   };
   const download = async (label, version, ext) => {
-    const [file] = await Promise.all([page.waitForEvent("download"), activate(link(label))]);
+    const [file] = await Promise.all([page.waitForEvent("download"), activate(button(label))]);
     assert.equal(path.extname(file.suggestedFilename()), "." + ext);
     const location = path.join(output, width + "-v" + version + "." + ext);
     await file.saveAs(location);
@@ -100,14 +100,14 @@ async function journey(browser, width, height, question) {
     await click("Play scene 3");
     await page.waitForFunction(() => {
       const v = document.querySelector("main video");
-      return v && !v.paused && v.currentTime > 4 && v.videoWidth === 1080 && v.readyState >= 3;
+      return v && !v.paused && v.currentTime > 4 && v.videoWidth === 360 && v.readyState >= 3;
     });
     console.log(width, "playing scene 3 at", await page.locator("main video").evaluate(v => v.currentTime));
   };
   const files = async version => {
     const mp4 = await download("Download MP4", version, "mp4");
     const vtt = await readFile(await download("Download captions (.vtt)", version, "vtt"), "utf8");
-    const transcript = await readFile(await download("Transcript", version, "txt"), "utf8");
+    const transcript = await readFile(await download("Download transcript", version, "txt"), "utf8");
     assert(vtt.startsWith("WEBVTT") && vtt.includes("-->"));
     for (const line of await scene.allTextContents()) assert(transcript.includes(line));
     return { mp4, vtt, transcript, ...verify(mp4) };
@@ -146,7 +146,15 @@ async function journey(browser, width, height, question) {
     assert.deepEqual(await scene.allTextContents(), lines);
     await play();
     await fits("play");
+    await click("Download MP4");
+    const billing = page.getByRole("dialog", { name: "Plans and credits" });
+    await billing.waitFor();
+    await fits("plans");
+    assert.equal(await page.locator('a[download]').count(), 0);
+    await click("Test Creator");
+    await billing.waitFor({ state: "hidden" });
     const first = await files(1);
+    await button("228 credits, view plans").waitFor();
     await click("Helpful");
     await page.getByText("Saved", { exact: true }).waitFor();
     await page.reload();
@@ -172,6 +180,7 @@ async function journey(browser, width, height, question) {
     await play();
     await fits("revised");
     const second = await files(2);
+    await button("176 credits, view plans").waitFor();
     assert.equal(first.duration, second.duration);
     assert.equal(first.vtt, second.vtt);
     assert.equal(first.transcript, second.transcript);

@@ -1,28 +1,40 @@
 import "server-only";
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { LessonError } from "./author";
 
 const types = new Map([
   ["video.mp4", "video/mp4"],
+  ["preview.mp4", "video/mp4"],
   ["poster.jpg", "image/jpeg"],
   ["transcript.txt", "text/plain; charset=utf-8"],
   ["captions.vtt", "text/vtt; charset=utf-8"],
 ]);
 
-export async function serveFile(request: Request, directory: string, file: string, title: string) {
+/** Playback never accepts a filesystem name or download flag from the client. */
+export async function servePreview(request: Request, directory: string, file: string) {
+  if (file === "video.mp4") {
+    const { ensurePreview } = await import("./render");
+    await ensurePreview(directory);
+  } else if (file !== "poster.jpg") {
+    throw new LessonError("File not found.", 404);
+  }
+  return serveFile(request, directory, file === "video.mp4" ? "preview.mp4" : "poster.jpg", "");
+}
+
+/** Internal file reader. Pass null for an entire attachment without a client-supplied range. */
+export async function serveFile(request: Request | null, directory: string, file: string, title: string) {
   const mime = types.get(file);
   if (!mime) throw new LessonError("File not found.", 404);
-  const location = path.join(directory, file);
+  const location = path.join(/*turbopackIgnore: true*/ directory, file);
   const info = await stat(location).catch(() => null);
-  if (!info?.isFile()) throw new LessonError("Video file no longer available.", 404);
+  if (!info?.isFile() || !info.size) throw new LessonError("Video file no longer available.", 404);
   const size = info.size;
-  const range = request.headers.get("range");
+  const range = request?.headers.get("range");
   const headers = new Headers({
     "Content-Type": mime,
-    "Accept-Ranges": "bytes",
+    "Accept-Ranges": request ? "bytes" : "none",
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "same-origin",
@@ -43,7 +55,7 @@ export async function serveFile(request: Request, directory: string, file: strin
     headers.set("Content-Range", "bytes " + start + "-" + end + "/" + size);
   }
   headers.set("Content-Length", String(end - start + 1));
-  if (new URL(request.url).searchParams.get("download") === "1") {
+  if (file !== "preview.mp4" && file !== "poster.jpg") {
     const slug =
       title
         .toLowerCase()
@@ -52,9 +64,11 @@ export async function serveFile(request: Request, directory: string, file: strin
         .replace(/^-|-$/g, "") || "lesson";
     headers.set("Content-Disposition", 'attachment; filename="' + slug + path.extname(file) + '"');
   }
-  const body =
-    request.method === "HEAD"
-      ? null
-      : (Readable.toWeb(createReadStream(location, { start, end })) as ReadableStream<Uint8Array>);
-  return new Response(body, { status: range ? 206 : 200, headers });
+  const status = range ? 206 : 200;
+  if (request?.method === "HEAD") return new Response(null, { status, headers });
+  // Open while validating availability, before the caller authorizes a debit.
+  const handle = await open(location, "r").catch(() => null);
+  if (!handle) throw new LessonError("Video file no longer available.", 404);
+  const body = Readable.toWeb(handle.createReadStream({ start, end })) as ReadableStream<Uint8Array>;
+  return new Response(body, { status, headers });
 }

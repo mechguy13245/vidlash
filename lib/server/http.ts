@@ -6,7 +6,8 @@ export const json = (body: unknown, status = 200) => NextResponse.json(body, { s
 export const fail = (status: number, error: string) => NextResponse.json({ error }, { status });
 
 export async function parseBody<S extends z.ZodType>(request: Request, schema: S) {
-  if (request.headers.get("sec-fetch-site") === "cross-site") return { error: fail(403, "Open the studio directly.") } as const;
+  const origin = request.headers.get("origin");
+  if ((origin && origin !== new URL(request.url).origin && (!URL.canParse(origin) || new URL(origin).host !== request.headers.get("host"))) || request.headers.get("sec-fetch-site") === "cross-site") return { error: fail(403, "Open the studio directly.") } as const;
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return { error: fail(415, "Send a JSON request.") } as const;
   let raw: unknown;
   try {

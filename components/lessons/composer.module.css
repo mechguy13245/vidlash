@@ -5,7 +5,9 @@
   justify-content: flex-start;
   column-gap: 6px;
 }
-.actions button[type="button"] {
+.actions .tool {
+  display: flex;
+  align-items: center;
   min-height: 44px;
   padding: 0 10px;
   gap: 7px;
@@ -13,9 +15,9 @@
   color: var(--muted);
   font-size: 14px;
 }
-.actions button[type="button"]:hover,
-.actions button[aria-expanded="true"] { background: var(--faint); color: var(--ink); }
-.actions button[type="submit"] { margin-left: auto; }
+.actions .tool:hover,
+.actions .tool[aria-expanded="true"] { background: var(--faint); color: var(--ink); }
+.pricing { margin-top: 4px; }
 .panel {
   flex-basis: 100%;
   order: 1;
@@ -101,7 +103,6 @@ button:is(:hover, :focus-visible) .play { background: var(--red); color: white; 
 }
 @media (max-width: 580px) {
   .actions { justify-content: space-between; gap: 6px; }
-  .actions button[type="button"] { font-size: 13px; gap: 5px; padding: 0 5px; }
-  .actions button[type="submit"] { order: 2; }
+  .actions .tool { font-size: 13px; gap: 5px; padding: 0 5px; }
   .panel { padding-bottom: 10px; }
 }

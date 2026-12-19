@@ -1,14 +1,13 @@
 "use client";
 import { memo } from "react";
 import { scriptIssue } from "@/lib/canvas/validation";
-import { COST } from "@/lib/canvas/presets";
 import { assetsPlan, useStudio } from "@/lib/canvas/store";
 import { Credits, localStudio, NodeShell } from "./parts";
 
 /**
  * Step 04. After the script and character are approved, every scene gets its
  * voice and image here. The user can look at each frame and re-make one image
- * before paying for the render. Changed scenes are flagged and only they are
+ * before previewing the video. Changed scenes are flagged and only they are
  * re-made.
  */
 function AssetsNode() {
@@ -35,7 +34,7 @@ function AssetsNode() {
       ? "Generate assets"
       : changed
         ? `Update ${changed} scene${changed > 1 ? "s" : ""}`
-        : "Assets ready";
+        : plan.ready ? "Assets ready" : "Update assets";
 
   return (
     <NodeShell step="04" title="Assets" tone={tone} wide badge={script ? `${plan.rows.length} scenes${total ? ` · ~${total}s` : ""}` : undefined}>
@@ -77,7 +76,7 @@ function AssetsNode() {
                       <button
                         type="button"
                         className="vc-asset-redo"
-                        title={`New image for scene ${i + 1} (${COST.visuals} credit)`}
+                        title={`New image for scene ${i + 1} (included)`}
                         onClick={() => void redoImage(row.scene.id)}
                       >
                         ↻ New image
@@ -101,7 +100,7 @@ function AssetsNode() {
         onClick={() => void generateAssets()}
       >
         {label}
-        {!making && script && !plan.ready && <Credits n={plan.cost} />}
+        {!making && script && !plan.ready && <Credits n={0} />}
       </button>
       {!making && (blocked || issue || assets.error) && (
         <p className="vc-warn" role="alert">

@@ -17,7 +17,7 @@ import type { Brief, Character, Voice } from "@/lib/canvas/types";
 import { cleanupSandboxRender, readPrivateBlob, renderLocally, sandboxAvailable, sandboxRenderProgress, startSandboxRender } from "@/lib/media/render";
 import { FPS, totalFrames, type ExplainerProps } from "@/remotion/types";
 import { synthesize } from "@/lib/media/tts";
-import { uploadToCloudinary } from "@/lib/media/storage";
+import { storeVideoMaster, uploadToCloudinary } from "@/lib/media/storage";
 import { falResult, falStatus, falSubmit, hasFal, imageInput, imageUrlOf, type FalJob } from "@/lib/media/fal";
 import { SCENE_IMAGES } from "@/lib/canvas/presets";
 import { hash } from "@/lib/canvas/hash";
@@ -308,22 +308,18 @@ export const videoGeneration = inngest.createFunction(
     triggers: [{ event: EVENTS.videoRequested }],
     retries: 2,
     concurrency: [{ key: "event.data.userId", limit: 1 }],
-    onFailure: async ({ event, error }) => {
+    onFailure: async ({ event }) => {
       const runId = (event.data.event.data as { runId?: string }).runId;
-      if (runId) await failRun(runId, error.message);
+      if (runId) await failRun(runId, "Could not finish the video. Please try again.");
     },
   },
   async ({ event, step }) => {
     const { runId } = event.data as { runId: string };
     const run = await step.run("load", () => loadRun(runId));
     const { props } = run.input as VideoRunInput;
-    const folder = `vidlash/projects/${run.projectId}`;
-    const tag = runId.slice(0, 8);
 
     const seconds = Math.round((totalFrames(props.scenes) / FPS) * 10) / 10;
-    const target = { folder, publicId: `${tag}-final`, resourceType: "video" as const };
 
-    let videoUrl: string;
     if (sandboxAvailable()) {
       // Production: a detached render in a Vercel Sandbox, checked every 10 s.
       const handle = await step.run("render-start", async () => {
@@ -349,40 +345,31 @@ export const videoGeneration = inngest.createFunction(
         throw new Error("The render took longer than 20 minutes");
       }
       const finalBlob = blobUrl;
-      videoUrl = await step.run("render-store", async () => {
+      await step.run("store-private-video", async () => {
         await setStage(runId, "uploading", 92);
         // The Blob store is private, so download the MP4 here and upload the bytes.
-        const url = await uploadToCloudinary(await readPrivateBlob(finalBlob), target);
+        await storeVideoMaster(await readPrivateBlob(finalBlob), runId);
         await cleanupSandboxRender(handle, finalBlob);
-        return url;
       });
     } else {
       // Local dev: render on this machine.
-      videoUrl = await step.run("render", async () => {
+      await step.run("render-private-video", async () => {
         await setStage(runId, "editing your video", 10);
         const mp4 = await renderLocally(props);
         await setStage(runId, "uploading", 92);
-        return uploadToCloudinary(new Blob([new Uint8Array(mp4)], { type: "video/mp4" }), target);
+        await storeVideoMaster(new Blob([new Uint8Array(mp4)], { type: "video/mp4" }), runId);
       });
     }
-    const video = { url: videoUrl, seconds };
-
     await step.run("done", () =>
       store.updateRun(runId, {
         status: "done",
         stage: "done",
         progress: 100,
-        output: { videoUrl: video.url, seconds: video.seconds, posterUrl: posterOf(video.url) },
+        output: { storage: "authenticated", seconds },
       }),
     );
-    return { videoUrl: video.url };
+    return { seconds };
   },
 );
-
-
-/** Cloudinary serves a JPG frame of any uploaded video at the same path. */
-function posterOf(url: string) {
-  return url.includes("res.cloudinary.com") ? url.replace("/video/upload/", "/video/upload/so_1/").replace(/\.mp4$/, ".jpg") : null;
-}
 
 export const functions = [scriptPipeline, assetGeneration, videoGeneration];

@@ -1,8 +1,7 @@
 "use client";
 
-import { Component, createRef, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Component, createRef, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
-  ArrowRight,
   ArrowUpRight,
   ChevronDown,
   CircleAlert,
@@ -10,25 +9,32 @@ import {
   FileText,
   History,
   LoaderCircle,
+  LockKeyhole,
   Pencil,
   Play,
   RotateCcw,
   Square,
 } from "lucide-react";
 import type { LessonJob } from "@/lib/lessons/types";
+import type { useBilling } from "@/components/billing/use-billing";
+import { exportCost, type ExportFile } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, normalizeCaptionStyle, type CaptionStyle } from "@/lib/lessons/caption-styles";
 import { lessonMessage, lengthIssue, progressLabel, titleIssue } from "@/lib/lessons/messages";
-import DownloadLink from "@/components/download-link";
 import type { Submit } from "./lesson-studio";
 import CaptionPicker from "./caption-picker";
 import Feedback from "./lesson-feedback";
+import IdeaButton from "./idea-button";
 import styles from "./studio.module.css";
+
+type Billing = Pick<ReturnType<typeof useBilling>, "exportFile" | "exporting" | "paid" | "loading">;
 
 type Props = {
   job: LessonJob;
   jobs: LessonJob[];
   pending: boolean;
   generation: boolean;
+  billing: Billing;
+  getCredits?: () => void;
   submit: Submit;
   cancel: () => Promise<void>;
   onEdit: () => void;
@@ -117,6 +123,7 @@ function VideoPlayer({
         <video
           ref={player}
           controls
+          controlsList="nodownload"
           playsInline
           preload="metadata"
           aria-label={title}
@@ -127,6 +134,49 @@ function VideoPlayer({
         />
       )}
     </div>
+  );
+}
+
+function ExportButton({ billing, id, title, file }: {
+  billing: Billing;
+  id: string;
+  title: string;
+  file: ExportFile;
+}) {
+  const priceId = useId();
+  const [pending, setPending] = useState(false);
+  const video = file === "video.mp4";
+  const transcript = file === "transcript.txt";
+  const label = video ? "Download MP4" : transcript ? "Download transcript" : "Download captions (.vtt)";
+  const cost = exportCost(file);
+  const Icon = !billing.paid ? LockKeyhole : transcript ? FileText : Download;
+  return (
+    <button
+      type="button"
+      className={video ? styles.primary : transcript ? styles.secondary : styles.captionExport}
+      aria-label={label}
+      aria-describedby={priceId}
+      aria-busy={pending}
+      aria-haspopup={!billing.paid ? "dialog" : undefined}
+      disabled={billing.loading || billing.exporting || pending}
+      onClick={async () => {
+        setPending(true);
+        try {
+          await billing.exportFile(id, file, title);
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      {pending
+        ? <LoaderCircle size={16} className={styles.spin} aria-hidden="true" />
+        : <Icon size={16} aria-hidden="true" />}
+      {pending ? "Downloading…" : label}
+      <span className={styles.price} id={priceId}>
+        {cost} {cost === 1 ? "credit" : "credits"}
+        {!billing.paid && <span className="sr-only"> · Paid plan required</span>}
+      </span>
+    </button>
   );
 }
 
@@ -153,7 +203,7 @@ function StopRender({ pending, cancel }: Pick<Props, "pending" | "cancel">) {
       >
         <h2 id="stop-title">Stop this video?</h2>
         <p id="stop-description">
-          This removes the unfinished video. Earlier versions stay.
+          This removes the unfinished video. Earlier versions stay. Credits are returned only if your video is still queued.
         </p>
         <div className={styles.actions}>
           <button type="button" className={styles.secondary} onClick={() => confirmation.current?.close()}>
@@ -218,7 +268,7 @@ class Reader extends Component<ReaderProps, object, ReadingPosition> {
   }
 }
 
-export default function LessonDetails({ job, jobs, generation, pending, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
+export default function LessonDetails({ job, jobs, generation, billing, pending, getCredits, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
   const canRevise = generation || job.lesson?.mode === "sample" || job.lesson?.mode === "reference";
   const [draft, setDraft] = useState(() => readLessonDraft(job.id));
   const [storageBlocked, setStorageBlocked] = useState(false);
@@ -243,7 +293,6 @@ export default function LessonDetails({ job, jobs, generation, pending, submit, 
   const player = useRef<HTMLVideoElement>(null);
   const parent = jobs.find((item) => item.id === job.parentId && item.status === "done");
   const lesson = job.lesson;
-  const path = `/api/lessons/${job.id}`;
   const originalStyle = normalizeCaptionStyle(job.captionStyle);
   const captionStyle = draft.captionStyle ?? originalStyle;
   const picker = (
@@ -313,10 +362,7 @@ export default function LessonDetails({ job, jobs, generation, pending, submit, 
             {issue && <p id="retry-error" role="status" data-invalid="true">{issue}</p>}
             <div className={styles.reviseActions}>
               {!retryAvailable && (
-                <button className={styles.primary} disabled={pending || !!issue}>
-                  <RotateCcw size={17} aria-hidden="true" />
-                  {pending ? "Starting…" : "Try again"}
-                </button>
+                <IdeaButton label="Try again" pending={pending} disabled={!!issue} getCredits={getCredits} />
               )}
               {parent && (
                 <a href={`#watch/${parent.id}`} className={styles.secondary}>
@@ -424,14 +470,11 @@ export default function LessonDetails({ job, jobs, generation, pending, submit, 
         <p>{links.length ? "Check the facts against the reading below." : "Unverified. Check facts before sharing."}</p>
       )}
       <div className={styles.actions}>
-        <DownloadLink href={`${path}/video.mp4?download=1`} className={styles.primary}>
-          <Download size={17} aria-hidden="true" />
-          Download MP4
-        </DownloadLink>
-        <DownloadLink href={`${path}/transcript.txt?download=1`} className={styles.secondary}>
-          <FileText size={16} aria-hidden="true" />
-          Transcript
-        </DownloadLink>
+        <ExportButton billing={billing} id={job.id} title={lesson.title} file="video.mp4" />
+        <ExportButton billing={billing} id={job.id} title={lesson.title} file="transcript.txt" />
+        {!billing.loading && (
+          <p>{billing.paid ? "Each download uses credits." : "Exports require a paid plan."} Videos expire after 7 days.</p>
+        )}
       </div>
       <button
         type="button"
@@ -523,10 +566,7 @@ export default function LessonDetails({ job, jobs, generation, pending, submit, 
             {issue || (captionOnly ? "Keeps narration and timing" : editing ? `${narration.length} / 2,000` : "Original saved")}
           </span>
           {!retryAvailable && (
-            <button className={styles.inkButton} disabled={pending || !valid} type="submit">
-              {pending ? "Starting…" : "New version"}
-              <ArrowRight size={16} aria-hidden="true" />
-            </button>
+            <IdeaButton label="New version" pending={pending} disabled={!valid} getCredits={getCredits} />
           )}
         </div>
       </form>
@@ -599,10 +639,7 @@ export default function LessonDetails({ job, jobs, generation, pending, submit, 
                 </div>
               ))}
               {ready && (
-                <DownloadLink href={`${path}/captions.vtt?download=1`}>
-                  <Download size={15} aria-hidden="true" />
-                  Download captions (.vtt)
-                </DownloadLink>
+                <ExportButton billing={billing} id={job.id} title={lesson.title} file="captions.vtt" />
               )}
             </Reader>
           )}

@@ -7,7 +7,9 @@ import { join } from "node:path";
 import { mock } from "node:test";
 import { lessonIssues, lessonMessage, lengthIssue, progressLabel, titleIssue, topicIssue } from "@/lib/lessons/messages";
 import { sceneIssues } from "@/lib/canvas/validation";
-import { startScript, waitForScript } from "@/lib/canvas/api-engine";
+import { startScript, waitForScript, waitForVideo } from "@/lib/canvas/api-engine";
+import { currentPreviewId, videoInputHash } from "@/lib/canvas/store";
+import type { AssetsState, FinalVideo, Script } from "@/lib/canvas/types";
 import { recordVoices, FPS } from "@/lib/lessons/media-speech";
 import { elevenNarration } from "@/lib/media/tts";
 import type { Lesson } from "@/lib/lessons/types";
@@ -55,6 +57,36 @@ async function main() {
     reply = () => Response.json({ id, status: "done", progress: 100, output: { scenes: [null] } });
     await assert.rejects(waitForScript(id, () => {}), /Incomplete script/);
 
+    // Preview links must belong to the successful video run. Never accept a raw or download URL.
+    const localPreview = `/api/lessons/${id}/video.mp4`;
+    const remotePreview = `/api/runs/${id}/preview`;
+    for (const videoUrl of [localPreview, remotePreview, localPreview + "?download=1", `/api/runs/${randomUUID()}/preview`, "https://example.com/video.mp4"]) {
+      reply = () => Response.json({ id, status: "done", progress: 100, output: { videoUrl } });
+      const video = waitForVideo(id, () => {});
+      if (videoUrl === localPreview || videoUrl === remotePreview) assert.equal((await video).videoUrl, videoUrl);
+      else await assert.rejects(video, /Video link unavailable/);
+    }
+
+    const script: Script = {
+      runId: randomUUID(), title: "Bread", version: 1,
+      scenes: [{ id: "s1", dialogue: "Bread rises.", visual: "Loaf", status: "ready", progress: 100 }],
+    };
+    const assets: AssetsState = {
+      status: "ready", doneRunId: randomUUID(), scriptRunId: script.runId, stage: "", progress: 100, scenes: [], making: [],
+    };
+    const { character } = payload;
+    const preview: FinalVideo = {
+      status: "ready", stage: "", progress: 100, runId: id, url: remotePreview,
+      madeFor: videoInputHash(script, character, "pop", assets.doneRunId),
+    };
+    assert.equal(currentPreviewId(preview, script, character, "pop", assets), id);
+    assert.equal(currentPreviewId(preview, script, character, "minimal", assets), undefined);
+    assert.equal(currentPreviewId(preview, script, character, "pop", { ...assets, doneRunId: randomUUID() }), undefined);
+    assert.equal(currentPreviewId({ ...preview, runId: randomUUID() }, script, character, "pop", assets), undefined);
+    assert.equal(currentPreviewId({ ...preview, status: "failed" }, script, character, "pop", assets), undefined);
+    script.scenes[0].dialogue = "A different script.";
+    assert.equal(currentPreviewId(preview, script, character, "pop", assets), undefined);
+
     // Even the explicitly enabled connected path gets a synthetic sine wave here.
     const pcm = Buffer.alloc(48000);
     for (let i = 0; i < 24000; i++) pcm.writeInt16LE(Math.round(5000 * Math.sin(i / 20)), i * 2);
@@ -81,7 +113,7 @@ async function main() {
     const ready = await recordVoices(lesson, temp, 30);
     assert.equal(ready[0].cacheKey, hash + ".wav");
     assert.equal(fake.mock.callCount(), calls);
-    console.log("PASS creator validation, sanitized errors, retry keys and offline voice recording priority");
+    console.log("PASS creator validation, sanitized errors, retry keys, Studio preview checks and offline voice recording priority");
   } finally {
     fake.mock.restore();
     await rm(temp, { recursive: true, force: true });

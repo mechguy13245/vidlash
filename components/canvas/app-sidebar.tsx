@@ -16,11 +16,11 @@ import {
 } from "lucide-react";
 import Brand from "@/components/brand";
 import { Sidebar, SidebarBody, SidebarLink, useSidebar, useSidebarExpanded, type SidebarItem } from "@/components/ui/sidebar";
-import { fullVideoCredits } from "@/lib/billing/pricing";
+import { IDEA_COST, EXPORT_COST } from "@/lib/billing/pricing";
 import { useStudio } from "@/lib/canvas/store";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
-import CreditsDialog from "./credits-dialog";
+import { useStudioBilling } from "./studio-billing";
 
 const OPEN_KEY = "vidlash-sidebar-open";
 const local = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1";
@@ -39,18 +39,12 @@ export default function AppSidebar() {
     try { window.localStorage.setItem(OPEN_KEY, next ? "1" : "0"); }
     catch { /* Storage may be disabled. */ }
   };
-  const creditsOpen = useStudio((s) => s.creditsOpen);
-  const closeCredits = useStudio((s) => s.closeCredits);
   return (
-    <>
-      <Sidebar open={open} setOpen={setOpen}>
-        <SidebarBody className="gap-2" mobileTitle={<Link href="/" aria-label="VidLash home"><Brand /></Link>}>
-          <Panel />
-        </SidebarBody>
-      </Sidebar>
-      {/* Rendered once, outside the desktop and mobile copies of the panel. */}
-      <CreditsDialog open={creditsOpen} onClose={closeCredits} />
-    </>
+    <Sidebar open={open} setOpen={setOpen}>
+      <SidebarBody className="gap-2" mobileTitle={<Link href="/" aria-label="VidLash home"><Brand /></Link>}>
+        <Panel />
+      </SidebarBody>
+    </Sidebar>
   );
 }
 
@@ -151,44 +145,42 @@ function Group({ label, items }: { label: string; items: SidebarItem[] }) {
 }
 
 function CreditsBox() {
-  const credits = useStudio((s) => s.credits);
-  const refill = useStudio((s) => s.openCredits);
+  const { balance, loading, paid, signedIn, sandbox, openPlans } = useStudioBilling();
   const { setMobileOpen } = useSidebar();
-  const known = useStudio((s) => s.creditsKnown);
   const expanded = useSidebarExpanded();
-  const videos = Math.floor(credits / fullVideoCredits(6));
-  const label = local ? "Test credits" : "Studio credits";
-  if (!known) return null;
+  const plan = loading || !signedIn ? "Studio credits" : paid ? "Paid plan" : "Free plan";
+  const label = sandbox ? `Sandbox · ${plan}` : plan;
+  const display = balance?.toLocaleString("en-US") ?? "—";
+
   return (
     <section
-      aria-label={`${credits} ${label.toLowerCase()}`}
-      title={expanded ? undefined : `${credits} ${label.toLowerCase()}`}
+      aria-label={`${label}, ${display} credits`}
+      title={expanded ? undefined : `${label} · ${display} credits`}
       className={cn("mt-3 shrink-0 rounded-2xl bg-[#211a17] text-[#faf7f2]", expanded ? "p-4" : "py-3 text-center text-xs")}
     >
-      <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#f4b183]">
+      <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#f4b183]">
         <WalletMinimal className="size-4" />
         {expanded && label}
       </div>
-      <p className={cn("m-0 mt-1 font-bold", expanded && "text-center text-2xl")}>
-        {credits.toLocaleString("en-US")}
+      <p className={cn("m-0 mt-1 font-bold", expanded && "text-center text-2xl")} aria-live="polite">
+        {display}{expanded && " credits"}
       </p>
       {expanded && (
         <p className="m-0 mt-1.5 text-center text-xs text-[#c9b8ae]">
-          {videos > 0 ? `About ${videos} one-minute video${videos === 1 ? "" : "s"}` : "Quick videos are free"}
+          {IDEA_COST} per idea · {EXPORT_COST} per MP4
+          {!paid && <><br />Downloads require a paid plan.</>}
         </p>
       )}
-      {local && (
-        <button
-          type="button"
-          className="mt-3 flex min-h-9 w-full items-center justify-center gap-1 rounded-xl bg-[#fffaf2] text-xs font-semibold text-[#211a17]"
-          onClick={() => { setMobileOpen(false); refill(); }}
-          aria-label="Refill test credits"
-          title="Refill test credits"
-        >
-          <Plus className="size-4" />
-          {expanded && "Refill test credits"}
-        </button>
-      )}
+      <button
+        type="button"
+        className="mt-3 flex min-h-9 w-full items-center justify-center gap-1 rounded-xl bg-[#fffaf2] text-xs font-semibold text-[#211a17]"
+        onClick={() => { setMobileOpen(false); openPlans(); }}
+        aria-label="View plans"
+        title="View plans"
+      >
+        <Plus className="size-4" />
+        {expanded && "View plans"}
+      </button>
     </section>
   );
 }

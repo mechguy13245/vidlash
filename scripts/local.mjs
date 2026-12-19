@@ -39,6 +39,8 @@ Object.assign(env, {
     (!env.VIDLASH_DATA_DIR && existsSync(".vidlash/narration") ? ".vidlash/narration" : ""),
   VIDLASH_WORKER: operation === "build" ? "0" : "1",
   VIDLASH_OFFLINE: "1",
+  VIDLASH_TEST_BILLING: process.env.VIDLASH_TEST_BILLING === "1" ? "1" : "",
+  VIDLASH_PAID_PERIODS: "",
   NEXT_PUBLIC_VIDLASH_OFFLINE: "1",
   NEXT_TELEMETRY_DISABLED: "1",
   INNGEST_DEV: "1",

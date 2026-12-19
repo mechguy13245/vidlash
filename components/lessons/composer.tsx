@@ -1,12 +1,14 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, Clock3, FileText, MessageCircleQuestion, Play, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Clock3, FileText, MessageCircleQuestion, SlidersHorizontal } from "lucide-react";
+import { EXPORT_COST, IDEA_COST, TEXT_EXPORT_COST, formatCreditUSD, fullVideoCredits } from "@/lib/billing/pricing";
 import { lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import { EXAMPLES, questionKey, type Catalog } from "@/lib/lessons/types";
 import type { Draft, Submit } from "./lesson-studio";
 import CaptionPicker from "./caption-picker";
 import ExamplePreview from "./example-preview";
+import IdeaButton from "./idea-button";
 import styles from "./studio.module.css";
 import ui from "./composer.module.css";
 
@@ -17,11 +19,12 @@ type Props = {
   initial: Draft;
   generation?: boolean;
   pending: boolean;
+  getCredits?: () => void;
   submit: Submit;
   onDraft: (draft: Draft) => void;
 };
 
-export default function Composer({ catalog, requestError, retryAvailable, initial, generation, pending, submit, onDraft }: Props) {
+export default function Composer({ catalog, requestError, retryAvailable, initial, generation, pending, getCredits, submit, onDraft }: Props) {
   const [draft, setDraft] = useState(initial);
   const [showOptions, setShowOptions] = useState(false);
   const topic = useRef<HTMLTextAreaElement>(null);
@@ -41,6 +44,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
     : lengthIssue(draft.prompt, 1000, "question") ||
       (draft.prompt && prompt.length < 3 ? "Enter at least 3 characters." : ""));
   const valid = !issue && (useNotes ? Boolean(draft.notes?.trim()) : prompt.length >= 3);
+  const total = fullVideoCredits();
 
   function change(next: Partial<Draft>) {
     const updated = { ...draft, ...next };
@@ -106,7 +110,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
           rows={useNotes ? 6 : 3}
           aria-label={useNotes ? "Narration script" : "Your question"}
           enterKeyHint={useNotes ? "enter" : "go"}
-          aria-describedby={requestError ? undefined : "creation-hint"}
+          aria-describedby={requestError ? "export-pricing" : "creation-hint export-pricing"}
           aria-invalid={Boolean(issue && !titleError)}
           readOnly={pending}
           placeholder={
@@ -135,7 +139,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
         />
         <div className={`${styles.bar} ${ui.actions}`}>
           <button
-            className={styles.tool}
+            className={ui.tool}
             type="button"
             aria-controls="video-options"
             aria-expanded={showOptions}
@@ -169,7 +173,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
               onChange={(captionStyle) => change({ captionStyle })}
             />
           </div>
-          <button type="button" className={styles.tool} disabled={pending} onClick={toggleNotes}>
+          <button type="button" className={ui.tool} disabled={pending} onClick={toggleNotes}>
             {useNotes ? (
               <MessageCircleQuestion aria-hidden="true" size={16} />
             ) : (
@@ -178,34 +182,34 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
             {useNotes ? "Ask a question" : "Use my script"}
           </button>
           {!retryAvailable && (
-            <button
-              type="submit"
-              className={styles.primary}
-              disabled={pending || !valid || generation === undefined}
-            >
-              <Play size={15} aria-hidden="true" fill="currentColor" />
-              {pending ? "Starting…" : "Make video"}
-            </button>
+            <IdeaButton label="Make video" pending={pending} disabled={!valid || generation === undefined} getCredits={getCredits} />
           )}
         </div>
       </form>
       {requestError}
-      <div className={styles.hint} hidden={!!requestError} id="creation-hint" data-invalid={!!issue}>
-        {useNotes && !issue && <span>{draft.notes?.length} / 2,000 characters · </span>}
-        <span role="status">
-          {issue || (useNotes
-            ? "Length follows your script."
-            : isReference
-              ? "Includes sources"
-              : generation === false && !isExample
-                ? "Choose a question below or use your own script."
-                : `You’ll get a ${draft.duration}-second video with English narration and captions.`)}
-        </span>
+      <div className={styles.hint}>
+        <div hidden={!!requestError} id="creation-hint" data-invalid={!!issue}>
+          {useNotes && !issue && <span>{draft.notes?.length} / 2,000 characters · </span>}
+          <span role="status">
+            {issue || (useNotes
+              ? "Length follows your script."
+              : isReference
+                ? "Includes sources"
+                : generation === false && !isExample
+                  ? "Choose a question below or use your own script."
+                  : `You’ll get a ${draft.duration}-second video with English narration and captions.`)}
+          </span>
+        </div>
+        <div className={ui.pricing} id="export-pricing">
+          <span className="sr-only">Each new video or version costs {IDEA_COST} credits. </span>
+          Paid plans unlock MP4 exports for {EXPORT_COST} credits each. Create and export for {total} credits ({formatCreditUSD(total)}).
+          {" "}Text exports cost {TEXT_EXPORT_COST} credit.
+        </div>
       </div>
 
       {!useNotes && (
         <section className={styles.samples} aria-labelledby="samples-title">
-          <h2 id="samples-title">Watch an example</h2>
+          <h2 id="samples-title">Watch an example for free</h2>
           <div className={styles.sampleGrid}>
             {EXAMPLES.map((example, index) => (
               <ExamplePreview key={example} index={index} disabled={pending} onChoose={chooseQuestion} />

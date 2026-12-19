@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, ne, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, ne, notInArray, sql } from "drizzle-orm";
 import { DEFAULT_PLANS, type CreditPlan } from "@/lib/billing/pricing";
 import { isDatabaseConfigured } from "@/lib/db/connection";
 
@@ -95,7 +95,7 @@ export interface Store {
   updateRun(id: string, patch: RunPatch): Promise<void>;
   logLlmCall(c: LlmCallRecord): Promise<void>;
 
-  /** Active credit packs, cheapest first. */
+  /** Monthly plans, cheapest first. */
   listPlans(): Promise<CreditPlan[]>;
   getPlan(id: string): Promise<CreditPlan | null>;
   balance(userId: string): Promise<number>;
@@ -106,7 +106,7 @@ export interface Store {
    * Debits `-entry.delta` credits only if the balance covers it, atomically per
    * user. Idempotent: a repeated key succeeds without charging again.
    */
-  spend(entry: LedgerInsert): Promise<{ ok: boolean; balance: number }>;
+  spend(entry: LedgerInsert): Promise<{ ok: boolean; balance: number; replayed?: boolean }>;
   findLedger(idempotencyKey: string): Promise<LedgerEntry | null>;
 }
 
@@ -210,7 +210,7 @@ class MemoryStore implements Store {
   async spend(entry: LedgerInsert) {
     // No await between the check and the insert, so concurrent spends can't both pass.
     const balance = this.sum(entry.userId);
-    if (this.entries.some((e) => e.idempotencyKey === entry.idempotencyKey)) return { ok: true, balance };
+    if (this.entries.some((e) => e.idempotencyKey === entry.idempotencyKey)) return { ok: true, balance, replayed: true };
     if (balance + entry.delta < 0) return { ok: false, balance };
     this.entries.push({ runId: null, purchaseId: null, ...entry, id: crypto.randomUUID(), createdAt: now() });
     return { ok: true, balance: balance + entry.delta };
@@ -226,19 +226,11 @@ class PostgresCredits {
     const [{ getDatabase }, schema] = await Promise.all([import("@/lib/db"), import("@/lib/db/schema")]);
     return { db: getDatabase(), ...schema };
   }
-  async listPlans(): Promise<CreditPlan[]> {
-    const { db, creditPlans } = await this.db();
-    const rows = await db.select().from(creditPlans).where(eq(creditPlans.active, true)).orderBy(asc(creditPlans.sortOrder));
-    return rows.map(toPlan);
+  async listPlans() {
+    return structuredClone(DEFAULT_PLANS);
   }
   async getPlan(id: string) {
-    const { db, creditPlans } = await this.db();
-    const rows = await db
-      .select()
-      .from(creditPlans)
-      .where(and(eq(creditPlans.id, id), eq(creditPlans.active, true)))
-      .limit(1);
-    return rows[0] ? toPlan(rows[0]) : null;
+    return structuredClone(DEFAULT_PLANS.find(plan => plan.id === id) ?? null);
   }
   async balance(userId: string) {
     const { db, creditLedger } = await this.db();
@@ -282,7 +274,7 @@ class PostgresCredits {
         .from(creditLedger)
         .where(eq(creditLedger.idempotencyKey, entry.idempotencyKey))
         .limit(1);
-      if (seen.length) return { ok: true, balance };
+      if (seen.length) return { ok: true, balance, replayed: true };
       if (balance + entry.delta < 0) return { ok: false, balance };
       await tx.insert(creditLedger).values(entry);
       return { ok: true, balance: balance + entry.delta };
@@ -293,10 +285,6 @@ class PostgresCredits {
     const rows = await db.select().from(creditLedger).where(eq(creditLedger.idempotencyKey, key)).limit(1);
     return (rows[0] as LedgerEntry | undefined) ?? null;
   }
-}
-
-function toPlan(r: { id: string; name: string; priceUsdCents: number; credits: number; bonusPct: number; tag: string | null }): CreditPlan {
-  return { id: r.id, name: r.name, priceUsd: r.priceUsdCents / 100, credits: r.credits, bonusPct: r.bonusPct, tag: r.tag };
 }
 
 class PostgresStore extends PostgresCredits implements Store {
@@ -359,11 +347,12 @@ class PostgresStore extends PostgresCredits implements Store {
  * Bump STORE_VERSION when the Store interface changes, so a running dev server
  * swaps an old in-memory instance for one with the new methods.
  */
-const STORE_VERSION = 3;
-const g = globalThis as unknown as { vidlashStore?: Store; vidlashStoreVersion?: number };
+const STORE_VERSION = 5;
+const g = globalThis as unknown as { vidlashStore?: Store; vidlashStoreVersion?: number; vidlashMemory?: boolean };
 if (!g.vidlashStore || g.vidlashStoreVersion !== STORE_VERSION) {
-  g.vidlashStore = isDatabaseConfigured() ? new PostgresStore() : new MemoryStore();
+  g.vidlashMemory = !isDatabaseConfigured();
+  g.vidlashStore = g.vidlashMemory ? new MemoryStore() : new PostgresStore();
   g.vidlashStoreVersion = STORE_VERSION;
 }
 export const store: Store = g.vidlashStore;
-export const usingMemoryStore = () => !isDatabaseConfigured();
+export const usingMemoryStore = () => g.vidlashMemory === true;

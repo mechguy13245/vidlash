@@ -37,8 +37,7 @@ const Body = z.object({
 });
 
 /**
- * "Generate assets": a voice and an image per scene. Charges only for what is
- * made. Poll GET /api/runs/:runId; the output is { scenes: SceneAsset[] }.
+ * "Generate assets": a voice and an image per scene. Included in the idea price. Poll GET /api/runs/:runId; the output is { scenes: SceneAsset[] }.
  */
 export async function POST(request: Request) {
   const userId = await getOwnerId();

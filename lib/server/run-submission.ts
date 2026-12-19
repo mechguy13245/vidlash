@@ -7,7 +7,7 @@ import type { AssetsRunOutput } from "@/lib/inngest/functions";
 import { chargeRun, refundRun } from "./credits";
 import { dispatchRun } from "./dispatch";
 import { fail, inngestUnavailable, json } from "./http";
-import { store, type RunKind } from "./store";
+import { store, usingMemoryStore, type RunKind } from "./store";
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -67,6 +67,10 @@ export async function prepareRun(
         402,
       );
     }
+    if (run.status === "failed" && run.error === "Billing interrupted") {
+      await refundRun(id, "billing interrupted");
+      return json({ error: "Credits unavailable. Please retry.", code: "not_dispatched" }, 503);
+    }
     if (run.status === "failed" && run.error === "Job runner unavailable")
       return json({ error: "Studio is unavailable. Try again shortly.", code: "not_dispatched" }, 503);
     return json({ runId: id, charged: 0, replayed: true, ...previous.counts }, 202);
@@ -78,6 +82,7 @@ export async function prepareRun(
   // Fixtures are for explicit CLI diagnostics. An incomplete connected
   // setup must fail before a credit is spent or a provider is contacted.
   if (process.env.VIDLASH_OFFLINE !== "1") {
+    if (usingMemoryStore()) return fail(503, "Billing is unavailable. Try again later.");
     const storage =
       process.env.CLOUDINARY_API_SECRET &&
       process.env.CLOUDINARY_CLOUD_NAME &&
@@ -85,7 +90,7 @@ export async function prepareRun(
     if (isMockAI() || !process.env.ANTHROPIC_API_KEY || !hasFal() || !hasElevenLabs() || !storage) {
       return fail(
         503,
-        "This studio is not connected to all generation services. Open the free video creator to continue.",
+        "This studio is not connected to all generation services. Open the quick video creator to continue.",
       );
     }
   }
@@ -106,7 +111,16 @@ export async function prepareRun(
         await store.updateRun(id, { status: "done", stage: "done", progress: 100, output: reused });
         return json({ runId: id, charged: 0, unchanged: true, scenes: reused.scenes });
       }
-      const charge = await chargeRun(userId, id, cost, reason);
+      let charge;
+      try {
+        charge = await chargeRun(userId, id, cost, reason);
+      } catch {
+        // The database may have accepted the spend even if the reply was lost.
+        // No work was dispatched. Resolve the debit before permitting a retry.
+        await store.updateRun(id, { status: "failed", error: "Billing interrupted" });
+        await refundRun(id, "billing interrupted");
+        return json({ error: "Credits unavailable. Please retry.", code: "not_dispatched" }, 503);
+      }
       if (!charge.ok) {
         await store.updateRun(id, { status: "failed", error: "Not enough credits" });
         return json(

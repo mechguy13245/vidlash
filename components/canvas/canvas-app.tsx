@@ -15,8 +15,7 @@ import {
 } from "@xyflow/react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { RENDER_COST } from "@/lib/canvas/presets";
-import { assetsPlan, useStudio, videoInputHash } from "@/lib/canvas/store";
+import { assetsPlan, currentPreviewId, useStudio } from "@/lib/canvas/store";
 import { takePendingTopic } from "@/lib/pending-topic";
 import AppSidebar from "./app-sidebar";
 import AssetsNode from "./assets-node";
@@ -26,6 +25,7 @@ import { scriptIssue } from "@/lib/canvas/validation";
 import { Credits, localStudio } from "./parts";
 import ScriptNode from "./script-node";
 import StartScreen from "./start-screen";
+import { StudioBilling } from "./studio-billing";
 import TopicNode from "./topic-node";
 
 const nodeTypes = {
@@ -39,7 +39,7 @@ const nodeTypes = {
 /** Topic → Script (+ Character) → Assets → Final video. */
 const POSITIONS: Record<string, { x: number; y: number }> = {
   topic: { x: 0, y: 0 },
-  character: { x: 0, y: 620 },
+  character: { x: 0, y: 750 },
   script: { x: 420, y: 0 },
   assets: { x: 940, y: 0 },
   final: { x: 1460, y: 0 },
@@ -149,6 +149,10 @@ function CompactStudio({ workingOn }: { workingOn: string | undefined }) {
 }
 
 export default function CanvasApp() {
+  return <StudioBilling><StudioWorkspace /></StudioBilling>;
+}
+
+function StudioWorkspace() {
   const compact = useSyncExternalStore(
     subscribeToLayout,
     () => window.matchMedia(compactQuery).matches,
@@ -161,7 +165,6 @@ export default function CanvasApp() {
       if (!state.started && topic) state.updateBrief({ topic });
     } catch { /* Storage may be disabled. */ }
     const timer = window.setTimeout(() => {
-      void state.refreshCredits();
       void state.resumeScript();
       void state.resumeAssets();
       void state.resumeVideo();
@@ -225,7 +228,7 @@ export default function CanvasApp() {
         ) : (
           <>
             <TopBar onView={jump} />
-            <DraftRecovery />
+            <DraftRecovery onView={jump} />
             {compact ? (
               <CompactStudio workingOn={making ? "video" : assetsBusy ? "assets" : writing ? "script" : undefined} />
             ) : (
@@ -273,7 +276,7 @@ export default function CanvasApp() {
 
 /** Browser drafts outlive in-memory jobs. A missing job is different from
  * a transient connection failure, so a restart is always user initiated. */
-function DraftRecovery() {
+function DraftRecovery({ onView }: { onView: (step: string) => void }) {
   const script = useStudio((s) => s.script);
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const scriptError = useStudio((s) => s.scriptError);
@@ -299,7 +302,7 @@ function DraftRecovery() {
   }
   function restart() {
     const { reset, brief, updateBrief } = useStudio.getState();
-    if (script && !window.confirm("Restart with your prompt? This clears draft edits. Download the script first to keep them.")) return;
+    if (script && !window.confirm("Restart with your prompt? This clears the current script and scene edits.")) return;
     reset();
     updateBrief(brief);
   }
@@ -307,13 +310,9 @@ function DraftRecovery() {
     <aside role={scriptError ? "alert" : "status"} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-[#f4e6df] px-3 py-2 text-center text-sm">
       <span>{script ? "Session expired. Your draft is still here." : scriptError || "Script interrupted."}</span>
       {script && (
-        <a
-          className="font-semibold underline"
-          download="vidlash-script.txt"
-          href={`data:text/plain;charset=utf-8,${encodeURIComponent(script.scenes.map((scene) => scene.dialogue).join("\n\n"))}`}
-        >
-          Save script
-        </a>
+        <button type="button" className="font-semibold underline" onClick={() => onView("script")}>
+          View script
+        </button>
       )}
       {localStudio && <Link href="/#videos" className="font-semibold underline">My videos</Link>}
       <button type="button" className="vc-secondary text-sm" onClick={restart}>
@@ -341,23 +340,20 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
   const issue = scriptIssue(scenes, localStudio);
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const busy = writing || assets.status === "making" || video.status === "making";
-  const upToDate =
-    video.status === "ready" &&
-    video.madeFor === videoInputHash(script, character, captionStyle, assets.doneRunId);
+  const upToDate = currentPreviewId(video, script, character, captionStyle, assets);
   const assetsStep = !plan.ready;
   const label =
     assets.status === "making"
       ? "Making assets…"
       : video.status === "making"
-        ? "Making your video…"
+        ? "Making preview…"
         : assetsStep
           ? assets.scenes.length
             ? "Update assets"
             : "Generate assets"
           : upToDate
-            ? "View video"
-            : "Make video";
-  const cost = assetsStep ? plan.cost : RENDER_COST;
+            ? "View preview"
+            : "Make preview";
 
   return (
     <header className="vc-topbar">
@@ -395,7 +391,7 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
         >
           {label}
           {scenes.length > 0 && !busy && !(!assetsStep && upToDate) && (
-            <Credits n={cost} />
+            <Credits n={0} />
           )}
         </button>
       </div>

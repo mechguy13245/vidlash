@@ -1,4 +1,7 @@
 import "server-only";
+import { IDEA_COST } from "../billing/pricing";
+import { ensureSignupGrant, refundIdea } from "../server/credits";
+import { store, usingMemoryStore } from "../server/store";
 import { beginTrace, renderPhase } from "../server/traces";
 import { lessonIssues } from "./messages";
 import { DatabaseSync } from "node:sqlite";
@@ -12,7 +15,8 @@ import type { Lesson, LessonJob, LessonFeedback } from "./types";
 
 // This directory holds private data created after installation. Keep all
 // runtime paths out of static Next.js dependency tracing, including startup.
-const root = path.resolve(/*turbopackIgnore: true*/ process.env.VIDLASH_DATA_DIR || ".vidlash");
+// Account and offline queues must never pick up each other's jobs or refunds.
+const root = path.resolve(/*turbopackIgnore: true*/ process.env.VIDLASH_DATA_DIR || ".vidlash", usingMemoryStore() ? "." : "accounts");
 const jobDirectory = (token: string) => path.join(/*turbopackIgnore: true*/ root, token);
 const lifetime = 7 * 86400_000;
 const lease = 90_000;
@@ -43,6 +47,18 @@ function db() {
     );
     CREATE INDEX IF NOT EXISTS cleanup_due ON cleanup(retryAt);
   `);
+  // Migrate existing installations without rewriting the lesson payloads.
+  store.exec("BEGIN IMMEDIATE");
+  try {
+    if (!store.prepare("PRAGMA table_info(lessons)").all().some(column => column.name === "charge"))
+      store.exec("ALTER TABLE lessons ADD COLUMN charge TEXT");
+    store.exec("CREATE UNIQUE INDEX IF NOT EXISTS lesson_charge ON lessons(charge) WHERE charge IS NOT NULL");
+    store.exec("CREATE TABLE IF NOT EXISTS idea_refunds (charge TEXT PRIMARY KEY NOT NULL)");
+    store.exec("COMMIT");
+  } catch (error) {
+    store.exec("ROLLBACK");
+    throw error;
+  }
   connection = store;
   return store;
 }
@@ -68,7 +84,8 @@ type Entry = {
   id: string;
   job: string;
   requestHash: string;
-  state: LessonJob["status"];
+  state: LessonJob["status"] | "holding";
+  charge: string | null;
   token: string | null;
   parent: string | null;
   attempts: number;
@@ -81,7 +98,7 @@ function entry(owner: string, id: string) {
 
 export function getJob(owner: string, id: string) {
   const row = entry(owner, id);
-  if (!row) throw new LessonError("Video not found. It may have expired.", 404);
+  if (!row || row.state === "holding") throw new LessonError("Video not found. It may have expired.", 404);
   return read(row);
 }
 
@@ -101,12 +118,45 @@ export function setFeedback(owner: string, id: string, feedback: LessonFeedback 
 export function listJobs(owner: string) {
   return (
     db()
-      .prepare("SELECT job FROM lessons WHERE owner=? AND created>? ORDER BY created DESC, rowid DESC")
+      .prepare("SELECT job FROM lessons WHERE owner=? AND created>? AND state!='holding' ORDER BY created DESC, rowid DESC")
       .all(owner, Date.now() - lifetime) as { job: string }[]
   ).map(read);
 }
 
-export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson) {
+// A worker can only claim a queued row. Hold the validated start until the
+// ledger confirms the debit, including when two requests share the same ID.
+export async function startIdea(owner: string, body: LessonRequest) {
+  if (process.env.VIDLASH_OFFLINE !== "1" && usingMemoryStore())
+    throw new LessonError("Credits are unavailable. Try again later.", 503);
+  const job = enqueue(owner, body, undefined, randomUUID());
+  const row = entry(owner, job.id);
+  if (!row) throw new LessonError("This request is no longer available.", 409);
+  if (row.state !== "holding" || !row.charge) return job;
+  const charge = row.charge;
+  await ensureSignupGrant(owner);
+  const result = await store.spend({
+    userId: owner, delta: -IDEA_COST, kind: "spend",
+    reason: job.parentId ? "New version" : "New idea", idempotencyKey: "idea:" + charge,
+  });
+  const accepted = exclusive(() => {
+    if (!result.ok) {
+      db().prepare("DELETE FROM lessons WHERE charge=? AND state='holding'").run(charge);
+      return false;
+    }
+    db().prepare("UPDATE lessons SET state='queued' WHERE charge=? AND state='holding'").run(charge);
+    return entry(owner, job.id)?.charge === charge;
+  });
+  if (!result.ok)
+    throw new LessonError(`This needs ${IDEA_COST} credits. You have ${result.balance}.`, 402);
+  if (!accepted) {
+    if (!result.replayed) await refundIdea(charge);
+    throw new LessonError("This request is no longer available.", 409);
+  }
+  return getJob(owner, job.id);
+}
+
+// CLI fixtures and Studio's already-billed render use the internal queue directly.
+export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson, charge?: string) {
   const hash = createHash("sha256")
     .update(JSON.stringify([body, prepared]))
     .digest("hex");
@@ -142,7 +192,7 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson) {
       .get(owner)!;
     const active = db()
       .prepare(
-        "SELECT count(*) total, count(*) FILTER (WHERE owner=?) personal FROM lessons WHERE state IN ('queued','running')",
+        "SELECT count(*) total, count(*) FILTER (WHERE owner=?) personal FROM lessons WHERE state IN ('holding','queued','running')",
       )
       .get(owner)!;
     if (Number(rate.personal) >= 30) throw new LessonError(lessonIssues.hourly, 429);
@@ -164,7 +214,7 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson) {
     };
     db().prepare("INSERT INTO starts VALUES (?,?)").run(owner, created);
     db()
-      .prepare("INSERT INTO lessons(owner,id,created,requestHash,job,parent,state) VALUES(?,?,?,?,?,?,?)")
+      .prepare("INSERT INTO lessons(owner,id,created,requestHash,job,parent,state,charge) VALUES(?,?,?,?,?,?,?,?)")
       .run(
         owner,
         id,
@@ -172,7 +222,8 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson) {
         hash,
         JSON.stringify(job),
         parent && !lesson ? JSON.stringify(parent) : null,
-        job.status,
+        charge ? "holding" : job.status,
+        charge ?? null,
       );
     return job;
   });
@@ -226,10 +277,30 @@ async function removeArtifacts(token: string) {
   }
 }
 
+// Commit the need for a refund with the state change. A retry after a crash
+// uses the same unique ledger key and never grants the credits twice.
+function queueRefund(charge?: string | null) {
+  if (charge) db().prepare("INSERT OR IGNORE INTO idea_refunds VALUES (?)").run(charge);
+}
+
+async function settleRefunds() {
+  const refunds = db().prepare("SELECT charge FROM idea_refunds LIMIT 32").all();
+  for (const row of refunds) {
+    try {
+      await refundIdea(String(row.charge));
+      db().prepare("DELETE FROM idea_refunds WHERE charge=?").run(row.charge);
+    } catch {
+      console.error("[lessons] idea refund pending");
+    }
+  }
+}
+
 export async function deleteJob(owner: string, id: string, { cancel = false } = {}) {
   const token = exclusive(() => {
     const row = entry(owner, id);
     if (!row) throw new LessonError("Video not found.", 404);
+    if (row.state === "holding") throw new LessonError("This idea is still starting.", 409);
+    if (row.state === "queued") queueRefund(row.charge);
     if (cancel && row.state !== "queued" && row.state !== "running") {
       throw new LessonError("This video has already finished. Refresh to see its result.", 409);
     }
@@ -246,12 +317,17 @@ export async function deleteJob(owner: string, id: string, { cancel = false } = 
     return row.token;
   });
   if (token) await removeArtifacts(token);
+  await settleRefunds();
 }
 
 export async function expireJobs() {
   const due = exclusive(() => {
     const now = Date.now();
     db().prepare("DELETE FROM starts WHERE created < ?").run(now - 3600_000);
+    const stale = db().prepare("DELETE FROM lessons WHERE state='holding' AND created<? RETURNING charge").all(now - 300_000);
+    for (const row of stale) queueRefund(String(row.charge));
+    db().prepare("INSERT OR IGNORE INTO idea_refunds SELECT charge FROM lessons WHERE created<=? AND state IN ('queued','running') AND (state='queued' OR heartbeat<=?) AND charge IS NOT NULL")
+      .run(now - lifetime, now - lease);
     // Expired jobs are already invisible to readers. Keep a live renderer's
     // slot and directory until it stops or loses its lease.
     const rows = db()
@@ -266,6 +342,7 @@ export async function expireJobs() {
       .all(Date.now());
   });
   for (const { token } of due) await removeArtifacts(String(token));
+  await settleRefunds();
 }
 
 function save(row: Entry, job: LessonJob) {
@@ -389,11 +466,13 @@ export async function work(render: Render, onProgress?: (job: LessonJob) => Prom
         : lessonIssues.render;
     const failed = exclusive(() => {
       const saved = save(row, { ...job, status: "failed", stage: "Couldn’t finish", error: message });
+      if (saved) queueRefund(row.charge);
       queueCleanup(row.token!);
       db().prepare("DELETE FROM draining WHERE token=?").run(row.token);
       return saved;
     });
     await removeArtifacts(row.token!);
+    await settleRefunds();
     trace?.finish(failed ? "failed" : "cancelled");
     if (failed && !(error instanceof LessonError)) console.error("[lessons] rendering failed");
   } finally {

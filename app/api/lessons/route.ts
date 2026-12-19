@@ -1,5 +1,5 @@
 import { canGenerate, LessonError, RequestBody } from "@/lib/lessons/author";
-import { enqueue, expireJobs, listJobs } from "@/lib/lessons/jobs";
+import { startIdea, expireJobs, listJobs } from "@/lib/lessons/jobs";
 import { json, readBody, schedule, withinLibrary } from "@/lib/lessons/http";
 import { EXAMPLES } from "@/lib/lessons/types";
 
@@ -28,7 +28,7 @@ export function POST(request: Request) {
       );
     }
     await expireJobs();
-    const job = enqueue(owner, parsed.data);
+    const job = await startIdea(owner, parsed.data);
     schedule();
     return json({ job }, job.status === "queued" || job.status === "running" ? 202 : 200);
   });

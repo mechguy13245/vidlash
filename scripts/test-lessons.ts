@@ -239,6 +239,8 @@ async function cleanupSuite(root: string, db: DatabaseSync) {
 
 async function suite(root: string) {
   process.env.VIDLASH_DATA_DIR = root;
+  process.env.VIDLASH_OFFLINE = "1";
+  process.env.DATABASE_URL = "";
   process.env.VIDLASH_LESSON_MODEL = "off";
   process.env.VIDLASH_CHAT_URL = "";
   process.env.VIDLASH_TRACE_EXPORT = "";
@@ -250,6 +252,7 @@ async function suite(root: string) {
     expireJobs,
     getJob,
     listJobs,
+    startIdea,
     needsWorker,
     work,
     setFeedback,
@@ -261,6 +264,42 @@ async function suite(root: string) {
   assert.deepEqual(listJobs(alice), []);
   const db = new DatabaseSync(path.join(root, "lessons.db"));
   try {
+    const { store } = await import("../lib/server/store");
+    const payer = randomUUID();
+    const idea = request();
+    await Promise.all([startIdea(payer, idea), startIdea(payer, idea)]);
+    assert.equal(await store.balance(payer), 0);
+    await assert.rejects(startIdea(payer, request()), status(402));
+    assert.equal(listJobs(payer).length, 1);
+    await assert.rejects(startIdea(payer, { ...idea, duration: 60 }), status(409));
+    const failedRefund = mock.method(store, "addLedger", async () => { throw new Error("test refund outage"); });
+    const muted = mock.method(console, "error", () => {});
+    await work(async () => { throw new LessonError("simulated render failure"); });
+    muted.mock.restore();
+    failedRefund.mock.restore();
+    assert.equal(getJob(payer, idea.id).status, "failed");
+    assert.equal(await store.balance(payer), 0);
+    await deleteJob(payer, idea.id);
+    await expireJobs();
+    assert.equal(await store.balance(payer), 30);
+    await startIdea(payer, idea);
+    assert.equal(await store.balance(payer), 0, "deleting and reusing a job ID still incurs a fresh charge");
+    await deleteJob(payer, idea.id, { cancel: true });
+    assert.equal(await store.balance(payer), 30);
+    const spend = store.spend.bind(store);
+    const lostDebit = mock.method(store, "spend", async (...args: Parameters<typeof spend>) => {
+      await spend(...args);
+      throw new Error("Interrupted");
+    });
+    await assert.rejects(startIdea(payer, idea), /Interrupted/);
+    lostDebit.mock.restore();
+    assert.equal(needsWorker(), false);
+    assert.equal(listJobs(payer).length, 0);
+    db.prepare("UPDATE lessons SET created=0 WHERE owner=?").run(payer);
+    await expireJobs();
+    assert.equal(await store.balance(payer), 30, "abandoned holds must be refunded");
+    db.prepare("DELETE FROM starts WHERE owner=?").run(payer);
+    console.log("PASS idea billing, interrupted starts, credits on failure, recovery, cancellation and replay");
     const original = request({ captionStyle: "marker" });
     assert.equal(RequestBody.safeParse({ ...original, captionStyle: "invalid" }).success, false);
     assert.equal(RequestBody.safeParse({ ...original, captionOnly: true }).success, false);

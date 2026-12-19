@@ -1,10 +1,12 @@
 "use client";
 import { memo } from "react";
-import { COST, TONES } from "@/lib/canvas/presets";
+import { IDEA_COST } from "@/lib/billing/pricing";
+import { TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
 import { topicIssue } from "@/lib/lessons/messages";
 import { EXAMPLES } from "@/lib/lessons/types";
 import { Chips, Credits, localStudio, NodeShell } from "./parts";
+import { IdeaPricing, useStartIdea } from "./studio-billing";
 
 function TopicNode() {
   const brief = useStudio((s) => s.brief);
@@ -12,21 +14,11 @@ function TopicNode() {
   const hasScript = useStudio((s) => !!s.script);
   const rendering = useStudio((s) => s.assets.status === "making" || s.video.status === "making");
   const updateBrief = useStudio((s) => s.updateBrief);
-  const writeScript = useStudio((s) => s.writeScript);
+  const { start, loading, needsPlan } = useStartIdea();
   const writing = status === "writing";
   const portrait = useStudio((s) => localStudio && s.character.kind === "custom");
 
   const issue = topicIssue(brief.topic);
-  const onWrite = () => {
-    if (
-      hasScript &&
-      !window.confirm(
-        "Replace the script and discard scene edits? You’ll need to update the assets.",
-      )
-    )
-      return;
-    void writeScript();
-  };
 
   return (
     <NodeShell step="01" title="Topic" input={false} tone={writing ? "busy" : "default"}>
@@ -84,12 +76,15 @@ function TopicNode() {
       <button
         type="button"
         className="vc-primary nodrag"
-        disabled={!brief.topic.trim() || !!issue || writing || rendering || portrait}
-        onClick={onWrite}
+        aria-describedby="vc-idea-pricing"
+        aria-haspopup={needsPlan ? "dialog" : undefined}
+        disabled={writing || rendering || loading || (!needsPlan && (!brief.topic.trim() || !!issue || portrait))}
+        onClick={() => void start()}
       >
-        {writing ? "Writing your script…" : hasScript ? "Rewrite script" : "Write script"}
-        {!writing && <Credits n={COST.script} />}
+        {writing ? "Writing your script…" : needsPlan ? "View plans" : hasScript ? "Rewrite script" : "Write script"}
+        {!writing && <Credits n={IDEA_COST} toStart={needsPlan} />}
       </button>
+      <IdeaPricing />
     </NodeShell>
   );
 }

@@ -1,4 +1,5 @@
 import "server-only";
+import { getOwnerId } from "@/lib/server/auth";
 import { libraryId } from "@/lib/server/visitor";
 import { after } from "next/server";
 import { LessonError } from "./author";
@@ -18,7 +19,10 @@ export async function withinLibrary(request: Request, handler: (owner: string) =
       )
         throw new LessonError("Open VidLash directly to make changes.", 403);
     }
-    return await handler(await libraryId());
+    const owner = await getOwnerId();
+    if (!owner && request.method !== "GET" && request.method !== "HEAD")
+      return json({ error: "Sign in before starting a video.", code: "sign_in" }, 401);
+    return await handler(owner ?? await libraryId());
   } catch (error) {
     if (error instanceof LessonError) return json({ error: error.message }, error.status);
     console.error("[lessons] library error", error instanceof Error ? error.name : "unexpected");
