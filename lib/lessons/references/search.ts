@@ -91,7 +91,7 @@ export function preparedVersion(reading: Lesson, duration: 30 | 60) {
 
 export function readingContext(lesson: Lesson) {
   return (
-    "Related background from a prepared lesson. Use only relevant facts. Respect its qualifications. It does not replace the question. Do not generalize a single example to every case.\n" +
+    "Optional background. Its examples are unrelated to the learner’s personal data. Ask for clarification if material is missing. Keep only relevant facts and their qualifications.\n" +
     lesson.scenes.map((s) => s.narration).join(" ")
   );
 }

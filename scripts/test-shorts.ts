@@ -6,7 +6,7 @@ import { demonstration } from "../lib/lessons/demonstrations";
 import { editorialIssue, storyboardFeedback } from "../lib/lessons/editor";
 import { FPS } from "../lib/lessons/media-speech";
 import { revealFrames } from "../lib/lessons/media-frames";
-import { parseLesson, writeLesson } from "../lib/lessons/author";
+import { parseLesson, prepareLesson, writeLesson } from "../lib/lessons/author";
 import { shortsCases } from "./shorts-cases";
 
 async function main() {
@@ -105,6 +105,32 @@ async function main() {
   });
   try {
     const req = { id: randomUUID(), prompt, duration: 30 as const };
+    // A missing chart previously borrowed made-up counts from a related
+    // reference. Reject it before either matching or writing a lesson.
+    for (const prompt of [
+      "Why does my chart have a gap at the start?",
+      "Explain the last line of my code.",
+      "Read this screenshot.",
+      "Explain why this line on the chart I forgot to attach suddenly drops.",
+      "Can you summarize the attached document?",
+      "What does the arrow in our diagram show?",
+      "Describe the image I just uploaded.",
+    ]) {
+      await assert.rejects(writeLesson({ ...req, prompt }), /Paste the relevant text/);
+    }
+    for (const prompt of ["What does this mean?", "Which one is best?"])
+      await assert.rejects(writeLesson({ ...req, prompt }), /Add a subject/);
+    assert.equal(endpoint.mock.callCount(), 0);
+    for (const prompt of [
+      "What is a bar graph?",
+      "Why does my photograph fade in the sunlight?",
+      "Explain my chart: Monday sold seven, Tuesday sold three.",
+      "What does this sign mean? “No through road”",
+      "Why does my code crash when I divide by zero?",
+      "How do I label my chart?",
+      "What is mean?",
+      "Explain the paragraph in my essay.\nPlants use light to make sugars.",
+    ]) assert.equal(prepareLesson({ ...req, prompt }), undefined, prompt);
     assert.deepEqual((await writeLesson(req)).scenes, good.scenes);
     assert.deepEqual((await writeLesson(req)).scenes, parseLesson(blank).scenes);
     assert.equal(replies.length, 0);

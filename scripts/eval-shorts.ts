@@ -115,7 +115,9 @@ function prepared() {
 async function assess({ id, prompt, duration, lesson, error }: Draft, temp: string) {
   const expectation = suite.find(([key]) => key === id)?.[3];
   const clarify = id === "missing" || id === "conflict";
-  const declined = error === (id === "missing" ? lessonIssues.clarify : lessonIssues.conflict);
+  const declined = id === "missing"
+    ? error === lessonIssues.clarify || error === lessonIssues.material
+    : error === lessonIssues.conflict;
   if (clarify ? !!lesson || !declined : !lesson) failures.push(id + " unexpected answer or refusal");
   if (!lesson) return { id, prompt, expectation, error, clarify };
   const { scenes } = lesson;

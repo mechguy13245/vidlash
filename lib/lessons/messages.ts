@@ -11,6 +11,7 @@ export const lessonIssues = {
   sameLength: "This video is already at that length. Edit the script to adjust it.",
   topic: "Add a subject, like “Why does bread rise?”",
   instructions: "Edit the script or ask for a shorter or longer version.",
+  material: "Paste the relevant text or describe what you see in your question.",
   clarify: "Please give a specific topic and the details you want covered.",
   rewrite: "Couldn't make that change. Edit the script or rephrase your request.",
   interrupted: "Video creation stopped. Try again.",
@@ -29,6 +30,8 @@ export function progressLabel(stage: string | null) {
     case "Waiting to start": case "queued": case "Queued for rendering": return "Queued";
     case "Writing the lesson": case "Writing your lesson": case "finding angles":
     case "writing hooks": case "judging hooks": case "writing script": return "Writing script";
+    case "Checking a related lesson": case "Refining the narration": case "Preparing illustrations": return stage;
+    case "Using related reading to plan scenes": case "Writing narration and planning diagrams": return "Planning scenes";
     case "checking script": return "Checking script";
     case "fact-checking": case "researching": return "Checking facts";
     case "storyboarding": case "painting the scenes": case "Preparing scenes":
