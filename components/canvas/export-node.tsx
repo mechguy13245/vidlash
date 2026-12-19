@@ -5,7 +5,7 @@ import { LockKeyhole } from "lucide-react";
 import { EXPORT_COST } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, LOCAL_CAPTIONS, PRESETS } from "@/lib/canvas/presets";
 import { assetsPlan, currentPreviewId, useStudio } from "@/lib/canvas/store";
-import { Chips, Credits, localStudio, NodeShell, StudioCaptionPicker } from "./parts";
+import { Chips, Credits, teachingStudio, NodeShell, StudioCaptionPicker } from "./parts";
 import { useStudioBilling } from "./studio-billing";
 
 /**
@@ -35,10 +35,10 @@ function FinalVideoNode() {
   const missing = ready && unavailable === video.url;
   // Local caption previews are interactive before assets are ready. Keep
   // their colors visible while the preview button itself stays disabled.
-  const locked = !localStudio && !assetsReady && !ready;
+  const locked = !teachingStudio && !assetsReady && !ready;
   const lockedDownload = !paid || balance === null || balance < EXPORT_COST;
   const who = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId)?.name : character.name;
-  const style = localStudio
+  const style = teachingStudio
     ? LOCAL_CAPTIONS[settings.captionStyle] ?? "pop"
     : CAPTION_STYLES.find((option) => option.id === settings.captionStyle)?.label ?? "Bold Pop";
   const captionLabel = style.charAt(0).toUpperCase() + style.slice(1);
@@ -55,7 +55,7 @@ function FinalVideoNode() {
           <strong>{missing ? "Can’t play the saved video" : "The video didn’t finish"}</strong>
           <span>{missing ? "Try again or remake the video." : video.error}</span>
           {missing && <button type="button" className="vc-secondary nodrag" onClick={() => setUnavailable(undefined)}>Retry playback</button>}
-          {localStudio && <Link className="underline" href="/#videos">Check My videos</Link>}
+          {teachingStudio && <Link className="underline" href="/#videos">Check My videos</Link>}
         </div>
       ) : ready ? (
         <div className="vc-final">
@@ -91,7 +91,7 @@ function FinalVideoNode() {
         </div>
       )}
 
-      {localStudio ? (
+      {teachingStudio ? (
         <StudioCaptionPicker />
       ) : (
         <>
@@ -111,7 +111,7 @@ function FinalVideoNode() {
         <button
           type="button"
           className="vc-primary nodrag"
-          disabled={!script || (localStudio && character.kind === "custom") || writing || making || assets.status === "making" || !assetsReady}
+          disabled={!script || (teachingStudio && character.kind === "custom") || writing || making || assets.status === "making" || !assetsReady}
           onClick={() => void makeVideo()}
         >
           {making ? "Making preview…" : ready ? "Remake preview" : "Make preview"}

@@ -3,11 +3,16 @@ import { isMockAI } from "@/lib/ai/claude";
 import { hasFal } from "@/lib/media/fal";
 import { hasElevenLabs } from "@/lib/media/tts";
 import { usingMemoryStore } from "@/lib/server/store";
+import { hostedWriterAvailable } from "@/lib/lessons/hosted-writer";
+import { lessonServicesConfigured } from "@/lib/lessons/service";
+import { lessonRendererAvailable } from "@/lib/lessons/render-connected";
 
 /** Report capabilities without exposing credentials or private library metadata. */
 export async function GET() {
-  const writer = canGenerate() ? "local" : "scripts-and-examples";
+  const writer = hostedWriterAvailable() ? "claude" : canGenerate() ? "local" : "scripts-and-examples";
   const offline = process.env.VIDLASH_OFFLINE === "1";
+  const teaching = offline || process.env.VIDLASH_STUDIO_ENGINE === "teaching";
+  const hasSandbox = !teaching && (await import("@/lib/media/render")).sandboxAvailable();
   const cloud =
     !offline &&
     process.env.VIDLASH_MEDIA_LIVE === "1" &&
@@ -20,10 +25,14 @@ export async function GET() {
       offline,
       llm: offline ? writer : isMockAI() || !process.env.ANTHROPIC_API_KEY ? "mock" : "claude",
       store: usingMemoryStore() ? "memory" : "postgres",
-      library: "sqlite",
-      voice: offline ? "system" : hasElevenLabs() ? "elevenlabs" : "mock",
-      visuals: offline ? "diagrams" : hasFal() ? "fal" : "mock",
-      storage: cloud ? "cloudinary" : "local",
+      library: offline ? "sqlite" : usingMemoryStore() ? "unavailable" : "postgres",
+      voice: teaching ? "system" : hasElevenLabs() ? "elevenlabs" : "unavailable",
+      visuals: teaching ? "diagrams" : hasFal() ? "fal" : "unavailable",
+      storage: offline ? "local" : teaching ? "private-blob" : cloud ? "cloudinary" : "unavailable",
+      studioEngine: teaching ? "teaching" : "cloud-media",
+      studioAvailable: offline || (teaching
+        ? lessonServicesConfigured() && lessonRendererAvailable() && hostedWriterAvailable()
+        : !!cloud && hasElevenLabs() && hasFal() && !isMockAI() && hasSandbox),
       jobs: offline
         ? "local"
         : process.env.INNGEST_DEV === "1" || !process.env.INNGEST_EVENT_KEY

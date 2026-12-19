@@ -1,0 +1,148 @@
+import "server-only";
+import { inngest, EVENTS } from "./client";
+import { LessonError, writeLesson } from "../lessons/author";
+import { lessonIssues } from "../lessons/messages";
+import * as jobs from "../lessons/jobs-postgres";
+import { deleteLessonArtifacts } from "../lessons/artifacts";
+import { startLessonRender, pollLessonRender, stopLessonRender } from "../lessons/render-connected";
+
+/** Renew a writer's lease while it awaits a bounded provider response. */
+async function whileLeased<T>(attemptId: string, work: () => Promise<T>) {
+  let renewing = false;
+  const timer = setInterval(() => {
+    if (renewing) return;
+    renewing = true;
+    void jobs.heartbeat(attemptId).catch(() => {
+      // All publication paths check the current lease again in Postgres.
+      console.error("[lessons] lease renewal interrupted");
+    }).finally(() => { renewing = false; });
+  }, 15_000);
+  try { return await work(); }
+  finally { clearInterval(timer); }
+}
+
+export async function cleanLessonAttempts(limit = 10) {
+  for (let i = 0; i < limit; i++) {
+    const task = await jobs.claimCleanup();
+    if (!task) break;
+    try {
+      if (task.sandbox) await stopLessonRender(task.sandbox);
+      // A crash during creation may not have returned a handle. The database
+      // keeps that slot and delays cleanup until its bounded runtime expires.
+      if (task.launchPending && !task.sandbox && Date.now() < new Date(task.cleanupAfter).getTime()) {
+        await jobs.finishCleanup(task.attemptId, task.claimId, { stopped: false });
+        continue;
+      }
+      await deleteLessonArtifacts(task.attemptId);
+      await jobs.finishCleanup(task.attemptId, task.claimId, { stopped: true });
+    } catch {
+      await jobs.finishCleanup(task.attemptId, task.claimId, { stopped: false, error: true });
+    }
+  }
+}
+
+/** Each function owns one database-fenced attempt, not the lifetime of an HTTP request. */
+export const lessonGeneration = inngest.createFunction(
+  {
+    id: "lesson-generation",
+    name: "Create an educational video",
+    triggers: [{ event: EVENTS.lessonRequested }],
+    concurrency: { limit: 2 },
+    retries: 2,
+  },
+  async ({ step }) => {
+    const task = await step.run("claim", () => jobs.claimJob());
+    if (!task) return { state: "idle" };
+    const { attemptId } = task;
+    const written = await step.run("write", async () => {
+      if (!await jobs.heartbeat(attemptId)) return null;
+      const current = await jobs.loadAttempt(attemptId);
+      if (!current) return null;
+      try {
+        return await whileLeased(attemptId, async () => {
+          const lesson = current.job.lesson ?? await writeLesson(current.job, current.parentLesson ?? undefined,
+            async (stage, progress) => {
+              if (!await jobs.checkpoint(attemptId, { stage, progress }))
+                throw new LessonError("This video was cancelled.", 409);
+            });
+          if (!await jobs.checkpoint(attemptId, { lesson, stage: "Preparing illustrations", progress: 25 })) return null;
+          return lesson;
+        });
+      } catch (error) {
+        await jobs.failJob(attemptId, error instanceof LessonError ? error.message : lessonIssues.render);
+        return null;
+      }
+    });
+    if (!written) {
+      await step.run("cleanup-unwritten", () => cleanLessonAttempts());
+      await step.sendEvent("next-unwritten", { name: EVENTS.lessonRequested, data: {} });
+      return { state: "stopped" };
+    }
+    const handle = await step.run("start-render", async () => {
+      if (!await jobs.heartbeat(attemptId)) return null;
+      const saved = await jobs.getSandboxHandle(attemptId);
+      if (saved) return saved;
+      try {
+        if (!await jobs.beginSandboxLaunch(attemptId)) return null;
+        const started = await whileLeased(attemptId, () => startLessonRender({
+          attemptId, lesson: written, duration: task.job.duration,
+          captionStyle: task.job.captionStyle,
+          parentManifest: task.parentManifest ?? undefined,
+          reuseNarration: !!(task.job.captionOnly || task.job.visualOnly),
+        }));
+        if (!await jobs.setSandboxHandle(attemptId, started)) {
+          await stopLessonRender(started);
+          return null;
+        }
+        return started;
+      } catch {
+        await jobs.failJob(attemptId, lessonIssues.render, { retryable: true });
+        return null;
+      }
+    });
+    let state = "stopped";
+    if (handle) {
+      state = "timeout";
+      for (let i = 0; i < 100; i++) {
+        await step.sleep(`render-wait-${i}`, "15s");
+        const result = await step.run(`render-poll-${i}`, async () => {
+          if (!await jobs.heartbeat(attemptId)) return { state: "cancelled" } as const;
+          const progress = await pollLessonRender(attemptId, handle);
+          if (progress.state === "running") {
+            await jobs.checkpoint(attemptId, { stage: progress.stage, progress: progress.progress });
+          } else if (progress.state === "done") {
+            const published = await jobs.completeJob(attemptId, progress.manifest, progress.timeline);
+            if (!published) return { state: "cancelled" } as const;
+          } else {
+            await jobs.failJob(attemptId, lessonIssues.render, { retryable: true });
+          }
+          return { state: progress.state };
+        });
+        if (result.state !== "running") { state = result.state; break; }
+      }
+      await step.run("stop-render", () => stopLessonRender(handle));
+      if (state === "timeout") await step.run("timeout", () => jobs.failJob(attemptId, lessonIssues.interrupted));
+    }
+    await step.run("cleanup", () => cleanLessonAttempts());
+    await step.sendEvent("next", { name: EVENTS.lessonRequested, data: {} });
+    return { state };
+  },
+);
+
+/** Recovery, expiry and failed deletion retry continue when nobody has the app open. */
+export const lessonMaintenance = inngest.createFunction(
+  {
+    id: "lesson-maintenance",
+    name: "Recover and expire educational videos",
+    triggers: [{ cron: "* * * * *" }],
+    concurrency: { limit: 1 },
+    retries: 2,
+  },
+  async ({ step }) => {
+    if (process.env.VIDLASH_OFFLINE === "1") return { state: "offline" };
+    await step.run("recover", () => jobs.recoverJobs());
+    await step.run("cleanup", () => cleanLessonAttempts());
+    await step.sendEvent("wake", [0, 1].map(() => ({ name: EVENTS.lessonRequested, data: {} })));
+    return { state: "ready" };
+  },
+);

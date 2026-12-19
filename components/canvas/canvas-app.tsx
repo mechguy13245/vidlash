@@ -22,7 +22,7 @@ import AssetsNode from "./assets-node";
 import CharacterNode from "./character-node";
 import ExportNode from "./export-node";
 import { scriptIssue } from "@/lib/canvas/validation";
-import { Credits, localStudio } from "./parts";
+import { Credits, teachingStudio } from "./parts";
 import ScriptNode from "./script-node";
 import StartScreen from "./start-screen";
 import { StudioBilling } from "./studio-billing";
@@ -105,7 +105,7 @@ function subscribeToLayout(update: () => void) {
 
 const steps = [
   { id: "topic", label: "Topic", Panel: TopicNode },
-  { id: "character", label: localStudio ? "Style" : "Character", Panel: CharacterNode },
+  { id: "character", label: teachingStudio ? "Style" : "Character", Panel: CharacterNode },
   { id: "script", label: "Script", Panel: ScriptNode },
   { id: "assets", label: "Assets", Panel: AssetsNode },
   { id: "video", label: "Video", Panel: ExportNode },
@@ -291,7 +291,7 @@ function DraftRecovery({ onView }: { onView: (step: string) => void }) {
   const [missingId, setMissingId] = useState<string>();
   const id = script?.runId;
   useEffect(() => {
-    if (!localStudio || !id) return;
+    if (!teachingStudio || !id) return;
     const controller = new AbortController();
     void fetch(`/api/runs/${encodeURIComponent(id)}`, { signal: controller.signal, cache: "no-store" })
       .then((response) => {
@@ -319,7 +319,7 @@ function DraftRecovery({ onView }: { onView: (step: string) => void }) {
           View script
         </button>
       )}
-      {localStudio && <Link href="/#videos" className="font-semibold underline">My videos</Link>}
+      {teachingStudio && <Link href="/#videos" className="font-semibold underline">My videos</Link>}
       <button type="button" className="vc-secondary text-sm" onClick={restart}>
         {script ? "Restart with prompt" : "Back to prompt"}
       </button>
@@ -341,8 +341,8 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
 
   const scenes = script?.scenes ?? [];
   const plan = assetsPlan(script, assets, character);
-  const blocked = character.kind === "custom" && (localStudio || !character.consent);
-  const issue = script && scriptIssue(scenes, localStudio);
+  const blocked = character.kind === "custom" && (teachingStudio || !character.consent);
+  const issue = script && scriptIssue(scenes, teachingStudio);
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const busy = writing || assets.status === "making" || video.status === "making";
   const upToDate = currentPreviewId(video, script, character, captionStyle, assets);
@@ -368,7 +368,7 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
-      {!localStudio && <ProviderBadge />}
+      {process.env.NEXT_PUBLIC_VIDLASH_OFFLINE !== "1" && <ProviderBadge />}
       <div className="vc-topbar-actions">
         <button
           type="button"
@@ -381,7 +381,7 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
           }
           title={
             blocked
-              ? localStudio ? "Remove the portrait in Style first" : "Confirm image rights in the Character first"
+              ? teachingStudio ? "Remove the portrait in Style first" : "Confirm image rights in the Character first"
               : issue
                 ? issue
                 : !scenes.length
@@ -430,7 +430,7 @@ function Toast() {
   );
 }
 
-type Health = { llm: string; voice: string; visuals: string };
+type Health = { llm: string; voice: string; visuals: string; studioEngine?: string; studioAvailable?: boolean };
 
 /** Shows which parts of generation are simulated (no provider key configured). */
 function ProviderBadge() {
@@ -442,12 +442,14 @@ function ProviderBadge() {
       .catch(() => setHealth(null));
   }, []);
   if (!health) return null;
+  if (health.studioEngine === "teaching" && health.studioAvailable)
+    return <span className="vc-demo">Illustrations · System narration</span>;
   const mocked = [
     health.llm === "mock" && "script",
     health.voice === "mock" && "voice",
     health.visuals === "mock" && "visuals",
   ].filter(Boolean);
-  if (!mocked.length) return null;
+  if (!mocked.length && health.studioAvailable !== false) return null;
   return (
     <span
       className="vc-demo"

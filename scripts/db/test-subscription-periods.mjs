@@ -1,5 +1,4 @@
-// Uses only an in-memory PostgreSQL database. Install @electric-sql/pglite in
-// a temporary prefix and point NODE_PATH at that prefix’s node_modules folder.
+// Uses only the installed in-memory PostgreSQL engine; no service or credentials.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";

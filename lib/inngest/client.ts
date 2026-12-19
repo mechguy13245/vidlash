@@ -11,4 +11,6 @@ export const EVENTS = {
   hookSelected: "vidlash/hook.selected",
   assetsRequested: "vidlash/assets.requested",
   videoRequested: "vidlash/video.requested",
+  lessonRequested: "vidlash/lesson.requested",
+  teachingStudioRequested: "vidlash/teaching-studio.requested",
 } as const;

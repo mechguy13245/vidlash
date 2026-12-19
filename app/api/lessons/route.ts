@@ -1,15 +1,15 @@
 import { canGenerate, LessonError, RequestBody } from "@/lib/lessons/author";
-import { startIdea, expireJobs, listJobs } from "@/lib/lessons/jobs";
+import { startIdea, expireJobs, listJobs } from "@/lib/lessons/service";
 import { json, readBody, schedule, withinLibrary } from "@/lib/lessons/http";
 import { EXAMPLES } from "@/lib/lessons/types";
 
 export const runtime = "nodejs";
-export const maxDuration = 600;
+export const maxDuration = 300;
 
 export function GET(request: Request) {
   return withinLibrary(request, async (owner) => {
     schedule();
-    return json({ jobs: listJobs(owner), generation: canGenerate(), examples: EXAMPLES });
+    return json({ jobs: await listJobs(owner), generation: canGenerate(), examples: EXAMPLES });
   });
 }
 
@@ -29,7 +29,7 @@ export function POST(request: Request) {
     }
     await expireJobs();
     const job = await startIdea(owner, parsed.data);
-    schedule();
+    schedule(job.id);
     return json({ job }, job.status === "queued" || job.status === "running" ? 202 : 200);
   });
 }

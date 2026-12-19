@@ -22,6 +22,8 @@ import { falResult, falStatus, falSubmit, hasFal, imageInput, imageUrlOf, type F
 import { SCENE_IMAGES } from "@/lib/canvas/presets";
 import { hash } from "@/lib/canvas/hash";
 import { imageKey, voiceKey, type SceneAsset } from "@/lib/canvas/assets";
+import { lessonGeneration, lessonMaintenance } from "./lessons";
+import { teachingStudioGeneration } from "./teaching-studio";
 
 type Step = GetStepTools<typeof inngest>;
 
@@ -372,4 +374,4 @@ export const videoGeneration = inngest.createFunction(
   },
 );
 
-export const functions = [scriptPipeline, assetGeneration, videoGeneration];
+export const functions = [scriptPipeline, assetGeneration, videoGeneration, lessonGeneration, lessonMaintenance, teachingStudioGeneration];

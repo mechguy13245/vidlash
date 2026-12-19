@@ -6,7 +6,8 @@ import { useStudio } from "@/lib/canvas/store";
 import type { Character } from "@/lib/canvas/types";
 import CaptionPicker from "@/components/lessons/caption-picker";
 
-export const localStudio = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1";
+export const teachingStudio = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1" ||
+  process.env.NEXT_PUBLIC_VIDLASH_STUDIO_ENGINE === "teaching";
 
 /** Keep the Style and Video controls in sync, including restored drafts. */
 export function StudioCaptionPicker() {

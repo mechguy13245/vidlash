@@ -3,7 +3,7 @@ import { memo, useState } from "react";
 import { X, ZoomIn } from "lucide-react";
 import { scriptIssue } from "@/lib/canvas/validation";
 import { assetsPlan, useStudio } from "@/lib/canvas/store";
-import { Credits, localStudio, NodeShell } from "./parts";
+import { Credits, teachingStudio, NodeShell } from "./parts";
 
 /**
  * Step 04. After the script and character are approved, every scene gets its
@@ -25,8 +25,8 @@ function AssetsNode() {
   const rendering = useStudio((s) => s.video.status === "making");
   const hasAny = assets.scenes.length > 0;
   const changed = plan.rows.filter((r) => r.status !== "ready").length;
-  const blocked = character.kind === "custom" && (localStudio || !character.consent);
-  const issue = script && scriptIssue(script.scenes, localStudio);
+  const blocked = character.kind === "custom" && (teachingStudio || !character.consent);
+  const issue = script && scriptIssue(script.scenes, teachingStudio);
   const total = plan.ready && Math.round(assets.scenes.reduce((sum, a) => sum + a.seconds + a.pauseAfterMs / 1000, 0));
   const scriptReady = useStudio((s) => s.scriptStatus === "ready" && !!s.script);
   const tone = !scriptReady ? "locked" : making ? "busy" : plan.ready ? "ready" : hasAny && changed ? "stale" : assets.status === "failed" ? "failed" : "default";
@@ -55,7 +55,7 @@ function AssetsNode() {
               </div>
             </div>
           )}
-          <ol className={`vc-assets nodrag ${localStudio ? "vc-diagrams" : ""}`} aria-label="Scene assets">
+          <ol className={`vc-assets nodrag ${teachingStudio ? "vc-diagrams" : ""}`} aria-label="Scene assets">
             {plan.rows.map((row, i) => {
               const busy = making && assets.making.includes(row.scene.id);
               const a = row.asset;
@@ -88,7 +88,7 @@ function AssetsNode() {
                       )}
                     </span>
                   </button>
-                  {!localStudio && !issue && a && !busy && !making && !rendering && scriptReady && (
+                  {!teachingStudio && !issue && a && !busy && !making && !rendering && scriptReady && (
                     <button
                       type="button"
                       className="vc-asset-redo"
@@ -139,7 +139,7 @@ function AssetsNode() {
       </button>
       {!making && (blocked || issue || assets.error) && (
         <p className="vc-warn" role="alert">
-          {blocked ? localStudio ? "Remove the portrait in Style." : "Confirm image rights in Character."
+          {blocked ? teachingStudio ? "Remove the portrait in Style." : "Confirm image rights in Character."
             : issue || assets.error}
         </p>
       )}

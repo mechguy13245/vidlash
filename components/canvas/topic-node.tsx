@@ -5,7 +5,7 @@ import { TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
 import { topicIssue } from "@/lib/lessons/messages";
 import { EXAMPLES } from "@/lib/lessons/types";
-import { Chips, Credits, localStudio, NodeShell } from "./parts";
+import { Chips, Credits, teachingStudio, NodeShell } from "./parts";
 import { IdeaPricing, useStartIdea } from "./studio-billing";
 
 function TopicNode() {
@@ -16,7 +16,7 @@ function TopicNode() {
   const updateBrief = useStudio((s) => s.updateBrief);
   const { start, loading, needsPlan } = useStartIdea();
   const writing = status === "writing";
-  const portrait = useStudio((s) => localStudio && s.character.kind === "custom");
+  const portrait = useStudio((s) => teachingStudio && s.character.kind === "custom");
 
   const issue = topicIssue(brief.topic);
 
@@ -55,7 +55,7 @@ function TopicNode() {
         onChange={(duration) => updateBrief({ duration })}
       />
 
-      {!localStudio && (
+      {!teachingStudio && (
         <>
           <span className="vc-label">Tone</span>
           <Chips

@@ -2,6 +2,13 @@ import "server-only";
 import { isMockAI } from "../ai/claude";
 import { hasFal } from "../media/fal";
 import { hasElevenLabs } from "../media/tts";
+import { sandboxAvailable } from "../media/render";
+import { hostedWriterAvailable } from "../lessons/hosted-writer";
+import { lessonServicesConfigured } from "../lessons/service";
+import { teachingStudioEnabled } from "./teaching-studio";
+import { PRESETS } from "../canvas/presets";
+import { voiceFor } from "../canvas/assets";
+import type { Character, Voice } from "../canvas/types";
 import { createHash } from "node:crypto";
 import type { AssetsRunOutput } from "@/lib/inngest/functions";
 import { chargeRun, refundRun } from "./credits";
@@ -83,15 +90,33 @@ export async function prepareRun(
   // setup must fail before a credit is spent or a provider is contacted.
   if (process.env.VIDLASH_OFFLINE !== "1") {
     if (usingMemoryStore()) return fail(503, "Billing is unavailable. Try again later.");
-    const storage =
-      process.env.CLOUDINARY_API_SECRET &&
-      process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY;
-    if (isMockAI() || !process.env.ANTHROPIC_API_KEY || !hasFal() || !hasElevenLabs() || !storage) {
-      return fail(
-        503,
-        "This studio is not connected to all generation services. Open the quick video creator to continue.",
-      );
+    if (teachingStudioEnabled()) {
+      if (!lessonServicesConfigured() || (kind === "script" && !hostedWriterAvailable()))
+        return fail(503, "Studio is unavailable. Try again shortly.");
+      const options = body as typeof body & { character?: Character; voice?: Voice; hookChoice?: string };
+      if (options.character?.kind === "custom")
+        return fail(400, "Remove the portrait to use illustrations.");
+      const selectedPreset = options.character?.kind === "preset" ? options.character.presetId : null;
+      if (selectedPreset && !PRESETS.some(preset => preset.id === selectedPreset))
+        return fail(400, "Choose the teaching style.");
+      if (options.hookChoice && options.hookChoice !== "auto")
+        return fail(400, "Teaching Studio writes one script at a time.");
+      if (options.voice && options.character) {
+        const selected = voiceFor(options.character);
+        if (options.voice.voiceId !== selected.voiceId || options.voice.speed !== 1 || options.voice.emotion !== selected.emotion)
+          return fail(400, "Teaching Studio uses system narration.");
+      }
+    } else {
+      const storage =
+        process.env.CLOUDINARY_API_SECRET &&
+        process.env.CLOUDINARY_CLOUD_NAME &&
+        process.env.CLOUDINARY_API_KEY;
+      if (isMockAI() || !process.env.ANTHROPIC_API_KEY || !hasFal() || !hasElevenLabs() || !storage || !sandboxAvailable()) {
+        return fail(
+          503,
+          "This studio is not connected to all generation services. Open the quick video creator to continue.",
+        );
+      }
     }
   }
   return {
@@ -104,7 +129,7 @@ export async function prepareRun(
         projectId,
         kind,
         stage: "queued",
-        input: { ...input, requestHash, counts },
+        input: { ...input, requestHash, counts, ...(teachingStudioEnabled() ? { studioEngine: "teaching" } : {}) },
       });
       if (!run) return (await replay()) ?? fail(409, "Please retry this request.");
       if (reused) {

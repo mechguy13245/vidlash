@@ -6,7 +6,7 @@ import { IDEA_COST } from "@/lib/billing/pricing";
 import { TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
 import { CharacterPicker, LocalPortraitNotice } from "./character-node";
-import { Chips, Credits, localStudio as local } from "./parts";
+import { Chips, Credits, teachingStudio as teaching } from "./parts";
 import { IdeaPricing, useStartIdea } from "./studio-billing";
 
 import { EXAMPLES } from "@/lib/lessons/types";
@@ -18,7 +18,7 @@ import { topicIssue } from "@/lib/lessons/messages";
  * and the script already being written.
  */
 export default function StartScreen() {
-  const [demoMode, setDemoMode] = useState(false);
+  const [unavailable, setUnavailable] = useState<boolean | null>(process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1" ? false : null);
   const error = useStudio((s) => s.scriptError);
   const brief = useStudio((s) => s.brief);
   const character = useStudio((s) => s.character);
@@ -26,15 +26,15 @@ export default function StartScreen() {
   const { start, loading, needsPlan } = useStartIdea();
 
   useEffect(() => {
-    if (local) return;
+    if (process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1") return;
     fetch("/api/health").then((response) => response.ok ? response.json() : null)
-      .then((health) => setDemoMode(health?.llm !== "claude" || health?.voice !== "elevenlabs" || health?.visuals !== "fal" || health?.storage !== "cloudinary"))
-      .catch(() => setDemoMode(true));
+      .then((health) => setUnavailable(health?.studioAvailable !== true))
+      .catch(() => setUnavailable(true));
   }, []);
 
-  const needsConsent = character.kind === "custom" && (local || !character.consent);
+  const needsConsent = character.kind === "custom" && (teaching || !character.consent);
   const issue = topicIssue(brief.topic);
-  const ready = !loading && !demoMode && (needsPlan || (!!brief.topic.trim() && !issue && !needsConsent));
+  const ready = !loading && unavailable === false && (needsPlan || (!!brief.topic.trim() && !issue && !needsConsent));
   const length = (
     <div className="vc-start-section">
       <span className="vc-label">Length</span>
@@ -59,7 +59,8 @@ export default function StartScreen() {
         <header className="vc-start-head">
           <h1>What’s your topic?</h1>
           <IdeaPricing />
-          {demoMode && <p role="note">Studio is unavailable. <Link href="/">Use the video creator</Link></p>}
+          {teaching && <p className="vc-hint">Illustrations with system narration.</p>}
+          {unavailable && <p role="note">Studio is unavailable. <Link href="/">Use the video creator</Link></p>}
         </header>
 
         <section className="vc-start-section">
@@ -94,8 +95,8 @@ export default function StartScreen() {
           </div>
         </section>
 
-        {local && <LocalPortraitNotice />}
-        {local ? length : (
+        {teaching && <LocalPortraitNotice />}
+        {teaching ? length : (
           <details className="vc-start-options">
             <summary>Video options</summary>
             <section className="vc-start-row">

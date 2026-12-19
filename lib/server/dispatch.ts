@@ -3,6 +3,7 @@ import { after } from "next/server";
 import { EVENTS, inngest } from "@/lib/inngest/client";
 import { store, type RunKind } from "./store";
 import { refundRun } from "./credits";
+import { teachingStudioEnabled } from "./teaching-studio";
 
 export async function dispatchRun(runId: string, userId: string, kind: RunKind) {
   if (process.env.VIDLASH_OFFLINE === "1") {
@@ -20,6 +21,10 @@ export async function dispatchRun(runId: string, userId: string, kind: RunKind) 
         await store.updateRun(runId, { status: "failed", stage: "Failed", error: message });
       }
     });
+    return;
+  }
+  if (teachingStudioEnabled()) {
+    await inngest.send({ id: runId, name: EVENTS.teachingStudioRequested, data: { runId, userId, kind } });
     return;
   }
   const events = {

@@ -1,0 +1,129 @@
+# Runtime deployment
+
+The connected Creator and teaching Studio run on Vercel with durable lesson state in Supabase Postgres, private artifacts in Vercel Blob, and Inngest orchestration. A prepared Sandbox snapshot contains the existing teaching renderer, FFmpeg/FFprobe, Sharp, fonts and system speech. The offline application retains its SQLite library, private local files and local worker.
+
+This guide describes the implementation and the release evidence recorded on 19 December 2026. Snapshot preparation and full hosted acceptance were still pending when this record was written; the implementation is not a claim that the full release is deployed.
+
+## Runtime responsibilities
+
+| Component | Responsibility |
+| --- | --- |
+| Next.js on Vercel | Authenticate requests, check ownership and billing, admit jobs, serve authorized private playback and exports. |
+| Supabase Postgres | Store account lesson jobs, FIFO admission records, fenced render attempts and cleanup retries in the `vidlash` schema. Existing Studio projects, runs and credit ledger remain in their established tables. |
+| Inngest | Run the hosted writer and teaching Studio workflow, start and poll detached render attempts, and run minute-by-minute recovery and retention maintenance. |
+| Vercel Sandbox snapshot | Draw the teaching animations, record English/Spanish system speech, encode and probe the master, and build its watermarked preview. Its local files are disposable working files. |
+| Private Vercel Blob | Keep the master, preview, poster, transcript, captions and owned voice cache under an immutable attempt prefix. The browser receives owner-authorized application responses rather than storage credentials or direct storage URLs. |
+| Anthropic | Write custom lessons through the explicitly enabled hosted writer. Prepared lessons, supplied narration, validation and supported teaching diagrams remain part of the author pipeline. |
+
+The teaching Studio script is charged through its existing run ledger. Its prepared video enters the shared lesson queue without another idea debit. The database commits a Creator idea debit and queued job together. Repeated accepted starts share their charge; failed jobs and queued cancellations use unique refunds. See the [credit policy](credits-and-plans.md) for export and cancellation rules.
+
+## Configuration
+
+Keep credentials in the deployment's private environment configuration. No credential, project identifier or snapshot identifier belongs in this document or the repository. Supply public Auth settings during the application build as well as at runtime.
+
+| Environment names | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` | Shared Auth connection and the exact VidLash application origin. |
+| `DATABASE_URL` | Restricted `vidlash_app` connection to the intended Supabase project. Never use the owner connection for the application. |
+| `VIDLASH_DATABASE_CA`, `VIDLASH_DATABASE_CA_FILE` | Inline CA for deployed runtime TLS, or a private local certificate path. The command-line runtime audit uses the file setting when a custom CA is needed. |
+| `BLOB_READ_WRITE_TOKEN` | Access to the application's private Blob store. |
+| `VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID` | The accepted snapshot produced from the matching lesson worker bundle. |
+| `VERCEL_OIDC_TOKEN` | Sandbox authentication supplied through Vercel's supported credential flow. Snapshot preparation also needs a valid authenticated Sandbox session. |
+| `INNGEST_EVENT_KEY`, `INNGEST_SIGNING_KEY` | Production dispatch and verification. The production environment must not enable `INNGEST_DEV`. |
+| `VIDLASH_STUDIO_ENGINE` | Select the teaching Studio engine for this deployment. |
+| `ANTHROPIC_API_KEY`, `VIDLASH_AI_LIVE` | Hosted lesson writing credential and explicit live-inference opt-in. |
+| `VIDLASH_MODEL_ALL`, `VIDLASH_MODEL_WRITER`, `VIDLASH_MODEL_JUDGE` | Optional model routing overrides. Select models available to the configured provider account. |
+| `VIDLASH_OFFLINE`, `VIDLASH_AI_MOCK`, `VIDLASH_LESSON_MODEL` | Mode gates: offline/mock mode or disabling the lesson model prevents hosted writing. Keep them consistent with the connected deployment. |
+| `VIDLASH_PAID_PERIODS` | Optional server access to independently provisioned, verified paid periods. Enabling it does not collect a payment or create an entitlement. |
+
+The teaching snapshot provisions its own system voice and artwork renderer. It does not need ElevenLabs, fal or Cloudinary for these lesson artifacts. Their existing cloud-media Studio path has separate configuration and is not the teaching deployment described here. Keep test billing disabled in production. Real payment collection remains unavailable until its separate verified integration is implemented.
+
+VidLash retains both Google and email sign-in. The Google-only request for SealByte does not disable VidLash email. Auth settings are shared infrastructure; preserve the agreed callback origins, session-local sign-out and [application boundaries](shared-supabase.md).
+
+## Database rollout
+
+Review and apply [lesson-jobs.sql](../scripts/db/lesson-jobs.sql) using an authorized owner session for the intended project. The SQL is scoped to the four new `vidlash` lesson tables, their RLS policies, explicit runtime grants and FIFO sequence. It runs transactionally and supports a repeated application. It does not change shared Auth settings or grant access to sibling applications.
+
+Keep `VIDLASH_MIGRATION_DATABASE_URL` confined to authorized migration tooling. Do not provide it to Next.js or the deployed application. Do not replay the legacy Drizzle journal or use `npm run db:migrate` as a substitute for this scoped SQL against an already configured project. The paid-period migration is separate from the lesson migration.
+
+After the owner migration, run the read-only audit with the restricted runtime connection:
+
+```sh
+node scripts/db/check.mjs
+```
+
+The audit checks the actual login, explicit table and sequence privileges, RLS, schema access and role separation. It must pass before accepting connected lesson work. Application ownership checks remain required because the server role is trusted across VidLash rows.
+
+## Prepare the rendering snapshot
+
+From the reviewed checkout, install the lockfile dependencies and build the worker locally:
+
+```sh
+npm ci
+npm run lesson:bundle
+```
+
+This produces `build/lesson-sandbox/runner.mjs` and `manifest.json`. The manifest records the worker digest and exact installed versions of Sharp, the Remotion renderer and the Blob SDK. The bundler rejects private working-library or environment inputs. These outputs and setup logs are ignored by Git.
+
+With authorized Sandbox credentials already supplied to the command, explicitly create and verify the cloud snapshot:
+
+```sh
+node --conditions=react-server --import tsx scripts/prepare-lesson-sandbox.ts --create
+```
+
+The preparation script verifies the bundle digest, installs the pinned worker dependencies, builds the pinned `espeak-ng` release, installs teaching fonts, and runs the worker's runtime checks. The checks exercise English and Spanish speech, complete video playback and exact audio reuse for a revision. It creates a snapshot only after those checks pass. Preparation logs are in the private ignored `build/lesson-sandbox/prepare.log`.
+
+Record the returned snapshot identifier in `VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID` through private deployment configuration, and retain its matching worker digest in the private release record. Rebuild and prepare a new snapshot whenever its renderer, speech installer, worker protocol or dependencies change. A normal application build does not refresh the snapshot. Snapshot preparation must contain no user library or render artifacts.
+
+Each render Sandbox has a bounded lifetime of 25 minutes. Inngest stores its handle and polls in short steps. A lost response during launch leaves a durable reservation; cleanup retains that attempt for up to the 35-minute uncertainty window before assuming an unknown Sandbox has expired.
+
+## Deploy and verify
+
+Run the appropriate local checks from the final source revision:
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Use the normal Vercel source deployment and build process, or the configured Git deployment integration, with the reviewed commit and production settings. Confirm the deployment is ready, its application origin matches `NEXT_PUBLIC_SITE_URL`, and it uses the accepted snapshot. A successful build or a healthy configuration response alone does not verify generation.
+
+Synchronize Inngest with a `PUT` request to the deployed `/api/inngest` route. Confirm registration of `lesson-generation`, `lesson-maintenance` and `teaching-studio`, including the maintenance schedule. Verify that signed production invocations reach the deployed handler. Event delivery and scheduled recovery both need to work before relying on durable processing.
+
+Hosted acceptance must establish these behaviors using disposable public-content fixtures:
+
+1. A Creator lesson and a full teaching Studio script/assets/video journey complete with one intended start charge. A custom topic uses the hosted writer; a supplied script retains its words.
+2. The library and playable preview survive reloads and requests handled by different function instances. Full decode verifies the hosted master, speech, captions, dimensions and timing.
+3. Caption and drawing revisions preserve the expected audio and timeline. Ownership checks prevent another account from reading a job or artifact.
+4. Playback supports `HEAD` and byte ranges, exposes only the watermarked preview, and streams a realistic full-size artifact through the deployed route. Unentitled exports fail without a debit. Existing paid export tests do not imply that live payments are enabled.
+5. Cancellation revokes access and prevents a late worker from publishing. Failed work, retries and concurrent requests preserve the ledger. Cleanup stops a renderer before deleting its prefix and retries provider failures.
+6. Maintenance resumes queued or interrupted work without a page visit and removes expired artifacts. Recheck Google/email login, reload persistence, session-local sign-out and the hosted crawler suite on the final release.
+
+Record the final commit, deployment time, snapshot/bundle match, Inngest sync result and hosted acceptance evidence before marking the release complete.
+
+## Retention and recovery
+
+Account library access expires seven days after job creation, independently of the paid period. The private voice cache follows the same artifact lifecycle. Deletion immediately revokes application access; scheduled cleanup then stops any active renderer and deletes the entire recorded attempt prefix, including uploads made before publication. Physical removal can lag during a provider outage and remains queued for retry. This is not a promise that all copies disappear at the exact expiry instant. Downloads and backups have separate retention responsibilities.
+
+The database permits two render attempts, each with its own immutable prefix. An expired lease cannot publish over a replacement. Cleanup uses expiring claims and capped retry delays; a cancelled or stalled Sandbox holds the render slot until it is confirmed stopped or its unknown lifetime has elapsed. Preserve attempt and cleanup records during recovery. Do not repair a stalled deployment by directing its database or artifact library into function-local storage.
+
+Offline libraries remain local and are not automatically assigned to an account. Their existing SQLite backup and local-worker recovery procedures still apply. Connected rollback must preserve the scoped database and private artifacts, use an application revision compatible with their schema, and restore the matching accepted snapshot before admitting work.
+
+## Release evidence recorded on 19 December 2026
+
+| Check | Recorded result |
+| --- | --- |
+| Scoped lesson migration and restricted-role audit | Applied and passed at 12:27 UTC; the runtime connection check also passed. |
+| Private Blob access | Authorized put, get and delete checks passed. |
+| Sandbox authentication | Passed. This does not establish that the teaching snapshot is ready. |
+| Hosted Anthropic completion | Passed. This does not independently verify arbitrary generated claims. |
+| Production Auth | The Auth coordinator reported Google and actually delivered email flows, reload persistence, independent sessions and local sign-out in both directions passed. Test sessions were signed out; existing accounts and Gmail content were preserved. |
+| Crawler publication | Production `main` commit `583a1b1` was already verified with the hosted Googlebot HTTP suite. |
+| Teaching snapshot | Preparation in progress; completion and acceptance pending. |
+| Full connected release commit and deployment | Pending final release SHA and confirmed production deployment time. |
+| Production Inngest synchronization | Pending verification for the full connected release. |
+| Hosted Creator and teaching Studio acceptance | Pending recorded results against the full connected release. |
+
+The local UX and media evidence remains in the [verification record](research/ux-fixes-verification.md). Custom art coverage, independent verification of arbitrary claims, physical-phone and screen-reader behavior, and actual learner comprehension remain separate limits; passing infrastructure tests does not resolve them.

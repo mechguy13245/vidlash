@@ -1,7 +1,6 @@
 import "server-only";
 import { LessonError } from "@/lib/lessons/author";
-import { artifactDirectory, getJob } from "@/lib/lessons/jobs";
-import { serveFile } from "@/lib/lessons/serve";
+import { readArtifact } from "@/lib/lessons/service";
 import { readStudioVideo } from "@/lib/media/storage";
 import { store, type RunRecord } from "./store";
 
@@ -17,12 +16,13 @@ export async function exportMedia(
   if (process.env.VIDLASH_OFFLINE !== "1") {
     const run = await store.getRun(id);
     if (run?.userId === owner && run.kind === "video") {
-      if (!isPrivateVideo(run) || file !== "video.mp4") throw new LessonError("File not found.", 404);
-      return readStudioVideo(run.id, null);
+      if (isPrivateVideo(run)) {
+        if (file !== "video.mp4") throw new LessonError("File not found.", 404);
+        return readStudioVideo(run.id, null);
+      }
+      if (run.status !== "done" || (run.input as { studioEngine?: string })?.studioEngine !== "teaching")
+        throw new LessonError("File not found.", 404);
     }
   }
-  // Local Studio and the creator share the same per-owner, expiring library.
-  // artifactDirectory requires a completed job and an active render attempt.
-  const directory = artifactDirectory(owner, id);
-  return serveFile(null, directory, file, getJob(owner, id).lesson?.title ?? "lesson");
+  return readArtifact(owner, id, null, file);
 }

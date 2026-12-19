@@ -44,7 +44,7 @@
     "test:offline": "node --import tsx --conditions=react-server scripts/test-offline.ts",
     "test:ui-states": "node --import tsx --conditions=react-server scripts/test-ui-states.ts",
     "test:private-drafts": "node --import tsx --conditions=react-server scripts/test-private-drafts.ts",
-    "test": "npm run test:auth && npm run test:offline && npm run test:shorts && npm run test:captions && npm run test:motion && npm run test:traces && npm run test:ui-states && npm run test:private-drafts && npm run test:lessons && npm run test:fractions && npm run test:art && npm run test:references && npm run test:studio",
+    "test": "npm run test:auth && npm run test:offline && npm run test:shorts && npm run test:captions && npm run test:motion && npm run test:traces && npm run test:ui-states && npm run test:private-drafts && npm run test:lessons && npm run test:fractions && npm run test:art && npm run test:references && npm run test:studio && npm run test:hosted-writer && npm run test:lesson-connected && npm run test:lesson-postgres && npm run test:teaching-studio && npm run test:subscription-periods",
     "test:release": "node scripts/test-release.mjs",
     "verify": "npm run lint && npm run typecheck && npm test && npm run build:offline && npm run test:release",
     "report:library": "node scripts/library-report.mjs",
@@ -53,7 +53,13 @@
     "test:references": "node --conditions=react-server --import tsx scripts/test-references.ts",
     "test:art": "node --import tsx scripts/test-art-recipe.ts && node --import tsx scripts/test-teaching-art.ts",
     "test:privacy": "node scripts/check-build-privacy.mjs",
-    "test:auth": "tsx --test test/auth.test.ts"
+    "test:auth": "tsx --test test/auth.test.ts",
+    "lesson:bundle": "node scripts/bundle-lesson-sandbox.mjs",
+    "test:hosted-writer": "node --conditions=react-server --import tsx scripts/test-hosted-writer.ts",
+    "test:lesson-connected": "node --conditions=react-server --import tsx --test scripts/test-lesson-connected.ts",
+    "test:lesson-postgres": "node --conditions=react-server --import tsx scripts/test-lesson-postgres.ts",
+    "test:teaching-studio": "node --conditions=react-server --import tsx scripts/test-teaching-studio.ts",
+    "test:subscription-periods": "node scripts/db/test-subscription-periods.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
@@ -90,11 +96,13 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.3.16",
     "@tailwindcss/postcss": "^4.2.2",
     "@types/node": "^25.5.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "drizzle-kit": "0.31.11",
+    "esbuild": "0.25.12",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.4.6",
     "mastra": "^1.41.0",

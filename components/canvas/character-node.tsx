@@ -2,7 +2,7 @@
 import { memo, useState, type ChangeEvent } from "react";
 import { PRESETS } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
-import { Avatar, localStudio, NodeShell, StudioCaptionPicker } from "./parts";
+import { Avatar, teachingStudio, NodeShell, StudioCaptionPicker } from "./parts";
 
 async function resizeImage(file: File): Promise<string> {
   const bitmap = await createImageBitmap(file);
@@ -115,11 +115,11 @@ export function LocalPortraitNotice() {
 }
 
 function CharacterNode() {
-  if (localStudio) {
+  if (teachingStudio) {
     return (
       <NodeShell step="02" title="Style" input={false}>
         <LocalPortraitNotice />
-        <p className="vc-hint">Illustrations · Vertical video (9:16)</p>
+        <p className="vc-hint">Illustrations · System narration · Vertical video (9:16)</p>
         <StudioCaptionPicker />
       </NodeShell>
     );

@@ -4,6 +4,7 @@ import { expireJobs, needsWorker, work } from "./jobs";
 // Both the scheduled sweep and Next's after() can wake this worker. The
 // database lease serializes claims across processes, including on restart.
 export async function drainQueue() {
+  if (process.env.VIDLASH_OFFLINE !== "1") return;
   await expireJobs();
   if (!needsWorker()) return;
   const { renderLesson } = await import("./render");
@@ -13,6 +14,7 @@ export async function drainQueue() {
 }
 
 export function watchQueue() {
+  if (process.env.VIDLASH_OFFLINE !== "1") return;
   const state = globalThis as typeof globalThis & { vidlashSweep?: NodeJS.Timeout };
   if (state.vidlashSweep) return;
   // Keep expiring jobs and retrying cleanup during a long encode or a busy

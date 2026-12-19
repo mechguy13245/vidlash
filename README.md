@@ -31,11 +31,13 @@ You can skip model installation to use the four illustrated examples, 20 additio
 | `npm run build:offline` then `npm run start:offline` | Optimized build and local server with the same offline configuration. |
 | `npm run try:script:offline -- "How do rainbows form?" 30` | Print a local script without starting the app. |
 | `npm run try:video:offline -- 2 60` | Write a local sample to a temporary directory and check it. Indexes run from 0 to 3. |
-| `npm run dev:connected` or `npm run build` and `npm start` | The separate configured deployment path. It can use real accounts, database and services. Review [backend configuration](docs/backend.md) first. |
+| `npm run dev:connected` or `npm run build` and `npm start` | The configured account deployment path. It uses real database and generation services. Follow [runtime deployment](docs/runtime-deployment.md) before enabling it. |
 
 The local creator works without Supabase, Inngest, Anthropic or a separate render worker. `/studio` opens the scene editor. Both flows use the same [credit policy](docs/credits-and-plans.md): 30 welcome credits, 30 per idea or revision, 20 per MP4 export and 1 per text export. Preview playback is free; clean exports require an active paid plan. Payment collection is disabled, so the regular local app cannot purchase a plan or export a master. Disposable offline test instances may explicitly enable `VIDLASH_TEST_BILLING=1` to simulate a paid month.
 
 The local Studio workspace is saved in browser storage, its ledger and run records are in memory, and its completed videos use the seven-day library. Restarting the local server resets its test ledger. Pick Pop, Marker or Classic captions before rendering. Changing only captions on a finished quick video preserves its recorded voice and creates a separately charged revision.
+
+The connected Creator and teaching Studio use scoped Supabase Postgres tables, private Vercel Blob artifacts, and Inngest jobs. A prepared Vercel Sandbox snapshot runs the same teaching animations, captions and system-speech renderer. Hosted Anthropic writing handles custom topics when explicitly enabled. Account videos remain available across function instances and page reloads, with access expiring seven days after creation. The existing SQLite queue and local worker remain the offline implementation. See the [deployment guide and verification status](docs/runtime-deployment.md) for setup, release checks and pending hosted acceptance.
 
 ## Narration
 
@@ -43,7 +45,7 @@ The local launcher checks `.vidlash/narration` for prepared recordings. You can 
 
 The offline app uses the prepared voice when every scene matches. If one or more lines change and a recording is missing, the entire video uses the system voice to keep the narrator consistent. The prepared recordings on this Mac cover all four example lessons at both lengths and the seven review walkthroughs. Reusing them needs no AWS credentials.
 
-For new scripts on a connected deployment, Quick video can use ElevenLabs when `VIDLASH_LESSON_VOICE=elevenlabs`, `VIDLASH_MEDIA_LIVE=1` and `ELEVENLABS_API_KEY` are configured. Choose the voice with `ELEVENLABS_VOICE_NARRATOR` or `ELEVENLABS_VOICE_DEFAULT`. Enabling this option sends narration to ElevenLabs and can incur charges. The offline commands disable provider requests. Test the connected voice with a short script before enabling it for users.
+The hosted teaching renderer uses the snapshot's packaged `espeak-ng` voice for English and Spanish. Caption and drawing revisions reuse the owned parent's recording when the narration is unchanged. Snapshot preparation checks real speech, decoded playback and exact revision audio before producing a deployable snapshot. Hosted custom-topic writing sends text to Anthropic through the explicitly enabled writer; speech and teaching artwork are generated inside the Sandbox. The offline launchers and standalone sample-render command disable paid provider requests.
 
 ## Video evaluation and tracing
 
@@ -58,6 +60,8 @@ npm run benchmark:lessons -- --output .vidlash/benchmark/current.json
 npm run review:lessons -- --report .vidlash/benchmark/current.json
 ```
 
-The first command checks lint, types, offline isolation, job recovery, accounting and studio changes, then builds the app, inspects production file lists for private data and tests real HTTP requests against a temporary production-mode instance. The render matrix fully decodes ten videos and checks an eleventh caption revision for unchanged audio, captions and timing. The separate writing benchmark requires a local MLX installation and saves its progress. Its 30 prompts include common misconceptions and requests missing necessary information. Generation counts do not measure factual accuracy.
+The first command checks lint, types, offline isolation, job recovery, accounting and studio changes, including isolated connected-service tests and a local PostgreSQL engine. It then builds the app, inspects production file lists for private data and tests real HTTP requests against a temporary production-mode instance. These checks do not establish a working hosted deployment. The render matrix fully decodes ten videos and checks an eleventh caption revision for unchanged audio, captions and timing. The separate writing benchmark requires a local MLX installation and saves its progress. Its 30 prompts include common misconceptions and requests missing necessary information. Generation counts do not measure factual accuracy.
 
-See [writer setup](docs/ai-setup.md), the [verification record](docs/verification.md), [product plan](docs/product-plan.md), [backend guide](docs/backend.md) and [pilot protocol](docs/pilot.md).
+Custom artwork coverage and verification of arbitrary generated claims remain partial. Prepared examples and tested corrections do not establish factual accuracy for a new topic, and a generated transcript still needs review.
+
+See [writer setup](docs/ai-setup.md), [runtime deployment](docs/runtime-deployment.md), the [verification record](docs/verification.md), [product plan](docs/product-plan.md), [backend guide](docs/backend.md) and [pilot protocol](docs/pilot.md).

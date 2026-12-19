@@ -101,7 +101,7 @@ async function startRun<T>(url: string, body: unknown): Promise<T> {
   throw new ApiError("We couldn’t confirm your request. Retry with the same settings.");
 }
 
-async function poll(runId: string, onUpdate: (r: RunStatus) => void, timeoutMs = 20 * 60_000): Promise<RunStatus> {
+async function poll(runId: string, onUpdate: (r: RunStatus) => void, timeoutMs = 30 * 60_000): Promise<RunStatus> {
   const started = Date.now();
   let delay = 800;
   let lastProgress = 0;

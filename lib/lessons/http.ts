@@ -3,7 +3,6 @@ import { getOwnerId } from "@/lib/server/auth";
 import { libraryId } from "@/lib/server/visitor";
 import { after } from "next/server";
 import { LessonError } from "./author";
-import { drainQueue } from "./worker";
 
 export function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -54,8 +53,19 @@ export async function readBody(request: Request) {
   }
 }
 
-// A POST starts the worker immediately. A library read can also rescue queued
-// work after a process restart. Claiming a job is serialized by SQLite.
-export function schedule() {
-  after(drainQueue);
+// Requests only dispatch hosted work. Inngest's scheduled recovery closes the
+// gap if the process ends after committing a job but before sending its event.
+export function schedule(jobId?: string) {
+  after(async () => {
+    try {
+      if (process.env.VIDLASH_OFFLINE === "1") {
+        await (await import("./worker")).drainQueue();
+      } else {
+        const { wakeLessonQueue } = await import("./dispatch");
+        await wakeLessonQueue(jobId);
+      }
+    } catch (error) {
+      console.error("[lessons] dispatch failed", error instanceof Error ? error.name : "Error");
+    }
+  });
 }

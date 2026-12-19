@@ -9,7 +9,7 @@ import {
 } from "@/lib/canvas/presets";
 import { sceneIssues } from "@/lib/canvas/validation";
 import { useStudio } from "@/lib/canvas/store";
-import { localStudio, NodeShell } from "./parts";
+import { teachingStudio, NodeShell } from "./parts";
 
 function pacing(words: number, target: number) {
   const ratio = words / target;
@@ -87,7 +87,7 @@ function ScriptNode() {
       {status === "writing" && <p role="status">Rewriting script…</p>}
       <ol className="vc-scene-list nowheel">
         {script.scenes.map((scene, i) => {
-          const issues = sceneIssues(scene, localStudio);
+          const issues = sceneIssues(scene, teachingStudio);
           const hintId = `scene-error-${i}`;
           const words = wordCount(scene.dialogue);
           const sec = estimateSeconds(scene.dialogue, speed);
@@ -115,12 +115,12 @@ function ScriptNode() {
               />
               <input
                 className="vc-field vc-field-small nodrag"
-                aria-label={`Scene ${i + 1} ${localStudio ? "heading" : "visual cue"}`}
+                aria-label={`Scene ${i + 1} ${teachingStudio ? "heading" : "visual cue"}`}
                 readOnly={locked}
                 aria-invalid={!!issues.visual}
                 aria-describedby={issues.visual && !issues.dialogue ? hintId : undefined}
                 value={scene.visual}
-                placeholder={localStudio ? "Scene heading" : "What should we see?"}
+                placeholder={teachingStudio ? "Scene heading" : "What should we see?"}
                 onChange={(e) => updateScene(scene.id, { visual: e.target.value })}
               />
               {(issues.dialogue || issues.visual) && (
@@ -141,7 +141,7 @@ function ScriptNode() {
                 >
                   {atMax ? `${MAX_SCENES}-scene limit reached` : "+ Scene below"}
                 </button>
-                {!localStudio && /^s\d+$/.test(scene.id) && (
+                {!teachingStudio && /^s\d+$/.test(scene.id) && (
                   <button
                     type="button"
                     disabled={rewriting !== null || status === "writing"}

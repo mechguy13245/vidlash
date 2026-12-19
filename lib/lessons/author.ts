@@ -16,6 +16,7 @@ import { drawingChange, illustratedRequest, moonCorrection, scriptArt } from "./
 import { cardinal, pizzaProblem, subtractionLesson } from "./subtraction";
 import { compareFractions } from "./fractions";
 import { sampleIndex, sampleLesson, sampleRevision } from "./samples";
+import { completeHostedLesson, hostedWriterAvailable } from "./hosted-writer";
 
 export const RequestBody = z
   .object({
@@ -60,7 +61,7 @@ export function localModel() {
   );
 }
 export function canGenerate() {
-  return !!localModel();
+  return hostedWriterAvailable() || !!localModel();
 }
 
 // Self-hosted installations can point at a local OpenAI-compatible server.
@@ -79,6 +80,13 @@ function localEndpoint() {
 
 type Message = { role: "system" | "user"; content: string };
 async function complete(messages: Message[], classify = false) {
+  if (hostedWriterAvailable()) {
+    try {
+      return await completeHostedLesson(messages, classify);
+    } catch {
+      throw new LessonError(lessonIssues.writing, 503);
+    }
+  }
   const url = localEndpoint();
   if (url) {
     const response = await fetch(url, {
@@ -641,6 +649,7 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
     if (
       attempt === 0 &&
       !localEndpoint() &&
+      !hostedWriterAvailable() &&
       !reading &&
       explanation && !unsafeFallback &&
       usableNarration(explanation, short) &&
