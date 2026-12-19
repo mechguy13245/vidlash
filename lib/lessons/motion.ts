@@ -1,5 +1,6 @@
 import { refraction } from "./motion-refraction";
 import { atlas } from "./motion-atlas";
+import { analogueClock } from "./motion-clock";
 import { experiment, statistics } from "./motion-lab";
 import { orbit, printing } from "./motion-stories";
 import type { Cue } from "./media-speech";
@@ -33,7 +34,8 @@ export function motionShot(
     statistics(lesson, index, cues, length) ??
     atlas(lesson, index, cues, length) ??
     orbit(lesson, index, cues, length) ??
-    printing(lesson, index, cues, length)
+    printing(lesson, index, cues, length) ??
+    analogueClock(lesson, index, cues, length)
   );
 }
 

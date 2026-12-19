@@ -87,7 +87,37 @@ async function main() {
     0,
   )!;
   const press = shot(lesson(["The printer sets movable type to make a book.", "flow|Type|Book"]), 0)!;
-  for (const s of [opening, question, reveal, map, rails, astronaut, press, chart]) {
+  const reading = lesson(
+    ["The minute hand points at nine. It is not three o'clock.", "compare|Minute|9|Hour|Near 3"],
+    ["Is it quarter to three or quarter to four?", "choice|2:45|3:45"],
+    ["So the clock reads two forty-five. That is a quarter to three.", "core|2:45|Quarter to three"],
+    ["The hour hand lands on three, making three o'clock.", "flow|2:45|Plus 15 minutes|3 o'clock"],
+  );
+  for (const i of [0, 1, 3]) assert.equal(shot(reading, i), undefined);
+  const dial = shot(reading, 2, [cue("So the clock reads two", 0, 60), cue("forty-five.", 60)])!;
+  assert.equal(dial.kind, "clock");
+  assert.equal(dial.draw(0), dial.draw(59));
+  assert.doesNotMatch(dial.draw(59), /rotate\(82\.5\)|>45</);
+  assert.match(dial.draw(80), /rotate\(82\.5\).*rotate\(270\)/);
+  assert.match(dial.draw(179), />2<.*>:<.*>45</);
+  assert.notEqual(dial.draw(80), dial.draw(179));
+  const precise = shot(lesson(["The analogue clock reads 12:07.", "core|12:07"]), 0)!;
+  assert.match(precise.draw(179), /rotate\(3\.5\).*rotate\(42\).*?>07</);
+  const words = shot(lesson(["The clock face shows a quarter to twelve.", "flow|Hour|Minutes"]), 0)!;
+  assert.match(words.draw(179), /rotate\(352\.5\).*rotate\(270\)/);
+  for (const row of [
+    ["The ratio is 2:45.", "core|2:45"],
+    ["The digital clock reads 2:45.", "core|2:45"],
+    ["The minute hand points at nine.", "flow|Minute hand|Nine"],
+    ["The clock face doesn't show quarter past two.", "flow|Hour|Minutes"],
+    ["The clock face shows two thirty-five.", "flow|Hour|Minutes"],
+    ["On a clock face, two fifteen-minute steps make half an hour.", "flow|Steps|Total"],
+    ["The analogue clock reads 2:60.", "core|2:60"],
+    ["The clock face shows 2:45.", "core|3:15"],
+    ["The clock face shows 2:45.", "choice|2:45|3:45"],
+    ["The clock face shows 2:45.", ""],
+  ]) assert.equal(shot(lesson(row), 0), undefined, row[0]);
+  for (const s of [opening, question, reveal, map, rails, astronaut, press, chart, dial]) {
     for (const f of [0, 80, 179]) {
       const drawing = s.draw(f);
       assert.doesNotMatch(drawing, /NaN|Infinity|undefined/);
@@ -150,7 +180,7 @@ async function main() {
     captions.push(parts[2]);
   }
   console.log(
-    "PASS six motion treatments, cue anchors, prediction, poster, disjoint captions and restyle timing",
+    "PASS motion treatments, clock readings, cue anchors, prediction, poster, disjoint captions and restyle timing",
   );
 }
 main().catch((e) => {
