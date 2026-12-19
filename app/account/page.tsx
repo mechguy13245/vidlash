@@ -18,7 +18,7 @@ export default async function Account() {
 
   if (!isDatabaseConfigured()) {
     databaseError =
-      "Database setup is incomplete. Replace the DATABASE_URL password placeholder in .env and run npm run db:migrate.";
+      "Profile editing is temporarily unavailable.";
   } else {
     try {
       const [result] = await getDatabase()
@@ -29,7 +29,7 @@ export default async function Account() {
       profile = result ?? null;
     } catch {
       databaseError =
-        "The profile database is unavailable. Check the database connection and apply the migrations.";
+        "Couldn’t load your profile. Refresh to try again.";
     }
   }
 

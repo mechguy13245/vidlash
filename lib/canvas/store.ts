@@ -1,6 +1,7 @@
 "use client";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { privateDraftSession } from "@/lib/private-draft-session";
 import { hash } from "./hash";
 import * as api from "./api-engine";
 import { MAX_SCENES, MIN_SCENES, PRESETS } from "./presets";
@@ -321,6 +322,7 @@ export const useStudio = create<State>()(
     },
     {
       name: "vidlash-canvas-v1",
+      storage: createJSONStorage(() => privateDraftSession()!.storage),
       partialize: (s) => ({
         projectId: s.projectId,
         started: s.started,

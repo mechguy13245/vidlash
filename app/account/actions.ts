@@ -20,7 +20,7 @@ export async function updateProfile(form: FormData) {
   if (!isDatabaseConfigured())
     return {
       error:
-        "Database setup is incomplete. Configure DATABASE_URL and apply the migrations.",
+        "Profile editing is temporarily unavailable.",
     };
 
   const fullName = String(form.get("fullName") ?? "").trim();
@@ -40,7 +40,7 @@ export async function updateProfile(form: FormData) {
       if (!["https:", "http:"].includes(url.protocol))
         throw new Error("Invalid URL");
     } catch {
-      return { error: "Enter a valid http or https website URL." };
+      return { error: "Enter a website starting with https:// or http://." };
     }
   }
   if (avatarUrl && !avatarUrl.startsWith(id + "/")) {
@@ -70,7 +70,7 @@ export async function updateProfile(form: FormData) {
   } catch {
     return {
       error:
-        "Unable to save your profile. Check your username, database connection, and migrations.",
+        "Couldn’t save your profile. Try again.",
     };
   }
 }

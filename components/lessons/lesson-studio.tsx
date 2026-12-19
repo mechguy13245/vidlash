@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
+import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
 import { IDEA_COST } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from "@/lib/lessons/caption-styles";
 import type { Catalog, LessonJob } from "@/lib/lessons/types";
 import { lessonIssues, lessonMessage } from "@/lib/lessons/messages";
 import { takePendingTopic } from "@/lib/pending-topic";
+import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
 import Composer from "./composer";
 import LessonDetails, { clearLessonDraft, hasLessonDraft } from "./lesson-details";
 import { libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
@@ -58,18 +60,12 @@ function subscribe(listener: () => void) {
 }
 
 function save(key: string, value?: unknown) {
-  try {
-    if (value === undefined) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch {
-    return false;
-  }
+  return writePrivateTabDraft(key, value === undefined ? undefined : JSON.stringify(value));
 }
 
 function readDraft(key: string): (Draft & { id?: string; clearDraft?: boolean; editId?: string }) | undefined {
   try {
-    const draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    const draft = JSON.parse(readPrivateTabDraft(key) ?? "null");
     if (
       typeof draft?.prompt === "string" &&
       [30, 60].includes(draft.duration) &&
@@ -156,6 +152,10 @@ function creating(job: LessonJob) {
 }
 
 export default function LessonStudio({ catalog }: { catalog: Catalog }) {
+  return <PrivateDraftBoundary><LessonWorkspace catalog={catalog} /></PrivateDraftBoundary>;
+}
+
+function LessonWorkspace({ catalog }: { catalog: Catalog }) {
   const router = useRouter();
   const billing = useBilling();
   const { balance, openPlans, refresh: refreshBilling } = billing;
@@ -205,12 +205,12 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
 
   const refresh = useCallback(async (navigating = false) => {
     // A read started before navigation can be missing the newly selected job.
-    if (refreshing.current && !navigating) return;
+    if (!privateDraftActive() || (refreshing.current && !navigating)) return;
     const token = ++requestSeq.current;
     refreshing.current = token;
     try {
       const result = await request<Library>(api);
-      if (token !== requestSeq.current) return;
+      if (!privateDraftActive() || token !== requestSeq.current) return;
       setLibrary(result);
       setLoadError("");
       const interrupted = readDraft("vidlash-submission");
@@ -229,7 +229,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         if (onRequestPage(interrupted, window.location.hash)) openVideo(interrupted.id);
       }
     } catch (error) {
-      if (token === requestSeq.current) setLoadError(errorMessage(error));
+      if (privateDraftActive() && token === requestSeq.current) setLoadError(errorMessage(error));
     } finally {
       if (refreshing.current === token) refreshing.current = 0;
     }
@@ -338,7 +338,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
     // Only a replay of a previously submitted ID can proceed if the library
     // is still unavailable after reloading. Fresh drafts need the initial read.
     const replay = input === lastRequest.current;
-    if ((!library && !replay) || busy.current) return;
+    if (!privateDraftActive() || (!library && !replay) || busy.current) return;
     if (!replay && getCredits) return getCredits();
     busy.current = true;
     setPending(true);
@@ -373,6 +373,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
+      if (!privateDraftActive()) return;
       if (job.id !== id) throw new ServiceError("Couldn’t confirm the video. Retry.", 502);
       void refreshBilling();
       setFailure(undefined);
@@ -393,6 +394,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       if (editId) clearLessonDraft(editId);
       if (onRequestPage({ editId }, window.location.hash)) openVideo(job.id);
     } catch (err) {
+      if (!privateDraftActive()) return;
       // A definitive rejection can be corrected in place. For transport and
       // server failures, preserve the same request across retries and reloads.
       if (err instanceof ServiceError && err.status >= 400 && err.status < 500 && err.status !== 408) {
@@ -414,7 +416,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
   }
 
   async function remove(id: string, cancel = false) {
-    if (busy.current) return;
+    if (!privateDraftActive() || busy.current) return;
     busy.current = true;
     setPending(true);
     setFailure(undefined);
@@ -423,6 +425,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       await request<{ ok: boolean }>(`${api}/${id}${cancel ? "?cancel=1" : ""}`, {
         method: "DELETE",
       });
+      if (!privateDraftActive()) return;
       requestSeq.current++;
       setLibrary((old) => old && { ...old, jobs: old.jobs.filter((job) => job.id !== id) });
       if (lastRequest.current?.id === id || lastRequest.current?.parentId === id) {
@@ -438,6 +441,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         setNotice(message);
       }
     } catch (err) {
+      if (!privateDraftActive()) return;
       const finished = cancel && err instanceof ServiceError && err.status === 409;
       setFailure({
         message: finished

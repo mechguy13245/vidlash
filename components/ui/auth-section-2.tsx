@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
-import ShowcaseCarousel from "./showcase-carousel";
 import { savePendingTopic } from "@/lib/pending-topic";
+import { authMessage } from "@/lib/auth-messages";
 
 export type AuthMode = "signin" | "signup";
 
@@ -19,35 +19,13 @@ export default function AuthSectionTwo({
   topic?: string;
 }) {
   useEffect(() => {
-    if (topic) savePendingTopic(topic);
+    try { if (topic) savePendingTopic(topic); } catch { /* Storage may be disabled. */ }
   }, [topic]);
 
   return (
     <section className="min-h-screen bg-[#faf7f2] p-3 text-[#211a17] antialiased [font-synthesis:none]">
-      <div className="grid min-h-[calc(100vh-1.5rem)] gap-6 lg:grid-cols-[0.94fr_1.06fr]">
-        <div className="hidden justify-center overflow-hidden rounded-md bg-[#211a17] px-7 py-12 text-white sm:px-10 lg:flex lg:py-14 xl:py-16">
-          <div className="flex w-full max-w-[500px] flex-col items-center">
-            <Link
-              href="/"
-              className="flex items-center gap-2 text-2xl tracking-tight text-white [font-family:var(--display)]"
-            >
-              VIDLASH<span className="text-[#c8203a]">✳</span>
-            </Link>
-
-            <ShowcaseCarousel />
-
-            <p className="m-0 mt-7 max-w-[320px] text-center text-2xl leading-tight text-white [font-family:var(--display)]">
-              TEACH ANYTHING.
-              <br />
-              <span className="text-[#ead0c9]">GET WATCHED.</span>
-            </p>
-
-          </div>
-        </div>
-
-        <div className="flex items-center justify-center px-6 py-12 sm:px-10 lg:px-14 xl:px-20">
-          <AuthForm mode={mode} message={message} topic={topic} />
-        </div>
+      <div className="mx-auto flex min-h-[calc(100svh-1.5rem)] max-w-lg items-center px-3 py-8">
+        <AuthForm mode={mode} message={authMessage(message)} topic={topic} />
       </div>
     </section>
   );
@@ -59,24 +37,14 @@ function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; 
     <div className="mx-auto w-full max-w-[500px] text-center">
       <Link
         href="/"
-        className="mb-8 inline-flex items-center gap-1 text-xl text-[#211a17] [font-family:var(--display)] lg:hidden"
+        className="mb-8 inline-flex items-center gap-1 text-xl text-[#211a17] [font-family:var(--display)]"
       >
         VIDLASH<span className="text-[#c8203a]">✳</span>
       </Link>
-      <h1 className="m-0 text-3xl font-medium tracking-[-0.04em] sm:text-4xl lg:text-[42px] lg:leading-[1.05]">
-        {signingUp ? "Create an account" : "Welcome back"}
+      <h1 className="m-0 text-3xl normal-case [font-family:inherit] font-semibold tracking-[-0.04em] sm:text-4xl lg:text-[42px] lg:leading-[1.05]">
+        {signingUp ? "Create an account" : "Sign in"}
       </h1>
-      <p className="m-0 mt-3 text-sm text-[#786b63]">
-        {topic ? (
-          <>
-            Your explainer on <strong className="text-[#211a17]">“{topic}”</strong> is one step away.
-          </>
-        ) : signingUp ? (
-          "Your first explainer is a few clicks away."
-        ) : (
-          "Sign in to keep making explainers."
-        )}
-      </p>
+      {topic && <p className="m-0 mt-3 break-words text-sm text-[#665c56]">“{topic}”</p>}
 
       <form action={signInWithGoogle} className="mt-7">
         <SocialButton
@@ -91,7 +59,7 @@ function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; 
         <div className="h-px flex-1 bg-black/15" />
       </div>
 
-      <form className="flex flex-col gap-5 text-left">
+      <form action={signingUp ? signup : login} className="flex flex-col gap-5 text-left">
         <FieldBox label="Email" name="email" type="email" autoComplete="email" required />
         <FieldBox
           label="Password"
@@ -102,15 +70,16 @@ function AuthForm({ mode, message, topic }: { mode: AuthMode; message?: string; 
           minLength={signingUp ? 8 : undefined}
         />
 
-
+        {signingUp && <span className="-mt-3 text-sm text-[#665c56]">Use at least 8 characters.</span>}
         {message && (
           <p role="status" className="m-0 rounded-[8px] bg-[#f4e6df] px-4 py-3 text-sm text-[#211a17]">
             {message}
+            {message === authMessage("signout") && <> <Link href="/account" className="underline">Back to account</Link></>}
           </p>
         )}
 
         <button
-          formAction={signingUp ? signup : login}
+          type="submit"
           className="mt-4 flex h-12 w-full items-center justify-center rounded-[10px] border border-[#211a17] bg-[#c8203a] text-lg font-medium text-white transition-colors hover:bg-[#a91a30]"
         >
           {signingUp ? "Create account" : "Sign in"}

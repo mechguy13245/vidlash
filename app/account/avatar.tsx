@@ -40,7 +40,7 @@ export default function Avatar({
       setAvatarUrl(objectUrl);
     }
 
-    void downloadImage();
+    void downloadImage().catch(() => { if (active) setError("Couldn’t load your photo."); });
     return () => {
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -56,7 +56,7 @@ export default function Avatar({
       "image/png": "png",
       "image/webp": "webp",
     };
-    if (!extensions[file.type] || file.size > 2 * 1024 * 1024) {
+    if (!extensions[file.type] || !file.size || file.size > 2 * 1024 * 1024) {
       setError("Choose a JPG, PNG, or WebP image under 2 MB.");
       return;
     }
@@ -72,7 +72,7 @@ export default function Avatar({
       onUpload(path);
     } catch {
       setError(
-        "Unable to upload the image. Check your connection and storage setup.",
+        "Couldn’t upload the photo. Check your connection and retry.",
       );
     } finally {
       setUploading(false);

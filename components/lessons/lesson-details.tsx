@@ -18,6 +18,7 @@ import {
 import type { LessonJob } from "@/lib/lessons/types";
 import type { useBilling } from "@/components/billing/use-billing";
 import { exportCost, type ExportFile } from "@/lib/billing/pricing";
+import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
 import { CAPTION_STYLES, normalizeCaptionStyle, type CaptionStyle } from "@/lib/lessons/caption-styles";
 import { lessonMessage, lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import type { Submit } from "./lesson-studio";
@@ -59,7 +60,7 @@ function draftKey(id: string) {
 
 function readLessonDraft(id: string): LessonDraft {
   try {
-    const draft = JSON.parse(sessionStorage.getItem(draftKey(id)) || "null");
+    const draft = JSON.parse(readPrivateTabDraft(draftKey(id)) || "null");
     if (
       draft &&
       typeof draft === "object" &&
@@ -78,11 +79,7 @@ function readLessonDraft(id: string): LessonDraft {
 }
 
 export function clearLessonDraft(id: string) {
-  try {
-    sessionStorage.removeItem(draftKey(id));
-  } catch {
-    /* A storage restriction must not interrupt successful requests. */
-  }
+  writePrivateTabDraft(draftKey(id));
 }
 
 export function hasLessonDraft(job: LessonJob, draft = readLessonDraft(job.id)) {
@@ -273,15 +270,11 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
   const editing = draft.editing || !canRevise;
   const { instruction = "", title, notes } = draft;
   function edit(changes: LessonDraft) {
+    if (!privateDraftActive()) return;
     onEdit();
     const next = { ...draft, ...changes };
     setDraft(next);
-    try {
-      sessionStorage.setItem(draftKey(job.id), JSON.stringify(next));
-      setStorageBlocked(false);
-    } catch {
-      setStorageBlocked(true);
-    }
+    setStorageBlocked(!writePrivateTabDraft(draftKey(job.id), JSON.stringify(next)));
   }
   const storageWarning = storageBlocked && (
     <p role="status">Draft not saved. Copy your edits before leaving.</p>

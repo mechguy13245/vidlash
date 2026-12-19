@@ -287,7 +287,10 @@ async function main() {
       state: { ...browserInput, started: true, scriptStatus: "writing", pendingScriptId: accepted },
     }),
   );
-  Object.defineProperty(globalThis, "window", { value: { localStorage }, configurable: true });
+  Object.defineProperty(globalThis, "window", {
+    value: Object.assign(new EventTarget(), { localStorage, sessionStorage, crypto }),
+    configurable: true,
+  });
   const { useStudio } = await import("@/lib/canvas/store");
   assert.equal(useStudio.getState().scriptStatus, "writing");
   await useStudio.getState().resumeScript();

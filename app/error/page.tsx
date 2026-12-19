@@ -7,10 +7,9 @@ export default function ErrorPage() {
       <Link href="/" className="brand">
         <Brand />
       </Link>
-      <h1>We couldn’t complete that request.</h1>
+      <h1>Confirmation link expired or invalid</h1>
       <p>
-        The confirmation link may be invalid or expired. Try signing in or
-        request a new confirmation email.
+        Try signing in or request a new email.
       </p>
       <Link href="/login" className="button">
         Back to sign in

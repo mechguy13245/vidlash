@@ -5,19 +5,16 @@ import { createClient } from "@/lib/supabase/server";
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
+  const home = new URL("/", process.env.NEXT_PUBLIC_SITE_URL || request.url);
   const next = searchParams.get("next") ?? "/";
-  // Only allow same-site relative paths, to avoid open redirects.
-  const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  // Check the browser-normalized origin, including backslash and whitespace normalization.
+  const target = next.startsWith("/") && URL.canParse(next, home) ? new URL(next, home) : home;
+  const safeNext = target.origin === home.origin && !target.username && !target.password ? target : home;
 
   if (code) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(safeNext, request.url));
+    if (!error) return NextResponse.redirect(safeNext);
   }
-  return NextResponse.redirect(
-    new URL(
-      "/login?message=Google+sign-in+did+not+complete.+Please+try+again.",
-      request.url,
-    ),
-  );
+  return NextResponse.redirect(new URL("/login?message=cancelled", home));
 }

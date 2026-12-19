@@ -27,6 +27,7 @@ import ScriptNode from "./script-node";
 import StartScreen from "./start-screen";
 import { StudioBilling } from "./studio-billing";
 import TopicNode from "./topic-node";
+import PrivateDraftBoundary from "@/components/private-draft-boundary";
 
 const nodeTypes = {
   topic: TopicNode,
@@ -149,7 +150,11 @@ function CompactStudio({ workingOn }: { workingOn: string | undefined }) {
 }
 
 export default function CanvasApp() {
-  return <StudioBilling><StudioWorkspace /></StudioBilling>;
+  return <PrivateDraftBoundary clear={clearStudioDraft}><StudioBilling><StudioWorkspace /></StudioBilling></PrivateDraftBoundary>;
+}
+
+function clearStudioDraft() {
+  useStudio.getState().reset();
 }
 
 function StudioWorkspace() {

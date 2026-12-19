@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import type { Profile } from "@/lib/db/schema";
 import Avatar from "./avatar";
 import { updateProfile } from "./actions";
+import { endPrivateDraftSession } from "@/lib/private-draft-session";
 
 export default function AccountForm({
   email,
@@ -23,8 +24,12 @@ export default function AccountForm({
   function save(form: FormData) {
     setMessage("");
     startTransition(async () => {
-      const result = await updateProfile(form);
-      setMessage(result.error ?? result.success ?? "");
+      try {
+        const result = await updateProfile(form);
+        setMessage(result.error ?? result.success ?? "");
+      } catch {
+        setMessage("Couldn’t save your profile. Check your connection and retry.");
+      }
     });
   }
 
@@ -55,6 +60,7 @@ export default function AccountForm({
           name="username"
           autoComplete="username"
           defaultValue={profile?.username ?? ""}
+          title="Use 3–40 letters, numbers or underscores."
           pattern="[a-zA-Z0-9_]{3,40}"
         />
         <label htmlFor="website">Website</label>
@@ -72,7 +78,10 @@ export default function AccountForm({
           {message}
         </p>
       </form>
-      <form action="/auth/signout" method="post">
+      <form action="/auth/signout" method="post" onSubmit={endPrivateDraftSession}>
+        <p className="notice">
+          Signing out clears unsaved drafts in every open VidLash tab. Saved account videos remain available when you sign in again.
+        </p>
         <button type="submit" className="secondary">
           Sign out
         </button>

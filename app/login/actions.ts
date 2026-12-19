@@ -8,7 +8,7 @@ function credentials(form: FormData, page: "/login" | "/signup") {
   const email = String(form.get("email") ?? "").trim();
   const password = String(form.get("password") ?? "");
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) {
-    redirect(`${page}?message=Enter+a+valid+email+and+password.`);
+    redirect(`${page}?message=invalid`);
   }
   return { email, password };
 }
@@ -18,9 +18,7 @@ export async function login(form: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(data);
   if (error)
-    redirect(
-      "/login?message=Unable+to+sign+in.+Check+your+credentials+and+confirm+your+email.",
-    );
+    redirect("/login?message=signin");
   revalidatePath("/", "layout");
   redirect("/");
 }
@@ -28,7 +26,7 @@ export async function login(form: FormData) {
 export async function signup(form: FormData) {
   const data = credentials(form, "/signup");
   if (data.password.length < 8)
-    redirect("/signup?message=Use+a+password+with+at+least+8+characters.");
+    redirect("/signup?message=password");
   const supabase = await createClient();
   const { data: result, error } = await supabase.auth.signUp({
     ...data,
@@ -40,11 +38,9 @@ export async function signup(form: FormData) {
     },
   });
   if (error)
-    redirect(
-      "/signup?message=Unable+to+create+an+account.+Check+your+details+and+try+again.",
-    );
+    redirect("/signup?message=signup");
   if (!result.session)
-    redirect("/login?message=Check+your+email+to+confirm+your+account.");
+    redirect("/login?message=confirm");
   revalidatePath("/", "layout");
   redirect("/");
 }
@@ -61,6 +57,6 @@ export async function signInWithGoogle() {
     },
   });
   if (error || !data.url)
-    redirect("/login?message=Google+sign-in+is+unavailable.+Try+again+later.");
+    redirect("/login?message=google");
   redirect(data.url);
 }
