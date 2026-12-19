@@ -275,15 +275,17 @@ export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson |
     ) {
       throw new LessonError(lessonIssues.shortest);
     }
+    // Explicit drawing and narration-preservation requests take precedence
+    // over a prepared correction, even when their labels mention the science.
+    const art = drawingChange(parent, request.prompt, target);
+    if (art === "unsupported") throw new LessonError(lessonIssues.drawing);
+    if (art === "same") throw new LessonError(lessonIssues.sameDrawing);
+    if (art) return art;
     const correction = target === null && moonCorrection(parent, request.prompt, request.duration);
     if (correction) {
       if (JSON.stringify(correction.scenes) === JSON.stringify(parent.scenes)) throw new LessonError(lessonIssues.sameDrawing);
       return correction;
     }
-    const art = drawingChange(parent, request.prompt, target);
-    if (art === "unsupported") throw new LessonError(lessonIssues.drawing);
-    if (art === "same") throw new LessonError(lessonIssues.sameDrawing);
-    if (art) return art;
     const reference = referenceRevision(parent, request.prompt);
     if (reference) {
       if (JSON.stringify(reference.scenes) === JSON.stringify(parent.scenes))

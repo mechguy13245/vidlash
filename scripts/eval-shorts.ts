@@ -46,16 +46,9 @@ type Draft = {
 if (values.captions && values.captions !== "rotate" && !CAPTION_STYLES.some((s) => s === values.captions)) {
   throw Error("Use --captions pop, marker, classic or rotate");
 }
-const styleFor = (id: string) =>
+const styleFor = (index: number) =>
   values.captions === "rotate"
-    ? CAPTION_STYLES[
-        (Math.max(
-          0,
-          suite.findIndex(([key]) => key === id),
-        ) +
-          1) %
-          CAPTION_STYLES.length
-      ]
+    ? CAPTION_STYLES[index % CAPTION_STYLES.length]
     : normalizeCaptionStyle(values.captions);
 const selected = values.only?.split(",");
 const suite = shortsCases.filter(([id]) => !selected || selected.includes(id));
@@ -112,7 +105,7 @@ function prepared() {
   return items;
 }
 
-async function assess({ id, prompt, duration, lesson, error }: Draft, temp: string) {
+async function assess({ id, prompt, duration, lesson, error }: Draft, temp: string, captionStyle: ReturnType<typeof styleFor>) {
   const expectation = suite.find(([key]) => key === id)?.[3];
   const clarify = id === "missing" || id === "conflict";
   const declined = id === "missing"
@@ -135,7 +128,7 @@ async function assess({ id, prompt, duration, lesson, error }: Draft, temp: stri
   );
   if (cues && cues.map((cue) => cue.text).join(" ") !== transcript) failures.push(id + " caption mismatch");
   const pages = voices?.flatMap((voice) =>
-    captionPages(voice, styleFor(id)).map((page) => ({
+    captionPages(voice, captionStyle).map((page) => ({
       text: page.tokens.map((token) => token.text).join(" "),
       seconds: (page.end - page.start) / FPS,
     })),
@@ -197,7 +190,7 @@ async function assess({ id, prompt, duration, lesson, error }: Draft, temp: stri
     steps,
     firstChanges,
     motion: shots?.map((shot) => shot?.kind ?? "layers"),
-    captionStyle: voices ? styleFor(id) : undefined,
+    captionStyle: voices ? captionStyle : undefined,
     speech,
     warnings,
     opening: scenes[0]?.narration,
@@ -222,13 +215,14 @@ async function main() {
   const temp = await mkdtemp(path.join(tmpdir(), "vidlash-eval-"));
   const results = [];
   try {
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
+      const captionStyle = styleFor(index);
       const trace = await beginTrace("shorts.evaluate", { seconds: item.duration, caseId: item.id });
       if (values.trace && !trace) throw Error("No Mastra trace. Use the eval:traced command.");
       const before = failures.length;
       trace?.phase("evaluate");
       try {
-        const result = await assess(item, temp);
+        const result = await assess(item, temp, captionStyle);
         results.push(result);
         if (values.render && item.lesson) {
           const dir = path.join(out, item.id);
@@ -239,7 +233,7 @@ async function main() {
             async () => {},
             item.duration,
             undefined,
-            styleFor(item.id),
+            captionStyle,
           );
           await writeFile(
             path.join(dir, "transcript.txt"),
@@ -280,6 +274,7 @@ async function main() {
     flagged: videos.filter((r) => r.warnings?.length).length,
     ...(values.speech || values.render
       ? {
+          captionStyles: Object.fromEntries(CAPTION_STYLES.map(style => [style, videos.filter(r => r.captionStyle === style).length])),
           cues: videos.reduce((sum, r) => sum + (r.speech?.cues ?? 0), 0),
           pages: videos.reduce((sum, r) => sum + (r.speech?.pages ?? 0), 0),
           fastPages: videos.reduce((sum, r) => sum + (r.speech?.fastPages.length ?? 0), 0),

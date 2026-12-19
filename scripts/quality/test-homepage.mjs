@@ -123,7 +123,7 @@ async function check(page, mobile) {
   assert.equal(posts[1].duration, 60);
   assert.equal(posts[1].captionStyle, "classic");
   await question.fill("¿Por qué flotan los barcos? Explícalo en español.");
-  await page.getByText(/captions follow the script. Spanish text requested. Voice tuned for English/).waitFor();
+  await page.getByText(/captions follow the script. Spanish narration and captions requested/).waitFor();
   assert(!(await page.locator("main").innerText()).includes("English narration and captions"));
   await question.fill("A");
   assert(await button("Make video").isDisabled());

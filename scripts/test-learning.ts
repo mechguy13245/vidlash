@@ -51,6 +51,19 @@ assert.match(read(sky), /horizon[\s\S]+reflects[\s\S]+stands out/);
 assert.equal(sky.sources.length, 1);
 const correction = "The Moon does not stay up all day. Explain that we see reflected sunlight when the Moon is above our horizon. Draw the Sun, Earth and Moon, not a list of words.";
 assert.deepEqual(from(correction, undefined, from("Daytime Moon Mystery", "The Moon stays up all day.")), sky);
+const moonScript = "The Moon can be above our horizon during the day.\nSunlight reflects from the Moon toward our eyes.";
+const suppliedMoon = from("A daytime Moon", moonScript);
+for (const ask of [
+  "Draw the Moon above the horizon and explain reflected sunlight in the picture. Keep the original script unchanged.",
+  "Draw the Moon above the horizon and explain reflected sunlight in the picture. Do not rewrite my narration.",
+]) {
+  const pictureEdit = from(ask, undefined, suppliedMoon);
+  assert.equal(read(pictureEdit), moonScript);
+  assert.equal(pictureEdit.mode, "notes");
+  assert.deepEqual(pictureEdit.scenes[0], suppliedMoon.scenes[0]);
+  assert.deepEqual(pictureEdit.scenes[1], { ...suppliedMoon.scenes[1], visual: "moon|en|horizon" });
+  assert.throws(() => from(ask, undefined, pictureEdit), { message: lessonIssues.sameDrawing });
+}
 assert.throws(() => from(daytime + " Explain its changing distance from Earth."), /Custom questions/);
 const spanish = from("¿Por qué flotan los barcos? Explícalo en español.");
 assert.match(read(spanish), /en reposo, el empuje equilibra su peso/);

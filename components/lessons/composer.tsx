@@ -209,7 +209,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
             <span>
               {useNotes ? `${draft.notes?.length} / 2,000 characters` : `${draft.duration} sec target`}
               {" · "}{captionName(draft.captionStyle)} follow the script.{" "}
-              {spanish && "Spanish text requested. "}Voice tuned for English.{" "}
+              {spanish ? "Spanish narration and captions requested." : "English or Spanish narration follows your script."}{" "}
             </span>
           )}
           <span role="status">
