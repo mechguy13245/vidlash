@@ -9,9 +9,11 @@ export async function GET(request: NextRequest) {
     const { auth } = await createClient();
     confirmed = await confirmEmail(request.nextUrl.searchParams, auth);
   } catch {
-    // A failed exchange must not put a code, token or provider error in logs.
+    // Callback values and provider errors can contain credentials.
   }
-  return NextResponse.redirect(new URL(confirmed ? "/account" : "/error", home), {
+  const destination = new URL(confirmed ? "/account" : "/error", home);
+  destination.hash = "#";
+  return NextResponse.redirect(destination, {
     status: 303,
     headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
   });

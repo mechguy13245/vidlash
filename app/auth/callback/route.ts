@@ -1,20 +1,25 @@
 import { type NextRequest, NextResponse } from "next/server";
+import { callbackDestination } from "@/lib/supabase/redirect";
 import { createClient } from "@/lib/supabase/server";
 
-// Google (OAuth) sign-in returns here with a one-time code.
 export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const code = searchParams.get("code");
+  const query = request.nextUrl.searchParams;
   const home = new URL("/", process.env.NEXT_PUBLIC_SITE_URL || request.url);
-  const next = searchParams.get("next") ?? "/";
-  // Check the browser-normalized origin, including backslash and whitespace normalization.
-  const target = next.startsWith("/") && URL.canParse(next, home) ? new URL(next, home) : home;
-  const safeNext = target.origin === home.origin && !target.username && !target.password ? target : home;
-
-  if (code) {
-    const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(safeNext);
+  const code = query.get("code");
+  let destination = new URL("/login", home);
+  destination.searchParams.set("message", "cancelled");
+  if (code && query.getAll("code").length === 1 && !query.has("error") && !query.has("error_code")) {
+    try {
+      const supabase = await createClient();
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (!error) destination = callbackDestination(query.get("next"), home);
+    } catch {
+      // Keep callback values and provider errors out of logs and redirect URLs.
+    }
   }
-  return NextResponse.redirect(new URL("/login?message=cancelled", home));
+  destination.hash = "#";
+  return NextResponse.redirect(destination, {
+    status: 303,
+    headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
 }

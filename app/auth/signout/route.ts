@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
     failed = true;
   }
   revalidatePath("/", "layout");
-  const destination = new URL("/login", req.url);
+  const destination = new URL("/login", site);
   if (failed) destination.searchParams.set("message", "signout");
   return NextResponse.redirect(destination, {
     status: 303,

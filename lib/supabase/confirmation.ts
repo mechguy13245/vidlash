@@ -2,8 +2,7 @@ import type { EmailOtpType, SupabaseClient } from "@supabase/supabase-js";
 
 const types = new Set<EmailOtpType>(["signup", "invite", "magiclink", "recovery", "email_change", "email"]);
 
-// Existing VidLash emails carry the token hash. Supabase's standard confirmation
-// link can instead return a PKCE code bound to this app's verifier cookie.
+// Support existing token-hash emails and standard links returning a PKCE code.
 export async function confirmEmail(
   query: URLSearchParams,
   auth: Pick<SupabaseClient["auth"], "verifyOtp" | "exchangeCodeForSession">,
