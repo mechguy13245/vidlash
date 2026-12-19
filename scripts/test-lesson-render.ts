@@ -176,6 +176,17 @@ async function checkRestyle(root: string) {
 }
 
 async function main() {
+  // Both npm entry points promise local rendering, even when launched from
+  // a shell previously configured for a connected application.
+  Object.assign(process.env, {
+    VIDLASH_OFFLINE: "1",
+    VIDLASH_AI_LIVE: "0",
+    VIDLASH_AI_MOCK: "1",
+    VIDLASH_MEDIA_LIVE: "0",
+    VIDLASH_LESSON_VOICE: "",
+    VIDLASH_NARRATION_DIR: "",
+    VIDLASH_TRACE_EXPORT: "",
+  });
   const root = await mkdtemp(path.join(tmpdir(), "vidlash-test-"));
   console.log(root);
   if (process.argv[2] === "--script") return checkScript(root);
