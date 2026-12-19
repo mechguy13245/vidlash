@@ -244,7 +244,7 @@ Use the same clarity as Stop and remove. Name the selected video and tell me tha
 
 ## Changes since the walkthrough
 
-The [credit and export update](../credits-and-plans.md) replaces the estimates and staged charges seen during these tests. The app labels transcript downloads explicitly, gives exported files version-specific IDs, shows expiry at the result and suppresses the Studio download action for stale previews. The learning quality findings still need separate work.
+The [credit and export update](../credits-and-plans.md) replaces the estimates and staged charges seen during these tests. The [fix and verification record](ux-fixes-verification.md) maps all 28 findings to the current implementation, including corrected pizza/Moon/boat examples, narration-preserving drawing edits and browser recovery. Custom artwork and independent verification of arbitrary generated claims remain broader limits. The observations above describe the original build and are retained as regression cases.
 
 ## What worked
 

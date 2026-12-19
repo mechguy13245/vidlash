@@ -1,109 +1,53 @@
-# Generation backend
+# VidLash backend
 
-The script and scene pipeline from `../docs/ai-script-storyboard-agent-research.md`, built on the Claude API, Inngest and Supabase Postgres.
+## Default local server
 
-## Run it locally
+`npm run dev` and `npm run start:offline` launch Next on loopback. Both block the connected database and provider paths. The main composer and the advanced studio work without an Inngest daemon. The production-mode rehearsal uses `npm run build:offline` before `npm run start:offline`. Keep build and start modes paired so client-side configuration matches the server.
 
-```sh
-npm run dev           # app on http://localhost:3001
-npm run inngest:dev   # job runner + dashboard on http://localhost:8288
-```
+The local creator needs one persistent Node 22 host with a private, writable directory, an installed speech engine, SQLite and the Remotion FFmpeg binaries. Set `VIDLASH_DATA_DIR` to a directory outside the web root on that host. The default is `.vidlash/`. Avoid ephemeral or multi-host deployments for this implementation. A separate Next process pointing at the same local disk shares the queue lease. The studio's local ledger and draft run records only exist in memory.
 
-`INNGEST_DEV=1` must be in `.env`. Check what is live with `GET /api/health`.
+## Lesson API
 
-Every provider is optional. Without a key, that part runs on a mock and the studio header says so:
-
-| Key | Turns on | Mock without it |
-|---|---|---|
-| `ANTHROPIC_API_KEY` (or `ant auth login`) | All agents (Claude) | Deterministic scripts that pass the lint |
-| `ELEVENLABS_API_KEY` + `ELEVENLABS_VOICE_*` | Real voice with word timings | Estimated word timings, no audio |
-| `FAL_KEY` | Scene images | Frames from the example Shorts |
-| `DATABASE_URL` (real password) | Postgres storage | In-memory store, lost on restart |
-| `CLOUDINARY_*` | Permanent storage for generated media | Provider URLs (they expire) |
-
-Before using Postgres, apply the migration: `npm run db:migrate` (adds `projects`, `pipeline_runs`, `llm_calls`).
-
-## Pipeline (Inngest function `script-pipeline`)
-
-Each stage is a memoized, retryable Inngest step. Code is in `lib/ai/agents/`.
-
-1. **Ground**: Sonnet 5.5 with web search (up to 5 searches) writes research notes, then a structured fact sheet of atomic claims. Only claims whose URL was actually retrieved are kept.
-2. **Angles**: 5–8 deliberately different angles, with typicality estimates; one is chosen.
-3. **Hooks**: 12 candidates across at least four formulas.
-4. **Judge**: a pass/fail rubric (7 criteria, reason before verdict) on every hook. The top 5 are then compared pairwise in both orders, and a win counts only when both orders agree.
-5. **Hook choice**: with `hookChoice: "user"` the run pauses (`awaiting_input`) until `POST /api/runs/:id/hook`. It auto-picks the top hook after 24 h. The canvas uses `"auto"` for now.
-6. **Write**: Opus 5.5 at high effort, with a cached prefix (role, rules, character bible, tone bible, annotated examples) and per-scene word budgets.
-7. **Lint → critique → rewrite**: code checks run first (word budgets, banned phrases, digits in dialogue, emphasis words, unsourced on-screen numbers, unknown claims, exit hooks, reading grade). Only on failure does one critique and a targeted rewrite of the failing scenes follow.
-8. **Verify**: every factual assertion is mapped to a claim. Scenes with unsupported or overstated claims are rewritten.
-9. **Storyboard**: shot, camera, emotion, cue word, energy and voice tag per scene. Image prompts are assembled in code from frozen style and character blocks (`renderPrompt`).
-
-Models per stage are in `lib/ai/models.ts`. Override with `VIDLASH_MODEL_<STAGE>`, for example `VIDLASH_MODEL_WRITER=claude-sonnet-5-5`. Every call's tokens and cost go to `llm_calls` and add up on the run (`costUsd`).
-
-## Assets job (Inngest function `asset-generation`) and final video job (`video-generation`)
-
-Product flow (`../docs/build-plan.md` §10): the user gets the script, edits it, picks a character, then presses **Generate assets**. That approves the script and character. Each character has a fixed voice, chosen on the server. When every scene has its assets, **Make my video** renders them.
-
-**No lip-sync.** Characters appear as images with light motion. No avatar or talking-head models are used anywhere.
-
-**Assets** (`POST /api/assets`):
-
-1. **Voice**: every scene in parallel, using ElevenLabs with word timestamps. Audio is uploaded to Cloudinary.
-2. **Visuals**: one image per scene in parallel, using the fal queue polled with durable sleeps. The prompt is built from the storyboard and the character's frozen descriptor.
-
-Each asset stores a `voiceKey` (line + voice) and an `imageKey` (visual + storyboard row + character), from `lib/canvas/assets.ts`, which the canvas and the server both use. When `fromRunId` names the project's last finished assets run, only scenes whose key changed are re-made and charged; the rest are kept. `redoImages` + `mode: "only-redo"` re-makes one scene's image (1 credit). Nothing changed returns 200 `{unchanged: true}` and charges nothing.
-
-**Final video** (`POST /api/videos`): takes `assetsRunId` and the current script. It refuses with 409 `assets_outdated` if any scene's line, visual or the character changed since the assets were made, then charges the render (1 credit) and renders.
-
-3. **Render**: Remotion. The composition `Explainer` lives in `remotion/` (`npm run remotion:studio` to preview it). Each scene is 1080×1920 at 30 fps:
-   - a slow push-in, plus a gentle bob on character shots;
-   - the scene's voice;
-   - captions: 2–6 words per page, the spoken word in yellow with a small pop, the scene's keyword in brand red;
-   - the hook's on-screen text from frame one.
-
-   Where it renders (`lib/media/render.ts`):
-   - **On Vercel**: in a Vercel Sandbox (`@remotion/vercel`). The job starts a detached render, checks it every 10 s with short Inngest steps, then copies the MP4 from Vercel Blob to Cloudinary and deletes the Blob file and the sandbox. Needs a Blob store connected to the project (`BLOB_READ_WRITE_TOKEN`; the store is private, so the job downloads the MP4 with the token before uploading it to Cloudinary). Sandbox signs in with the project's OIDC token automatically. Hobby includes 5 active-CPU hours of Sandbox a month.
-   - **Locally**: `@remotion/renderer` renders on this machine (it downloads a headless Chrome on first use).
-
-   `npm run build` builds the Remotion bundle into `remotion-build/` first; the Inngest function ships it and copies it into the sandbox. `@vercel/sandbox` is pinned to 1.6.0, the version `@remotion/vercel` is built against (5.x changed `Sandbox.get`). All `remotion` and `@remotion/*` packages must stay on the same exact version.
-
-The font is Archivo Black (`remotion/public/fonts`, SIL OFL). Remotion is free for companies of up to 3 people; set `REMOTION_LICENSE_KEY` once a licence is needed. **Verify the fal image model ids and their input fields** against fal's catalogue before launch.
-
-## API
-
-| Route | Does |
+| Endpoint | Behavior |
 |---|---|
-| `POST /api/scripts` | `{projectId, brief, character, voice, hookChoice}` → `{runId}` (202) |
-| `GET /api/runs/:id` | Status, stage, progress, output, error, cost |
-| `POST /api/runs/:id/hook` | `{hookId, spoken?}` resumes a paused run |
-| `POST /api/assets` | `{projectId, character, scenes, fromRunId?, redoImages?, mode?}` → `{runId, charged, voices, images}` (202), or `{unchanged: true}` (200). Output: `{scenes: SceneAsset[]}` |
-| `POST /api/videos` | `{projectId, assetsRunId, captionStyle, scenes}` → `{runId}`. 409 if the assets are out of date. When the run is done, its output has `videoUrl` |
-| `GET /api/plans` | Public. Credit packs from `credit_plans`, `usdPerCredit`, credit costs per step, `checkoutAvailable` |
-| `GET /api/credits` | The user's balance and last 20 ledger rows. The first call grants the welcome credits |
-| `POST /api/credits/checkout` | `{planId}`. Validates the plan, then returns 501 `checkout_unavailable` until a crypto provider is chosen |
-| `POST /api/scenes/rewrite` | Rewrites one scene's text inline (same id, beat and budget) |
-| `GET /api/health` | Which providers are live or mocked |
-| `/api/inngest` | Inngest serve endpoint |
+| GET /api/lessons | Initializes the browser session. Returns owned jobs, whether a writer is available and the examples. |
+| POST /api/lessons | Accepts a client UUID `id`, a `prompt` of 2–1,000 characters, `duration` of 30 or 60 and optional `notes` or `parentId`. Notes supply exact spoken text. A parent creates a separate revision. A successful start costs 30 credits. |
+| GET /api/lessons/{id} | Returns status, current stage, progress and available script information. |
+| PATCH /api/lessons/{id} | Replaces optional feedback on an owned, completed video. The only field is `feedback`, with value `helpful`, `unclear`, `inaccurate` or null to remove it. |
+| DELETE /api/lessons/{id}?cancel=1 | Stops and removes a queued or active job. A render finishing first returns 409. |
+| DELETE /api/lessons/{id} | Removes a finished video and its local artifacts. Other versions are independent. |
+| GET or HEAD /api/lessons/{id}/{file} | Serves only a watermarked preview at video.mp4, or poster.jpg. A single byte range supports seeking. Direct transcript and caption requests return 404. |
+| POST /api/exports | Requires an active paid month, sufficient credits and ownership. Returns video.mp4 for 20 credits, or transcript.txt / captions.vtt for 1 credit each. Retain the idempotency key on a failed response. |
+| GET /api/examples/{index} | Public preview of illustration 0 through 3. |
+| GET /api/health | Returns effective writer, media, storage and worker modes. |
 
-In production every route needs a Supabase session. Under `next dev` an anonymous owner is allowed.
+Offline requests use an HTTP-only same-site browser cookie; the local database stores its digest. Keep the cookie on subsequent requests, including media requests. Treat a shared browser profile as shared access. Closing a tab leaves the cookie intact. Sign-out clears the browser token, and the local library has no recovery link after that token is lost. Connected creation and exports instead require the authenticated account and keep its jobs in the separate accounts directory. Signing in again as that same account restores access until expiry. Configure a correct HTTPS `NEXT_PUBLIC_SITE_URL` for a connected site.
 
-## Not built yet
+Reuse the submitted UUID when a response is lost. Repeating a request returns the existing record. Reusing the same ID for different content returns 409. A different browser cannot read or revise that job. Invalid input returns 400 or 422 and never starts a render. Missing files, expired records and foreign jobs return 404. The request body limit is 24,000 bytes. The queue admits three active jobs per library, ten overall, and up to 30 starts per library or 120 overall in an hour. A busy queue returns 429. These local limits do not provide identity-based abuse protection for a public service.
 
-- Background music (the toggle was removed until there are licensed tracks).
-- Measure a 60 s render in Vercel Sandbox (time and CPU) to know how many videos the Hobby allowance covers.
-- Server-side credits ledger: credits are still client-side placeholders.
-- Per-user rate limits.
-- A hook-picker UI.
-- Realtime updates: the canvas polls.
-- The evaluation set and scorers from the research report.
+## Rendering and retention
 
-## Credits
+1. The author handles exact scripts, worked comparisons, sample and sourced lessons before calling the [local writer](ai-setup.md). The optional chat endpoint accepts loopback HTTP only, receives no provider key and cannot redirect. MLX runs in an isolated Python child with offline mode set. Model output supplies text and diagram labels. The renderer draws from local shapes and never executes model code.
+2. The worker claims the oldest job inside a SQLite transaction. Heartbeats renew the lease every 15 seconds. Each attempt writes to a fresh private directory. The lease becomes stale after 90 seconds. After two interrupted attempts the job enters a failed state. A cancelled worker drains to its next checkpoint and cannot publish a partial result.
+3. The renderer records one voice clip per scene. It can reuse a matching clip from an owned parent, including the same effective speech settings. It estimates phrase boundaries from recorded audio, builds illustrations and captions, then encodes H.264 and AAC. The final probe checks dimensions, frame rate and audio/video agreement before the status becomes ready.
+4. Reads and submissions wake the worker. The local launchers also set `VIDLASH_WORKER=1` for startup recovery and a sweep every 30 seconds. Stored jobs expire after seven days. An offline server cannot run cleanup until restarted. The time limit covers the working library, including cached audio. Downloaded copies and explicit test exports remain with their recipients.
 
-Pricing lives in `lib/billing/pricing.ts`, which both the server and the client use. It sets 1 credit = $0.10 and roughly 2× provider cost (see `../docs/build-plan.md` §10). A script costs 12 credits. A video costs 2 per scene plus 1 for the render, so a 60 s video is 25 credits in total.
+The optimized build checks every production file trace for private job data. Run `npm run test:privacy` after any custom build. Never publish the working directory or copy the development database into an app image.
 
-- **Ledger:** `credit_ledger` is the only source of truth, and the balance is the sum of `delta`. Every row has a unique idempotency key: `grant:signup:<user>`, `spend:<runId>`, `refund:<runId>`, and later `purchase:<id>`. Retries therefore never charge, refund or grant twice.
-- **Charging:** `/api/scripts` and `/api/videos` create the run, then charge it. Postgres takes a per-user advisory lock so the balance can't go negative. Without enough credits the route answers 402 with `code: "insufficient_credits"`, and the studio opens the credit screen.
-- **Refunds:** a failed run is refunded in the Inngest `onFailure` handler before the run is marked failed. A job that can't be queued is refunded at once.
-- **Packs:** the three packs are seeded in `drizzle/0003_credits.sql` ($1,000 / $5,000 / $10,000). `credit_purchases` is ready for checkout. When the provider exists, checkout creates a pending purchase and the provider's webhook marks it paid and adds the ledger row.
-- **Welcome credits:** `STARTING_CREDITS` (50) are granted on the first balance read.
+For a backup, stop writes or use a SQLite-consistent backup method. Include the private artifact directories. Keep backups under the same privacy and retention controls as the app. For a local rollback, stop admission, let active encodes finish, preserve the directory, restore the prior application build, then check an existing download and make a fresh sample before resuming.
 
-The client's balance is only a display copy. It refreshes from `GET /api/credits` on load and after every run.
+## Optional advanced studio
+
+The canvas uses `POST /api/scripts`, `POST /api/assets`, `POST /api/videos`, `POST /api/scenes/rewrite` and `GET /api/runs/{id}`. The client generates an `Idempotency-Key` per billable action and retains it through retries. The server scopes each key to owner, project and job kind. A conflicting body returns 409. API callers omitting the header create an independent action per submission.
+
+- A script takes the project UUID, brief, character and voice. Local mode calls the lesson author and produces editable scenes. Only the connected script worker uses the research, hook selection, writing, critique, verification and storyboard pipeline. See `lib/inngest/functions.ts` for stage order.
+- Asset requests carry the character, ordered scenes and optionally the script run, prior asset run, requested remakes and displayed cost. Voice keys include dialogue, voice, speed and direction. Image keys follow the visual inputs. A stale quote or outdated revision can be rejected before charging.
+- Video requests must include character, project, current assets run, script run when available, ordered scenes and caption style. Local exports use the private library. Remote exports use Remotion and the configured provider storage. The local preview estimates timing. The final local MP4 uses real system speech.
+- `GET /api/credits` shows the ledger, current balance and paid entitlement. An initial grant provides 30 credits. Checkout is disabled until a payment gateway is integrated. Only an offline instance explicitly launched with `VIDLASH_TEST_BILLING=1` can simulate a paid month; the regular launcher does not enable it.
+- Both creators charge 30 credits to start an idea or revision. Studio assets and preview renders are included. MP4 exports cost 20 credits and text exports cost 1 credit each, with an active paid plan required. Failed work is refunded using a per-run key; queued lesson cancellations are also refunded. See [credits and plans](credits-and-plans.md) for retry, expiry and renewal rules.
+
+## Connected configuration
+
+This is a separate deployment path that can incur costs. Use `npm run dev:connected` for an intentionally configured workspace. The legacy connected worker uses `npm run inngest:dev` with `INNGEST_DEV=1`. A hosted worker needs its own event and signing keys. Only migrate an authorized Postgres target. A connected deployment also needs Supabase authentication, the correct site URL and durable private storage for the main creator.
+
+The connected studio checks for enabled AI and media, an Anthropic key, ElevenLabs, fal and all three Cloudinary settings. Neither credentials alone nor a model override enables those providers. `VIDLASH_OFFLINE=1` blocks both live switches and forces memory storage for the studio. `VIDLASH_AI_MOCK=1` overrides `VIDLASH_AI_LIVE=1`. The sandbox path additionally needs Vercel authentication and a Blob token. `npm run build` prepares the Remotion bundle for connected rendering. Use separate staging evidence before relying on hosted auth, payments, providers, storage policies or real-account refunds.

@@ -1,114 +1,63 @@
-# VidLash Studio
+# VidLash
 
-VidLash turns any topic into a 30–60 second vertical explainer video taught by a character. The studio is a node canvas: Topic → Script → Character & voice → one node per scene → Render & export. See `../docs/build-plan.md` (outside this repo) for the full plan.
+Ask a question or paste a script at [localhost:3001](http://localhost:3001). VidLash makes a narrated vertical MP4 with illustrations, captions and a transcript. Pick a target of 30 or 60 seconds for a question. A supplied script sets its own length. Actual duration follows the recorded speech.
 
-## Studio frontend (current state)
+## Run the local preview app
 
-- **Demo mode:** every AI step is simulated by `lib/canvas/mock-engine.ts`, which has the same shape as the planned Mastra agents and the scene workflow. No model or paid API is called.
-- **Canvas:** React Flow (`@xyflow/react` v13) with fixed left-to-right edges. Node positions and the whole project are saved in localStorage (`vidlash-canvas-v1`) through a Zustand store (`lib/canvas/store.ts`).
-- **Scene regeneration:** each scene stores a hash of its inputs (dialogue, visual cue, character and voice). If the inputs change, only that scene is marked out of date and needs regenerating.
-- **Hybrid lip-sync:** only the hook and the outro get a talking clip. Credit costs in `lib/canvas/presets.ts` are placeholders until the Milestone 0 cost measurements.
-- **Previews:** the voice preview uses the browser's speech engine. The export node's preview player is a stand-in for the Remotion Player. MP4 rendering is not connected yet.
-- **Legacy code removed:** the earlier browser-only studio (`components/studio`, `lib/studio`) has been deleted. Its old styles still live in `app/globals.css` and can be pruned later.
-
-### Frontend structure
-
-- `components/canvas/canvas-app.tsx`: canvas, top bar, toast.
-- `components/canvas/*-node.tsx`: the five node types.
-- `components/canvas/preview-player.tsx`: 9:16 preview with word-by-word captions.
-- `components/canvas/canvas.css`: canvas styles (`vc-` prefix).
-- `lib/canvas/`: types, presets, store, and the mock engine.
-- `components/ui/`: shadcn-style UI components. `auth-section-2.tsx` is the sign-in and sign-up page (`/login`, `/signup`), with Google sign-in and email/password.
-
-### Styling
-
-`app/globals.css` loads Tailwind v4's theme and utilities but **not** Preflight, so the existing pages keep their look. The original global styles are in `app/legacy.css`, imported into a `legacy` layer below Tailwind utilities, so Tailwind classes win in new components. shadcn's CLI hasn't been run; running `shadcn init` would rewrite `globals.css` and add Preflight, so review its changes first.
-- `public/studio/`: sample Unsplash photos used as placeholder scene visuals.
-
-## Existing Supabase setup
-
-Next.js App Router, TypeScript, Supabase Auth and Storage, and Drizzle ORM with PostgreSQL.
-
-Adapted from the official [Supabase Next.js user-management tutorial](https://supabase.com/docs/guides/getting-started/tutorials/with-nextjs).
-
-## Run
-
-Requires Node.js 22.
+Use Node 22.23 or another Node 22 release with built-in SQLite enabled. The tested environment is an Apple silicon Mac with the Samantha system voice. On Linux the renderer expects `espeak-ng` on PATH or `VIDLASH_ESPEAK_PATH`. FFmpeg and FFprobe come from the installed Remotion renderer. The Mac installer uses Python 3, uv and curl.
 
 ```sh
 npm ci
+npm run setup:writer
 npm run dev
 ```
 
-Open [localhost:3001](http://localhost:3001). If that port is busy, use `npx next dev --port 3002`.
+The one-time writer setup retrieves pinned MLX packages and about 6 GB of model weights. Allow at least 13 GB of free space for installation. The download resumes completed chunks and verifies the weight digests before activation. On a smaller machine, `npm run setup:writer -- --small` installs a lighter model with weaker results. No API key is needed. After setup the default app generates on this computer.
 
-## Environment
+You can skip model installation to use the four illustrated examples, 20 additional sourced lessons, supported fraction and pizza subtraction questions, and your own narration. On another host, set both `VIDLASH_CHAT_URL` and `VIDLASH_CHAT_MODEL` to a local OpenAI-compatible chat completion endpoint and its loaded model. Only loopback HTTP is accepted. This is a server setting. Choose a local engine if questions must stay on the machine.
 
-The supplied project URL, publishable key, and server-only secret key are saved in the Git-ignored `.env`. The browser uses only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. The secret key is stored as `SUPABASE_SECRET_KEY` and is available for future server-side integrations.
+- Start with **What makes bread rise?** for a curated lesson. Open **20 more topics with sources** for science, history and practical skills.
+- Try **Which is larger, three quarters or two thirds?** for a worked comparison. The calculator supports positive proper fractions with denominators through 20. When the common denominator exceeds 60, the bars retain their original cuts and the equations show the equivalent fractions. Other questions go to the writer.
+- Try **How does a bicycle change gears? Explain it to a beginner.** for a newly written lesson. Generated narration and diagrams can contain errors. Read the transcript and check claims before sharing. VidLash labels a matched prepared lesson. When the writer uses a related lesson for background, its reading links appear beside the result.
+- Use **Use my script** to control every spoken word. Separate scenes with paragraph breaks. English and Spanish system narration are supported, with up to 2,000 characters.
+- Ask for a change such as **Explain scene 2 using a different example.** You can also edit the transcript and submit it directly. Versions remain playable separately.
+- Open **My videos** to return after a reload. Local videos stay in the browser library for seven days; clearing the site cookie ends that local access. Exporting an MP4, transcript or WebVTT requires an active paid plan and credits. Stop a running job from its progress screen. Delete completed videos from the library without deleting other versions.
 
-`DATABASE_URL` uses the supplied shared transaction pooler. Replace `[YOUR-PASSWORD]` with the database password, URL-encoding special characters in the password. A Supabase API secret key is separate from the Postgres password.
+## Operating modes
 
-`NEXT_PUBLIC_SITE_URL` is `http://localhost:3001`. In production it is `https://app.vidlash.si`. New environments can start from `.env.example`.
+| Command | Effect |
+|---|---|
+| `npm run dev` | Local development on loopback port 3001. Paid providers and payment simulation are disabled. |
+| `npm run build:offline` then `npm run start:offline` | Optimized build and local server with the same offline configuration. |
+| `npm run try:script:offline -- "How do rainbows form?" 30` | Print a local script without starting the app. |
+| `npm run try:video:offline -- 2 60` | Write a local sample to a temporary directory and check it. Indexes run from 0 to 3. |
+| `npm run dev:connected` or `npm run build` and `npm start` | The separate configured deployment path. It can use real accounts, database and services. Review [backend configuration](docs/backend.md) first. |
 
-## Database
+The local creator works without Supabase, Inngest, Anthropic or a separate render worker. `/studio` opens the scene editor. Both flows use the same [credit policy](docs/credits-and-plans.md): 30 welcome credits, 30 per idea or revision, 20 per MP4 export and 1 per text export. Preview playback is free; clean exports require an active paid plan. Payment collection is disabled, so the regular local app cannot purchase a plan or export a master. Disposable offline test instances may explicitly enable `VIDLASH_TEST_BILLING=1` to simulate a paid month.
 
-Drizzle owns the migration history in `drizzle/`. The schema defines profiles with an existing foreign-key reference to Supabase Auth, a unique optional username, and owner-scoped row-level policies. The second migration adds the signup trigger and the private avatar bucket with per-user folder policies.
+The local Studio workspace is saved in browser storage, its ledger and run records are in memory, and its completed videos use the seven-day library. Restarting the local server resets its test ledger. Pick Pop, Marker or Classic captions before rendering. Changing only captions on a finished quick video preserves its recorded voice and creates a separately charged revision.
 
-After configuring the database password, apply the migrations:
+## Narration
 
-```sh
-npm run db:migrate
-```
+The local launcher checks `.vidlash/narration` for prepared recordings. You can also set `VIDLASH_NARRATION_DIR` in the launching shell to use a separate recording folder. The directory is excluded from deployments. Each file is a mono, 16-bit, 24 kHz PCM WAV. Its filename is the SHA-256 digest of the trimmed UTF-8 scene narration with whitespace collapsed to single spaces, followed by `.wav`. An operator can install recordings in this directory. The app never adds user recordings to the shared folder.
 
-For future schema changes:
+The offline app uses the prepared voice when every scene matches. If one or more lines change and a recording is missing, the entire video uses the system voice to keep the narrator consistent. The prepared recordings on this Mac cover all four example lessons at both lengths and the seven review walkthroughs. Reusing them needs no AWS credentials.
 
-```sh
-npm run db:generate
-npm run db:migrate
-```
+For new scripts on a connected deployment, Quick video can use ElevenLabs when `VIDLASH_LESSON_VOICE=elevenlabs`, `VIDLASH_MEDIA_LIVE=1` and `ELEVENLABS_API_KEY` are configured. Choose the voice with `ELEVENLABS_VOICE_NARRATOR` or `ELEVENLABS_VOICE_DEFAULT`. Enabling this option sends narration to ElevenLabs and can incur charges. The offline commands disable provider requests. Test the connected voice with a short script before enabling it for users.
 
-`npm run db:studio` opens Drizzle Studio when the database is configured. Transaction-pooler connections use `prepare: false`.
+## Video evaluation and tracing
 
-Server-side profile reads and writes use Drizzle and always scope access to the verified Supabase user ID. The browser uses Supabase for authentication and owner-restricted avatar uploads. Profile images are restricted to JPG, PNG, or WebP files up to 2 MB. Uploads are saved to the profile when the user presses Save profile.
+Run `npm run eval:shorts` for an offline check of the prepared videos. Follow the [Shorts evaluation protocol](docs/shorts-evals.md) to measure speech, compare new drafts or render review copies. Use the [Mastra tracing guide](mastra/README.md) to enable metadata-only tracing with `npm run start:traced` or to export evaluation scores later. Regular offline commands disable hosted tracing.
 
-## Auth configuration
-
-In the Supabase project’s Auth URL Configuration, use `http://localhost:3001` as the development Site URL and allow `http://localhost:3001/auth/confirm`. For production, set the Site URL to `https://app.vidlash.si` and allow `https://app.vidlash.si/auth/confirm`. Add `https://app.vidlash.si/**` too if Google sign-in redirects there.
-
-For the Confirm signup email template, use the supplied template in `supabase/auth/email/confirmation.html`, which points to:
-
-```text
-{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email
-```
-
-The app includes login/signup, email confirmation, protected account/profile editing, avatar upload, and sign-out. The Next.js proxy refreshes cookie-based sessions.
-
-## Checks
+## Verification
 
 ```sh
-npm run lint
-npm run typecheck
-npm run build
+npm run verify
+npm run test:render
+npm run benchmark:lessons -- --output .vidlash/benchmark/current.json
+npm run review:lessons -- --report .vidlash/benchmark/current.json
 ```
 
-The database migration needs the real Postgres password. Authenticated database and avatar flows require those migrations to be applied.
+The first command checks lint, types, offline isolation, job recovery, accounting and studio changes, then builds the app, inspects production file lists for private data and tests real HTTP requests against a temporary production-mode instance. The render matrix fully decodes ten videos and checks an eleventh caption revision for unchanged audio, captions and timing. The separate writing benchmark requires a local MLX installation and saves its progress. Its 30 prompts include common misconceptions and requests missing necessary information. Generation counts do not measure factual accuracy.
 
-## Structure
-
-- `app/login/` — password authentication.
-- `app/account/` — protected account page and Drizzle profile actions.
-- `app/auth/` — confirmation and sign-out routes.
-- `lib/supabase/` — browser/server clients and session refresh.
-- `lib/db/` — Drizzle schema and lazy server-only connection.
-- `drizzle/` — SQL migrations and snapshots.
-- `scripts/migrate.ts` — migration runner.
-
-## Shared VidLash branding
-
-The app matches the standalone `vidlash-landing` repository: warm paper `#faf7f2`, dusty rose `#ead0c9`, crimson `#c8203a`, and near-black ink `#211a17`. Archivo Black is served locally for the wordmark and display headings, with Geist for editor controls and body text. `components/brand.tsx` shares the wordmark across the studio and account routes.
-
-The welcome banner uses the same original rose film-studio artwork as the landing page (`public/studio/hero-studio.webp`). The favicon matches the landing page as well. The built-in bold caption preset uses crimson and Archivo Black in both preview and exported video. No Supabase credentials or database schema changes are involved in the branding update.
-
-## AI framework setup
-
-Mastra and LiteLLM have been initialized without sample agents or application logic. See [AI setup](docs/ai-setup.md) and [Mastra structure](mastra/README.md). Docker is required to run the separate LiteLLM gateway.
+See [writer setup](docs/ai-setup.md), the [verification record](docs/verification.md), [product plan](docs/product-plan.md), [backend guide](docs/backend.md) and [pilot protocol](docs/pilot.md).

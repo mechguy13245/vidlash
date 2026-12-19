@@ -1,0 +1,81 @@
+# UX fixes and release verification
+
+19 December 2026 · `research/educational-shorts` · Local creator and Advanced Studio
+
+This closes the implementation pass following the [28-issue user walkthrough](creator-walkthrough.md): 26 findings are fixed, and two broader content-quality findings remain partial. The audited incorrect pizza, Moon and Spanish boat examples now have corrected explanations and matching drawings. Drawing-only revisions preserve supplied narration. Both editors disclose credit costs and preserve earlier versions. The two broader limits are custom artwork coverage and verification of arbitrary generated claims; those are not solved by fixing the observed examples.
+
+## Findings and disposition
+
+| Original issue | Result |
+| --- | --- |
+| 1. Pizza changed the calculation | Exact subtraction keeps the supplied quantities. Both the visible final slices and narration end on five for eight minus three. Regression tests cover 176 subtraction examples. |
+| 2–3. Daytime Moon explanation and correction | Prepared narration includes the horizon, reflected sunlight and visibility against the sky, with reading links. Genuine correction requests still select the corrected explanation. |
+| 4. Spanish boat physics | The ship at rest has balanced forces. Spanish system narration is selected. The longer narration was shortened to fit the target without speeding speech. |
+| 5. Drawings did not teach the point | Pizza, Moon, boat and condensation examples now show their actual objects and changes. **Partial:** arbitrary custom topics can still use simple symbols or diagrams. |
+| 6. Picture edits rewrote speech | Glass and Moon drawing requests preserve supplied words. Unsupported drawings are rejected before a charge. Explicit “keep the original script” takes precedence over a prepared correction. |
+| 7. Mid-flow credit shortfall | The full start/export cost is disclosed before spending: 30 credits per idea or version, 20 per MP4, 1 per text file. Studio preview assets and rendering are included. |
+| 8. Old Studio cut looked current | Changed settings mark the player as a previous render and hide its download action until a current render is ready. |
+| 9. Unverifiable custom facts | Prepared examples include reading links; generated material clearly identifies missing sources and links to its reviewable script. **Partial:** a warning and transcript cannot independently verify an unfamiliar claim. |
+| 10. Inaccurate feedback dead end | Scene and reason carry into a correction draft. |
+| 11. No correction while rendering | A scene can be edited into a saved draft during rendering, then submitted once the original completes. |
+| 12. Examples destroyed drafts | Choosing a question retains an Undo path and preserves the prior draft. |
+| 13. Queue uncertainty | Position and “Next in line” are shown. |
+| 14. Phone lost the player | Reading position is preserved; Play from start brings the player into view. |
+| 15. Competing or truncated text | Supplied-script headings are meaningful; captions carry the full narration rather than repeating a truncated sentence under a symbol. |
+| 16. Indistinguishable copies | Versions are grouped and identified by duration, caption style, version and saved draft state. |
+| 17. Duplicate filenames | MP4, transcript and captions consistently include caption style, duration and video ID. |
+| 18. Late retention warning | Result/download controls show the expiry date and link to My videos. |
+| 19. Artwork could not be inspected | Studio shows fitted thumbnails and an enlarged artwork dialog. |
+| 20. Conflicting scene limits | The shared 2–8 scene range is used throughout Studio. |
+| 21. Style lacked caption controls | The Style panel contains the shared caption picker. |
+| 22. View video appeared inert | The prominent action starts playback when the finished player is in view. |
+| 23. AI was rejected | Two-character topics are accepted; AI has a prepared lesson. |
+| 24. Language promise mismatched output | English/Spanish narration behavior is disclosed; Spanish requests no longer show “Voice tuned for English.” |
+| 25. Caption choice hidden | The collapsed summary includes the selected style. |
+| 26. Transcript action ambiguous | File actions say Download transcript / Download captions. |
+| 27. Deleted link misleading | The unavailable message includes deletion, expiry and browser ownership as possibilities. |
+| 28. Original deletion unclear | Confirmation names the selected video and explains that other versions remain. |
+
+## Additional defects caught during final review
+
+- A Moon request mentioning both the science and “keep the script” reached the prepared correction before drawing handling. Reordered intent handling and added two explicit preservation regressions.
+- The evaluator looked for prepared IDs in the custom-question suite, so `--captions rotate` actually used Marker for all prepared lessons. It now rotates by the evaluated item index and reports coverage by style.
+- A sign-out error used a sentence while the login UI accepted only message codes. A fixed code now shows the error and an account retry link, including thrown provider failures.
+- Another open tab could retain private drafts after sign-out and re-save old Studio state. A shared session marker now clears active editors, rejects stale writes, clears restored tab drafts, and stops delayed request callbacks from restoring them. Saved account videos are retained.
+- Local review tooling could inherit connected speech settings or reuse output after an untracked source change. Offline tools now disable live providers and trace export; benchmark/review fingerprints include the recursive lesson source tree and relevant dependencies. The standalone sample-render command now also forces offline/system speech; a real render and full decode passed with conflicting paid-voice settings and all fetch calls blocked.
+
+## Verification evidence
+
+The final speech evaluation is at `.vidlash/acceptance/2026-12-19-final/evaluation-final/report.json`. It is a speech/timing evaluation, not 48 rendered MP4s.
+
+| Evaluation | Result |
+| --- | ---: |
+| Prepared lesson variants | 48/48 |
+| Scenes with visual instructions | 254/254 |
+| Pop / Marker / Classic variants | 16 / 16 / 16 |
+| Caption cues / pages | 1,065 / 1,379 |
+| Fast cues / pages | 0 / 0 |
+| Failed validations | 0 |
+| Scenes with a visual hold over three seconds | 19 |
+
+The 19 holds occur in 12 lessons and track spoken reveal cues; the longest is about 7.9 seconds. They remain pacing observations for learner review. The earlier 66.3-second Spanish boat warning cleared after the long script was shortened.
+
+The recovered completed acceptance run rendered six videos and downloaded six masters plus 12 text files. It checked full decode, H.264/AAC dimensions and timing, caption/transcript agreement, accurate debits, and free rejection of unsupported drawings. The glass visual revision changed pixels while keeping identical AAC audio, captions and scene boundaries. The earlier render matrix passed eleven exports: four examples at both lengths, one narration revision, one caption revision and one supplied script. All 4,313 decoded frames in the six-video acceptance pack passed caption-margin checks.
+
+The fresh shared-browser walkthrough used a separate local test instance. It created the pizza lesson, read its script during rendering, played scene four and inspected five visible slices, confirmed the unpaid export screen, activated a simulated Creator month, and downloaded MP4, text and VTT. The balance changed from 30 to 0 at creation, to 250 after the simulated month, and to 228 after the three downloads. A Classic caption revision cost another 30 and displayed as V2. At 360 pixels the page had no horizontal overflow. No real payment occurred.
+
+`npm run verify` passed lint, TypeScript, the complete offline regression suite, an optimized build, all 36 private-file trace checks, and the HTTP release checks. The release checks include ownership, retry/idempotency, refunds, deletion, paid export gating and concurrent credit spending. After merging production Auth commit `0764119`, all 14 Auth compatibility tests, the draft/sign-out regressions, lint, TypeScript and a new production build passed again.
+
+The two downloaded browser MP4s also passed full FFmpeg decoding as 1080 × 1920 H.264. The caption-style revision retained identical AAC audio; the exported text and WebVTT matched the script and used distinct filenames.
+
+A second shared-browser check populated real creator and Studio drafts, then sent the app's sign-out storage/BroadcastChannel notification from a disposable third tab. Both editors hid their private content and cleared storage. Full reloads restored empty editors. This verifies browser notification handling; real provider outcomes were covered separately by the sign-out route tests. A Spanish request displayed the Spanish narration/captions hint at 360 pixels without horizontal overflow.
+
+The post-merge HTTP release checks also passed, including the real Studio export and concurrent spending checks. The interrupted media run was restarted in a disposable test library and completed all nine videos: pizza, daytime Moon, Spanish boat at both lengths, original/revised glass, original/revised supplied Moon script, and AI. All nine MP4s passed full decode, H.264/AAC dimensions and timing, and transcript/WebVTT checks. The long Spanish boat finished at 60 seconds. Both drawing revisions changed pixels while retaining identical AAC, captions, scene starts and duration. The ledger matched nine 30-credit starts, nine 20-credit masters and eighteen 1-credit text files; unsupported drawing rejection was free. All 6,593 decoded frames across the nine exports also passed the caption-margin check.
+
+Reproducible evidence is under `.vidlash/acceptance/2026-12-19-final/`: `verify-2.log`, `post-merge-release-resumed.log`, `media-acceptance-resumed.log`, `evaluation-final/report.json`, `browser-downloads.log`, `browser-draft-clearing.log`, `offline-render-isolation.log`, `caption-margins-final.log` and `regular-server-check.log`. Initial failed and interrupted logs are retained separately. No export contains an existing user's material.
+
+## Release boundary
+
+Real payment collection remains disabled as requested. The ordinary local server is running on port 3001 with test purchases disabled. An HTTP check confirmed a simulated checkout is rejected with 501 and leaves the balance unchanged. Connected media providers, Cloudinary quotas/cleanup, physical phones, screen readers and actual learner comprehension require separate validation. No live media provider calls or production payment migration were part of this verification.
+
+The live restricted database audit passed in a read-only transaction. The Auth coordinator verified the deployed `0764119` confirmation path using a newly created test identity and an admin-generated link without sending mail, verified independent sessions and local-only UI sign-out, rejected a replayed link, and removed the test identity and profile. Actual Google consent and inbox delivery are separate checks and are not counted as passed here. Crawler routes and private-page indexing headers are prepared and pushed separately in commit `52878d7`; production publication and Google/email Auth checks are coordinated in the other app thread. This research branch requires a persistent worker host and must not be deployed wholesale to Vercel.
