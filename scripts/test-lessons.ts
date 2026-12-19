@@ -3,10 +3,12 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import fs, { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { mock } from "node:test";
 import type { LessonRequest } from "../lib/lessons/author";
 import type { Render } from "../lib/lessons/jobs";
 
@@ -24,33 +26,222 @@ const render: Render = async (_, dir, update) => {
   }
 };
 
+function runChild(code: string, expected = 0, ...args: string[]) {
+  const child = spawnSync(
+    process.execPath,
+    ["--conditions=react-server", "--import", "tsx", "-e", code, ...args],
+    { encoding: "utf8", timeout: 15_000 },
+  );
+  assert.equal(child.status, expected, child.stderr);
+}
+
 // Exit after persisting a progress update and a partial file. No cleanup or
 // catch runs, so a fresh process must reclaim this lease and remove its files.
 function interruptWorker() {
-  const child = spawnSync(
-    process.execPath,
-    [
-      "--conditions=react-server",
-      "--import",
-      "tsx",
-      "-e",
-      `
+  runChild(`
     const { work } = require("./lib/lessons/jobs.ts");
     work(async (_, dir, update) => {
       require("node:fs").writeFileSync(require("node:path").join(dir, "partial"), "partial");
       await update("Interrupted", 42);
       process.exit(17);
     });
-  `,
-    ],
-    { encoding: "utf8", timeout: 15_000 },
-  );
-  assert.equal(child.status, 17, child.stderr);
+  `, 17);
+}
+
+async function cleanupSuite(root: string, db: DatabaseSync) {
+  const { artifactDirectory, deleteJob, enqueue, expireJobs, getJob, listJobs, work } =
+    await import("../lib/lessons/jobs");
+  const { serveFile } = await import("../lib/lessons/serve");
+  const owner = randomUUID(),
+    other = randomUUID();
+  const video = request();
+  enqueue(owner, video);
+  enqueue(other, video);
+  let lateUpdate: Parameters<Render>[2] | undefined;
+  await work(async (...args) => {
+    lateUpdate = args[2];
+    await render(...args);
+  });
+  await work(render);
+  await assert.rejects(lateUpdate!("Too late", 90), /lease expired/);
+  const directory = artifactDirectory(owner, video.id);
+  const untouched = artifactDirectory(other, video.id);
+  const pending = (dir: string) =>
+    db.prepare("SELECT * FROM cleanup WHERE token=?").get(path.basename(dir));
+  const runningDir = () =>
+    path.join(root, String(db.prepare("SELECT token FROM lessons WHERE state='running'").get()!.token));
+  const due = () => db.exec("UPDATE cleanup SET retryAt=0");
+
+  // A failed cleanup write must roll back the logical deletion too.
+  db.exec(`CREATE TRIGGER block_cleanup BEFORE INSERT ON cleanup BEGIN
+    SELECT RAISE(ABORT, 'simulated database failure'); END`);
+  await assert.rejects(deleteJob(owner, video.id), /simulated database failure/);
+  db.exec("DROP TRIGGER block_cleanup");
+  assert.equal(artifactDirectory(owner, video.id), directory);
+  assert(existsSync(directory));
+
+  // Crash after committing a deletion and claiming the directory, before rm.
+  runChild(`
+    require("node:fs/promises").rm = () => process.exit(19);
+    require("node:module").syncBuiltinESMExports();
+    require("./lib/lessons/jobs.ts").deleteJob(process.argv[1], process.argv[2]);
+  `, 19, owner, video.id);
+  assert.deepEqual(listJobs(owner), []);
+  assert.throws(() => artifactDirectory(owner, video.id), { status: 404 });
+  assert(pending(directory)?.claim);
+  await expireJobs();
+  assert(existsSync(directory));
+  due();
+  runChild('require("./lib/lessons/worker.ts").watchQueue()');
+  assert(!pending(directory) && !existsSync(directory));
+  assert(existsSync(untouched));
+
+  // Simulate filesystem failures only for named test directories. A chmod
+  // fixture would behave differently under privileged CI users.
+  const blocked = new Set<string>();
+  const attempts = new Map<string, number>();
+  const remove = fs.rm;
+  const stub = mock.method(fs, "rm", async (...args: Parameters<typeof remove>) => {
+    const dir = String(args[0]);
+    attempts.set(dir, (attempts.get(dir) ?? 0) + 1);
+    if (blocked.has(dir)) throw new Error("private path " + dir);
+    return remove(...args);
+  });
+  syncBuiltinESMExports();
+  const log = console.error;
+  const errors: string[] = [];
+  console.error = (...args) => errors.push(args.join(" "));
+  try {
+    // A database outage after rm cannot turn a committed deletion into an
+    // API error. A later retry acknowledges the already missing directory.
+    const lostAck = enqueue(owner, request());
+    await work(render);
+    const gone = artifactDirectory(owner, lostAck.id);
+    db.exec(`CREATE TRIGGER block_ack BEFORE DELETE ON cleanup BEGIN
+      SELECT RAISE(ABORT, 'simulated acknowledgement failure'); END`);
+    await deleteJob(owner, lostAck.id);
+    db.exec("DROP TRIGGER block_ack");
+    assert(!existsSync(gone) && pending(gone));
+    due();
+    await expireJobs();
+    assert(!pending(gone));
+
+    enqueue(owner, video);
+    await work(render);
+    const deleted = artifactDirectory(owner, video.id);
+    blocked.add(deleted);
+    await deleteJob(owner, video.id);
+    assert.throws(() => getJob(owner, video.id), { status: 404 });
+    assert.equal(pending(deleted)?.failures, 1);
+    assert(Number(pending(deleted)?.retryAt) > Date.now());
+    await expireJobs();
+    assert.equal(attempts.get(deleted), 1);
+    // Five simultaneous sweeps must claim this directory only once.
+    db.exec("UPDATE cleanup SET retryAt=0, failures=12");
+    const before = Date.now();
+    await Promise.all(Array.from({ length: 5 }, expireJobs));
+    assert.equal(attempts.get(deleted), 2);
+    const retryAt = Number(pending(deleted)?.retryAt);
+    assert(retryAt >= before + 3600_000 && retryAt <= Date.now() + 3600_000);
+
+    // Reuse the same public ID. A failed removal of the first attempt must
+    // neither fail its replacement nor remove another library's video.
+    enqueue(owner, video);
+    interruptWorker();
+    const stale = runningDir();
+    blocked.add(stale);
+    db.exec("UPDATE lessons SET heartbeat=0 WHERE state='running'");
+    await work(render);
+    const replacement = artifactDirectory(owner, video.id);
+    assert(pending(stale) && existsSync(stale));
+
+    const cancelled = enqueue(owner, request());
+    interruptWorker();
+    const draining = runningDir();
+    blocked.add(draining);
+    await deleteJob(owner, cancelled.id, { cancel: true });
+    assert.throws(() => getJob(owner, cancelled.id), { status: 404 });
+    db.exec("UPDATE draining SET heartbeat=0");
+    await expireJobs();
+    assert(pending(draining) && existsSync(draining));
+    assert.equal(db.prepare("SELECT 1 FROM draining").get(), undefined);
+
+    const broken = enqueue(owner, request());
+    let failed = "";
+    await work(async (_, dir) => {
+      failed = dir;
+      blocked.add(dir);
+      throw new Error("simulated encoder failure");
+    });
+    assert.equal(getJob(owner, broken.id).status, "failed");
+    await deleteJob(owner, broken.id);
+    assert(pending(failed) && existsSync(failed));
+
+    // A job that crosses its retention boundary while running disappears
+    // from readers immediately, but the sweep must leave its live lease alone.
+    const old = enqueue(owner, request());
+    let expired = "";
+    await work(async (...args) => {
+      expired = args[1];
+      db.prepare("UPDATE lessons SET created=0 WHERE id=?").run(old.id);
+      await expireJobs();
+      await render(...args);
+    });
+    assert.throws(() => getJob(owner, old.id), { status: 404 });
+    assert.equal(db.prepare("SELECT state FROM lessons WHERE id=?").get(old.id)?.state, "done");
+    blocked.add(expired);
+    await expireJobs();
+    assert(pending(expired) && existsSync(expired));
+
+    // Even a malformed cleanup record must never remove a working video or
+    // an unrelated directory. A bad record cannot block the rest of a batch.
+    const keep = path.join(root, "unrelated");
+    await mkdir(keep);
+    for (const dir of [keep, untouched]) {
+      db.prepare("INSERT INTO cleanup(token,retryAt) VALUES(?,0)").run(path.basename(dir));
+    }
+    const retired = [...blocked];
+    blocked.clear();
+    due();
+    await expireJobs();
+    for (const dir of retired) assert(!pending(dir) && !existsSync(dir));
+    for (const dir of [keep, untouched]) {
+      assert(existsSync(dir) && pending(dir));
+      db.prepare("DELETE FROM cleanup WHERE token=?").run(path.basename(dir));
+    }
+    assert.equal(artifactDirectory(owner, video.id), replacement);
+    assert.equal(artifactDirectory(other, video.id), untouched);
+    for (const dir of [replacement, untouched]) {
+      const download = await serveFile(new Request("http://localhost/?download=1"), dir, "video.mp4", "Test");
+      assert.equal(download.status, 200);
+      assert.equal(await download.text(), "0123456789");
+    }
+    assert(errors.some((line) => line.includes("cleanup deferred")));
+    for (const detail of [root, owner, video.id, broken.id, "simulated encoder failure"]) {
+      assert(!errors.join(" ").includes(detail));
+    }
+  } finally {
+    console.error = log;
+    stub.mock.restore();
+    syncBuiltinESMExports();
+  }
+
+  // Absence is success after a crash between rm and its acknowledgement.
+  for (let i = 0; i < 17; i++) {
+    db.prepare("INSERT INTO cleanup(token,retryAt) VALUES(?,0)").run(randomUUID());
+  }
+  await expireJobs();
+  assert.equal(db.prepare("SELECT count(*) n FROM cleanup").get()?.n, 1);
+  await expireJobs();
+  assert.equal(db.prepare("SELECT 1 FROM cleanup").get(), undefined);
+  console.log("PASS transactional media cleanup, restart, disk errors, bounded retries and concurrent sweeps");
 }
 
 async function suite(root: string) {
   process.env.VIDLASH_DATA_DIR = root;
   process.env.VIDLASH_LESSON_MODEL = "off";
+  process.env.VIDLASH_CHAT_URL = "";
+  process.env.VIDLASH_TRACE_EXPORT = "";
   const { LessonError, RequestBody } = await import("../lib/lessons/author");
   const {
     artifactDirectory,
@@ -347,6 +538,8 @@ async function suite(root: string) {
       console.error = log;
     }
     console.log("PASS interrupted workers, live leases, retry exhaustion and render failures");
+
+    await cleanupSuite(root, db);
 
     // Move historical starts outside the one-hour window, without deleting
     // them. Enqueue's own pruning must admit exactly 120 more starts.

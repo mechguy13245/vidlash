@@ -33,9 +33,15 @@ function db() {
     );
     CREATE INDEX IF NOT EXISTS queue ON lessons(state, created);
     CREATE INDEX IF NOT EXISTS library ON lessons(owner, created);
+    CREATE INDEX IF NOT EXISTS attempts_by_token ON lessons(token) WHERE token IS NOT NULL;
     CREATE TABLE IF NOT EXISTS starts (owner TEXT, created INTEGER);
     CREATE INDEX IF NOT EXISTS starts_date ON starts(created);
     CREATE TABLE IF NOT EXISTS draining (token TEXT PRIMARY KEY, heartbeat INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS cleanup (
+      token TEXT PRIMARY KEY NOT NULL, retryAt INTEGER NOT NULL,
+      failures INTEGER NOT NULL DEFAULT 0, claim TEXT
+    );
+    CREATE INDEX IF NOT EXISTS cleanup_due ON cleanup(retryAt);
   `);
   connection = store;
   return store;
@@ -178,8 +184,46 @@ export function artifactDirectory(owner: string, id: string) {
   return jobDirectory(row.token);
 }
 
-function removeArtifacts(token: string) {
-  return rm(jobDirectory(token), { recursive: true, force: true, maxRetries: 3 });
+// Record the attempt directory in the same transaction that revokes it.
+// A cancelled renderer can write again before it stops. A new cleanup request
+// invalidates any earlier acknowledgement, even for the same directory.
+function queueCleanup(token: string) {
+  db().prepare("INSERT OR REPLACE INTO cleanup(token,retryAt) VALUES(?,?)").run(token, Date.now());
+}
+
+async function removeArtifacts(token: string) {
+  // Claim one directory across processes, without holding a write lock during
+  // filesystem operations. A crash leaves the claim eligible after one lease.
+  const claim = randomUUID();
+  const now = Date.now();
+  let failures = 0;
+  try {
+    const pending = db()
+      .prepare("UPDATE cleanup SET claim=?, retryAt=? WHERE token=? AND retryAt<=? RETURNING failures")
+      .get(claim, now + lease, token, now);
+    if (!pending) return;
+    failures = Number(pending.failures);
+    // Only server-generated attempt UUIDs can be removed. Fail closed on a
+    // corrupt row, including a token still in use by another video.
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(token) ||
+      db().prepare("SELECT 1 FROM lessons WHERE token=? AND state IN ('running','done')").get(token)
+    ) {
+      throw new Error("Unsafe cleanup target");
+    }
+    await rm(jobDirectory(token), { recursive: true, force: true, maxRetries: 1 });
+    db().prepare("DELETE FROM cleanup WHERE token=? AND claim=?").run(token, claim);
+  } catch {
+    const delay = Math.min(3600_000, 30_000 * 2 ** failures);
+    try {
+      db()
+        .prepare("UPDATE cleanup SET claim=NULL, failures=failures+1, retryAt=? WHERE token=? AND claim=?")
+        .run(Date.now() + delay, token, claim);
+    } catch {
+      // The original cleanup row survives even if the retry write fails.
+    }
+    console.error("[lessons] media cleanup deferred, retry scheduled");
+  }
 }
 
 export async function deleteJob(owner: string, id: string, { cancel = false } = {}) {
@@ -198,34 +242,44 @@ export async function deleteJob(owner: string, id: string, { cancel = false } = 
         .run(owner, id);
     }
     db().prepare("DELETE FROM lessons WHERE owner=? AND id=?").run(owner, id);
+    if (row.token) queueCleanup(row.token);
     return row.token;
   });
   if (token) await removeArtifacts(token);
 }
 
 export async function expireJobs() {
-  db()
-    .prepare("DELETE FROM starts WHERE created < ?")
-    .run(Date.now() - 3600_000);
-  const rows = db()
-    .prepare("DELETE FROM lessons WHERE created<=? RETURNING token")
-    .all(Date.now() - lifetime);
-  const stopped = db()
-    .prepare("DELETE FROM draining WHERE heartbeat<=? RETURNING token")
-    .all(Date.now() - lease);
-  for (const { token } of [...rows, ...stopped]) if (typeof token === "string") await removeArtifacts(token);
+  const due = exclusive(() => {
+    const now = Date.now();
+    db().prepare("DELETE FROM starts WHERE created < ?").run(now - 3600_000);
+    // Expired jobs are already invisible to readers. Keep a live renderer's
+    // slot and directory until it stops or loses its lease.
+    const rows = db()
+      .prepare("DELETE FROM lessons WHERE created<=? AND (state!='running' OR heartbeat<=?) RETURNING token")
+      .all(now - lifetime, now - lease);
+    const stopped = db()
+      .prepare("DELETE FROM draining WHERE heartbeat<=? RETURNING token")
+      .all(now - lease);
+    for (const { token } of [...rows, ...stopped]) if (typeof token === "string") queueCleanup(token);
+    return db()
+      .prepare("SELECT token FROM cleanup WHERE retryAt<=? ORDER BY retryAt, rowid LIMIT 16")
+      .all(Date.now());
+  });
+  for (const { token } of due) await removeArtifacts(String(token));
 }
 
 function save(row: Entry, job: LessonJob) {
   const changes = db()
     .prepare(
-      "UPDATE lessons SET state=?,job=?,heartbeat=?,parent=CASE WHEN ? THEN NULL ELSE parent END WHERE owner=? AND id=? AND token=?",
+      `UPDATE lessons SET state=?,job=?,heartbeat=?,parent=CASE WHEN ? THEN NULL ELSE parent END,
+        token=? WHERE owner=? AND id=? AND token=? AND state='running'`,
     )
     .run(
       job.status,
       JSON.stringify(job),
       Date.now(),
       job.status === "done" || job.status === "failed" ? 1 : 0,
+      job.status === "failed" ? null : row.token,
       row.owner,
       row.id,
       row.token,
@@ -247,10 +301,11 @@ function claim() {
     )
       return;
     const row = db()
-      .prepare("SELECT * FROM lessons WHERE state IN ('queued','running') ORDER BY created, rowid LIMIT 1")
-      .get() as Entry | undefined;
+      .prepare("SELECT * FROM lessons WHERE state IN ('queued','running') AND created>? ORDER BY created, rowid LIMIT 1")
+      .get(Date.now() - lifetime) as Entry | undefined;
     if (!row) return;
     const previous = row.token;
+    if (previous) queueCleanup(previous);
     row.token = randomUUID();
     const job = read(row);
     Object.assign(job, {
@@ -259,7 +314,7 @@ function claim() {
       progress: 5,
     });
     db()
-      .prepare("UPDATE lessons SET token=?,attempts=attempts+1 WHERE owner=? AND id=?")
+      .prepare("UPDATE lessons SET token=?,state='running',attempts=attempts+1 WHERE owner=? AND id=?")
       .run(row.token, row.owner, row.id);
     save(row, job);
     return { row, job, previous };
@@ -284,11 +339,17 @@ export async function work(render: Render, onProgress?: (job: LessonJob) => Prom
     if (entry(row.owner, row.id)?.token !== row.token) throw new Error("Job lease expired");
   };
   const interval = setInterval(() => {
-    const now = Date.now();
-    const active = db()
-      .prepare("UPDATE lessons SET heartbeat=? WHERE token=? AND state='running'")
-      .run(now, row.token);
-    if (!active.changes) db().prepare("UPDATE draining SET heartbeat=? WHERE token=?").run(now, row.token);
+    try {
+      const now = Date.now();
+      const active = db()
+        .prepare("UPDATE lessons SET heartbeat=? WHERE token=? AND state='running'")
+        .run(now, row.token);
+      if (!active.changes) db().prepare("UPDATE draining SET heartbeat=? WHERE token=?").run(now, row.token);
+    } catch {
+      // A transient write failure must not crash the server. If another
+      // worker reclaims the lease, save() rejects this attempt's next write.
+      console.error("[lessons] could not renew render lease");
+    }
   }, 15_000);
   const trace = await beginTrace("lesson.generate", { seconds: job.duration, revision: !!job.parentId });
   try {
@@ -322,25 +383,29 @@ export async function work(render: Render, onProgress?: (job: LessonJob) => Prom
     save(row, { ...job, ...(timeline || {}), status: "done", stage: "Ready", progress: 100 });
     trace?.finish("completed", {seconds:timeline?.seconds, scenes:job.lesson.scenes.length, mode:job.lesson.mode});
   } catch (error) {
-    await removeArtifacts(row.token!).catch(() => {});
     const message =
       error instanceof LessonError
         ? error.message
         : lessonIssues.render;
-    const failed = save(row, { ...job, status: "failed", stage: "Couldn’t finish", error: message });
+    const failed = exclusive(() => {
+      const saved = save(row, { ...job, status: "failed", stage: "Couldn’t finish", error: message });
+      queueCleanup(row.token!);
+      db().prepare("DELETE FROM draining WHERE token=?").run(row.token);
+      return saved;
+    });
+    await removeArtifacts(row.token!);
     trace?.finish(failed ? "failed" : "cancelled");
-    if (failed && !(error instanceof LessonError))
-      console.error("[lessons] rendering failed", job.id, error instanceof Error ? error.name : "Error");
+    if (failed && !(error instanceof LessonError)) console.error("[lessons] rendering failed");
   } finally {
     trace?.finish("failed");
     clearInterval(interval);
-    db().prepare("DELETE FROM draining WHERE token=?").run(row.token);
   }
   return true;
 }
 
 export function needsWorker() {
+  const now = Date.now();
   return !!db()
-    .prepare("SELECT 1 FROM lessons WHERE state='queued' OR (state='running' AND heartbeat<=?) LIMIT 1")
-    .get(Date.now() - lease);
+    .prepare("SELECT 1 FROM lessons WHERE created>? AND (state='queued' OR (state='running' AND heartbeat<=?)) LIMIT 1")
+    .get(now - lifetime, now - lease);
 }

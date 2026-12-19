@@ -15,16 +15,13 @@ export async function drainQueue() {
 export function watchQueue() {
   const state = globalThis as typeof globalThis & { vidlashSweep?: NodeJS.Timeout };
   if (state.vidlashSweep) return;
-  let active = false;
+  // Keep expiring jobs and retrying cleanup during a long encode or a busy
+  // queue. SQLite leases prevent concurrent claims for the same work.
   async function sweep() {
-    if (active) return;
-    active = true;
     try {
       await drainQueue();
     } catch (error) {
       console.error("[lessons] queue maintenance failed", error instanceof Error ? error.name : "Error");
-    } finally {
-      active = false;
     }
   }
   void sweep();
