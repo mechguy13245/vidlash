@@ -1,0 +1,559 @@
+"use client";
+
+import { useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  CircleAlert,
+  Download,
+  FileText,
+  History,
+  LoaderCircle,
+  Pencil,
+  Play,
+  RotateCcw,
+  Square,
+} from "lucide-react";
+import type { LessonJob } from "@/lib/lessons/types";
+import { CAPTION_STYLES, normalizeCaptionStyle, type CaptionStyle } from "@/lib/lessons/caption-styles";
+import { lessonMessage, lengthIssue, progressLabel, titleIssue } from "@/lib/lessons/messages";
+import DownloadLink from "@/components/download-link";
+import type { Submit } from "./lesson-studio";
+import CaptionPicker from "./caption-picker";
+import Feedback from "./lesson-feedback";
+import styles from "./studio.module.css";
+
+type Props = {
+  job: LessonJob;
+  jobs: LessonJob[];
+  pending: boolean;
+  generation: boolean;
+  submit: Submit;
+  cancel: () => Promise<void>;
+  onEdit: () => void;
+  requestError?: ReactNode;
+};
+
+type LessonDraft = {
+  captionStyle?: CaptionStyle;
+  editing?: boolean;
+  instruction?: string;
+  notes?: string;
+  title?: string;
+};
+
+// Use the tab's private retry namespace so signing out clears these edits too.
+function draftKey(id: string) {
+  return `vidlash:retry:lesson:${id}`;
+}
+
+function readLessonDraft(id: string): LessonDraft {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey(id)) || "null");
+    if (
+      draft &&
+      typeof draft === "object" &&
+      !Array.isArray(draft) &&
+      (draft.captionStyle === undefined || CAPTION_STYLES.includes(draft.captionStyle)) &&
+      (draft.editing === undefined || typeof draft.editing === "boolean") &&
+      [draft.instruction, draft.notes, draft.title].every(
+        (value) => value === undefined || typeof value === "string",
+      )
+    )
+      return draft;
+  } catch {
+    /* Storage may be unavailable or contain an older draft. */
+  }
+  return {};
+}
+
+export function clearLessonDraft(id: string) {
+  try {
+    sessionStorage.removeItem(draftKey(id));
+  } catch {
+    /* A storage restriction must not interrupt successful requests. */
+  }
+}
+
+function versionsOf(current: LessonJob, jobs: LessonJob[]) {
+  const family = new Set([current.id]);
+  let id = current.parentId;
+  while (id && !family.has(id)) {
+    family.add(id);
+    id = jobs.find((item) => item.id === id)?.parentId;
+  }
+  // Older jobs precede their children. Keep alternate branches after an undo.
+  return [...jobs].reverse().filter((item) => {
+    if (item.parentId && family.has(item.parentId)) family.add(item.id);
+    return family.has(item.id) && item.status === "done";
+  });
+}
+
+function VideoPlayer({
+  id,
+  title,
+  player,
+}: {
+  id: string;
+  title: string;
+  player: RefObject<HTMLVideoElement | null>;
+}) {
+  const [failed, setFailed] = useState(false);
+  const path = `/api/lessons/${id}`;
+  return (
+    <div className={styles.player}>
+      {failed ? (
+        <div role="alert">
+          <p>Video won’t play.</p>
+          <button className={styles.secondary} onClick={() => setFailed(false)}>
+            Retry playback
+          </button>
+        </div>
+      ) : (
+        /* Captions are part of the MP4. A second native track would overlay
+           them when the viewer has automatic subtitles enabled. */
+        <video
+          ref={player}
+          controls
+          playsInline
+          preload="metadata"
+          aria-label={title}
+          aria-details="video-transcript"
+          onError={() => setFailed(true)}
+          poster={`${path}/poster.jpg`}
+          src={`${path}/video.mp4`}
+        />
+      )}
+    </div>
+  );
+}
+
+function StopRender({ pending, cancel }: Pick<Props, "pending" | "cancel">) {
+  const confirmation = useRef<HTMLDialogElement>(null);
+  const [stopping, setStopping] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.secondary}
+        disabled={pending || stopping}
+        aria-haspopup="dialog"
+        onClick={() => confirmation.current?.showModal()}
+      >
+        <Square size={14} fill="currentColor" aria-hidden="true" />
+        {stopping ? "Stopping…" : "Stop and remove"}
+      </button>
+      <dialog
+        className={styles.stopDialog}
+        ref={confirmation}
+        aria-labelledby="stop-title"
+        aria-describedby="stop-description"
+      >
+        <h2 id="stop-title">Stop this video?</h2>
+        <p id="stop-description">
+          This removes the unfinished video. Earlier versions stay.
+        </p>
+        <div className={styles.actions}>
+          <button type="button" className={styles.secondary} onClick={() => confirmation.current?.close()}>
+            Keep making
+          </button>
+          <button
+            type="button"
+            className={styles.primary}
+            disabled={pending || stopping}
+            onClick={async () => {
+              confirmation.current?.close();
+              setStopping(true);
+              try {
+                await cancel();
+              } finally {
+                setStopping(false);
+              }
+            }}
+          >
+            Stop and remove
+          </button>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+export default function LessonDetails({ job, jobs, generation, pending, submit, cancel, onEdit, requestError }: Props) {
+  const canRevise = generation || job.lesson?.mode === "sample" || job.lesson?.mode === "reference";
+  const [draft, setDraft] = useState(() => readLessonDraft(job.id));
+  const [storageBlocked, setStorageBlocked] = useState(false);
+  const editing = draft.editing || !canRevise;
+  const { instruction = "", title, notes } = draft;
+  function edit(changes: LessonDraft) {
+    onEdit();
+    const next = { ...draft, ...changes };
+    setDraft(next);
+    try {
+      sessionStorage.setItem(draftKey(job.id), JSON.stringify(next));
+      setStorageBlocked(false);
+    } catch {
+      setStorageBlocked(true);
+    }
+  }
+  const storageWarning = storageBlocked && (
+    <p role="status">Draft not saved. Copy your edits before leaving.</p>
+  );
+  const text = useRef<HTMLTextAreaElement>(null);
+  const player = useRef<HTMLVideoElement>(null);
+  const parent = jobs.find((item) => item.id === job.parentId && item.status === "done");
+  const lesson = job.lesson;
+  const path = `/api/lessons/${job.id}`;
+  const originalStyle = normalizeCaptionStyle(job.captionStyle);
+  const captionStyle = draft.captionStyle ?? originalStyle;
+  const picker = (
+    <CaptionPicker
+      value={captionStyle}
+      disabled={pending}
+      onChange={(captionStyle) => edit({ captionStyle })}
+    />
+  );
+
+  if (job.status === "failed") {
+    const supplied = !job.captionOnly && lesson?.mode === "notes";
+    const value = notes ?? (supplied ? lesson.scenes.map((scene) => scene.narration).join("\n") : job.prompt);
+    const issue = lengthIssue(value, supplied ? 2000 : 1000, supplied ? "script" : "text") ||
+      (value.trim().length < (supplied ? 1 : 3) && (supplied ? "Enter the narration." : "Enter at least 3 characters."));
+    const missingParent = job.parentId && !parent && !supplied;
+    return (
+      <div className={styles.center}>
+        <CircleAlert size={34} aria-hidden="true" />
+        <h1>Video unfinished</h1>
+        {requestError || <p role="alert">{lessonMessage(job.error, "Try again or change the text below.")}</p>}
+        {missingParent ? (
+          <p>
+            The original video is unavailable. <a href="#new">Start a new video</a>.
+          </p>
+        ) : (
+          <form
+            className={styles.revise}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!pending && !issue)
+                submit({
+                  prompt: supplied ? job.prompt : value,
+                  duration: job.duration,
+                  captionStyle,
+                  captionOnly: job.captionOnly,
+                  parentId: parent?.id,
+                  notes: supplied ? value : undefined,
+                });
+            }}
+          >
+            {job.captionOnly ? (
+              <p>{lesson?.title}</p>
+            ) : (
+              <>
+                <div className={styles.formHead}>
+                  <label htmlFor="retry">
+                    {supplied ? "Your script" : parent ? "Your instructions" : "Your prompt"}
+                  </label>
+                </div>
+                <textarea
+                  id="retry"
+                  rows={supplied ? 6 : 3}
+                  required
+                  readOnly={pending}
+                  aria-describedby={issue ? "retry-error" : undefined}
+                  aria-invalid={!!issue}
+                  value={value}
+                  onChange={(event) => edit({ notes: event.target.value })}
+                />
+              </>
+            )}
+            {picker}
+            {storageWarning}
+            {issue && <p id="retry-error" role="status" data-invalid="true">{issue}</p>}
+            <div className={styles.reviseActions}>
+              <button
+                className={styles.primary}
+                disabled={pending || !!issue}
+              >
+                <RotateCcw size={17} aria-hidden="true" />
+                {pending ? "Starting…" : "Try again"}
+              </button>
+              {parent && (
+                <a href={`#watch/${parent.id}`} className={styles.secondary}>
+                  Previous version
+                </a>
+              )}
+            </div>
+          </form>
+        )}
+      </div>
+    );
+  }
+
+  if (job.status !== "done" || !lesson)
+    return (
+      <section className={styles.center}>
+        <LoaderCircle className={styles.spin} size={32} aria-hidden="true" />
+        <h1>{parent ? "Updating your video" : "Making your video"}</h1>
+        <p className={styles.original}>{lesson?.title || job.prompt}</p>
+        <div className={styles.progress}>
+          <div>
+            <span role="status">{progressLabel(job.stage)}</span>
+            <span>{Math.round(job.progress)}%</span>
+          </div>
+          <progress value={job.progress} max={100} aria-label="Video progress" />
+        </div>
+        {requestError}
+        <p>Track progress in <a href="#videos">My videos</a>.</p>
+        <div className={styles.actions}>
+          {parent && (
+            <a className={styles.secondary} href={`#watch/${parent.id}`}>
+              Watch previous version
+            </a>
+          )}
+          {(job.status === "queued" || job.status === "running") && (
+            <StopRender pending={pending} cancel={cancel} />
+          )}
+        </div>
+      </section>
+    );
+
+  const versions = versionsOf(job, jobs);
+  const original = lesson.scenes.map((scene) => scene.narration).join("\n");
+  const narration = notes ?? original;
+  const name = title ?? lesson.title;
+
+  function playScene(index: number) {
+    const time = job.sceneStarts?.[index],
+      video = player.current;
+    if (time === undefined || !video) return;
+    video.currentTime = time;
+    video.focus({ preventScroll: true });
+    video.scrollIntoView({ block: "center", behavior: "instant" });
+    void video.play().catch(() => {});
+  }
+  function editLine(index: number) {
+    player.current?.pause();
+    edit({ editing: true });
+    requestAnimationFrame(() => {
+      const editor = text.current;
+      if (!editor) return;
+      const lines = editor.value.split("\n");
+      const start = lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+      editor.focus();
+      editor.setSelectionRange(start, start + (lines[index]?.length || 0));
+      editor.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+  }
+  const textChanged = editing
+    ? narration.trim() !== original.trim() || name.trim() !== lesson.title
+    : !!instruction.trim();
+  // Videos rendered before the picker can be upgraded to Pop directly.
+  const captionOnly = !textChanged && captionStyle !== job.captionStyle;
+  const titleError = !captionOnly && editing && titleIssue(name);
+  const issue = captionOnly ? "" : editing
+    ? titleError || lengthIssue(narration, 2000, "script") || (!narration.trim() && "Enter the narration.")
+    : lengthIssue(instruction, 1000, "request") ||
+      (instruction && instruction.trim().length < 3 && "Enter at least 3 characters.");
+  const valid = !issue && (textChanged || captionOnly);
+  const links = lesson.sources.filter((source) => {
+    try {
+      return ["http:", "https:"].includes(new URL(source).protocol);
+    } catch {
+      return false;
+    }
+  });
+
+  return (
+    <section className={styles.result}>
+      {parent && (
+        <div className={styles.breadcrumb}>
+          <a href={`#watch/${parent.id}`}>
+            <RotateCcw size={16} aria-hidden="true" />
+            Previous version
+          </a>
+        </div>
+      )}
+      <div className={styles.columns}>
+        <VideoPlayer id={job.id} title={lesson.title} player={player} />
+        <div className={styles.details}>
+          <div className={styles.eyebrow}>
+            {lesson.mode === "notes"
+              ? "Your script"
+              : lesson.matched ? "From the library"
+              : lesson.mode === "generated"
+                ? "Custom lesson"
+                : lesson.mode === "reference"
+                  ? "With sources"
+                  : lesson.mode === "calculated"
+                    ? "Calculation"
+                    : "Example"}
+          </div>
+          <h1>{lesson.title}</h1>
+          {lesson.mode === "generated" && (
+            <p>{links.length ? "Check the facts against the reading below." : "Unverified. Check facts before sharing."}</p>
+          )}
+          <div className={styles.actions}>
+            <DownloadLink href={`${path}/video.mp4?download=1`} className={styles.primary}>
+              <Download size={17} aria-hidden="true" />
+              Download MP4
+            </DownloadLink>
+            <DownloadLink href={`${path}/transcript.txt?download=1`} className={styles.secondary}>
+              <FileText size={16} aria-hidden="true" />
+              Transcript
+            </DownloadLink>
+          </div>
+          <form
+            className={styles.revise}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (valid && !pending)
+                submit({
+                  prompt: captionOnly ? "Change caption style" : editing ? name : instruction,
+                  parentId: job.id,
+                  duration: job.duration,
+                  captionStyle,
+                  captionOnly: captionOnly || undefined,
+                  notes: editing && !captionOnly ? narration : undefined,
+                });
+            }}
+          >
+            <div className={styles.formHead}>
+              <label htmlFor="revision">{editing ? "Edit narration" : "What would you change?"}</label>
+              {canRevise && (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    player.current?.pause();
+                    edit({ editing: !editing });
+                    requestAnimationFrame(() => text.current?.focus());
+                  }}
+                >
+                  <Pencil size={14} aria-hidden="true" />
+                  {editing ? "Request changes" : "Edit script"}
+                </button>
+              )}
+            </div>
+            {editing && (
+              <input
+                type="text"
+                aria-label="Video title"
+                aria-describedby="revision-help"
+                aria-invalid={!!titleError}
+                className={styles.reviseTitle}
+                value={name}
+                readOnly={pending}
+                onChange={(event) => edit({ title: event.target.value })}
+                required
+              />
+            )}
+            <textarea
+              id="revision"
+              ref={text}
+              readOnly={pending}
+              rows={editing ? 7 : 2}
+              aria-invalid={!!issue && !titleError}
+              value={editing ? narration : instruction}
+              onChange={(event) =>
+                edit(editing ? { notes: event.target.value } : { instruction: event.target.value })
+              }
+              placeholder={
+                editing
+                  ? "Write your narration…"
+                  : generation
+                    ? "Add an example to scene 2"
+                    : "Make it shorter"
+              }
+              aria-describedby="revision-help"
+              required={!captionOnly}
+            />
+            {picker}
+            {storageWarning}
+            <div className={styles.reviseActions}>
+              <span id="revision-help" role="status" data-invalid={!!issue}>
+                {issue || (captionOnly ? "Keeps narration and timing" : editing ? `${narration.length} / 2,000` : "Original saved")}
+              </span>
+              <button className={styles.inkButton} disabled={pending || !valid} type="submit">
+                {pending ? "Starting…" : "New version"}
+                <ArrowRight size={16} aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+
+          {requestError}
+          {versions.length > 1 && (
+            <nav aria-label="Video versions" className={styles.versions}>
+              <History size={15} aria-hidden="true" /> Versions
+              {versions.map((item, i) => (
+                <a
+                  key={item.id}
+                  href={`#watch/${item.id}`}
+                  title={item.prompt}
+                  aria-label={`Version ${i + 1}`}
+                  aria-current={job.id === item.id ? "page" : undefined}
+                >
+                  {i + 1}
+                </a>
+              ))}
+            </nav>
+          )}
+
+          <details className={styles.transcript} id="video-transcript">
+            <summary>
+              Scenes and captions <ChevronDown size={17} aria-hidden="true" />
+            </summary>
+            {lesson.scenes.map((scene, i) => (
+              <div key={i}>
+                <div className={styles.sceneTools}>
+                  <h3>
+                    {i + 1}. {scene.heading}
+                  </h3>
+                  {job.sceneStarts?.[i] !== undefined && (
+                    <button type="button" onClick={() => playScene(i)} aria-label={"Play scene " + (i + 1)}>
+                      <Play size={13} fill="currentColor" aria-hidden="true" />
+                      {Math.floor(job.sceneStarts[i] / 60)}:
+                      {String(Math.floor(job.sceneStarts[i] % 60)).padStart(2, "0")}
+                    </button>
+                  )}
+                  {narration === original && (
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => editLine(i)}
+                      aria-label={"Edit scene " + (i + 1)}
+                    >
+                      <Pencil size={14} aria-hidden="true" />
+                      Edit
+                    </button>
+                  )}
+                </div>
+                <p>{scene.narration}</p>
+              </div>
+            ))}
+            <DownloadLink href={`${path}/captions.vtt?download=1`}>
+              <Download size={15} aria-hidden="true" />
+              Download captions (.vtt)
+            </DownloadLink>
+          </details>
+          {!!links.length && (
+            <details className={styles.transcript}>
+              <summary>
+                {lesson.mode === "reference" || lesson.mode === "calculated" ? "Sources" : "Related reading"}{" "}
+                ({links.length})
+                <ChevronDown size={17} aria-hidden="true" />
+              </summary>
+              {links.map((source, i) => (
+                <a key={i} href={source} target="_blank" rel="noopener noreferrer" title={source}>
+                  {i + 1}. {new URL(source).hostname.replace(/^www\./, "")}
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </a>
+              ))}
+            </details>
+          )}
+          <Feedback id={job.id} feedback={job.feedback} />
+        </div>
+      </div>
+    </section>
+  );
+}

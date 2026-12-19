@@ -1,5 +1,13 @@
-import StudioEntry from "@/components/canvas/client-entry";
+import type { Metadata } from "next";
+import { catalog } from "@/lib/lessons/references";
+import LessonStudio from "@/components/lessons/lesson-studio";
+
+export const metadata: Metadata = {
+  title: "VidLash • Make an explainer video",
+  description:
+    "Turn a question or a script into a short educational video with narration, illustrations and captions.",
+};
 
 export default function Home() {
-  return <StudioEntry />;
+  return <LessonStudio catalog={catalog} />;
 }

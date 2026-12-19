@@ -1,0 +1,135 @@
+.picker {
+  container-type: inline-size;
+  margin: 14px 0;
+  text-align: left;
+}
+
+.picker legend {
+  padding: 0;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 2cqi, 14px);
+}
+
+.choice {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  border-radius: 10px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.choice:hover { border-color: var(--muted); }
+.choice:has(:checked) {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+  color: var(--red);
+}
+.picker:disabled { opacity: .7; }
+.picker:disabled .choice { cursor: wait; }
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-bottom: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.name input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--red);
+  cursor: inherit;
+}
+
+.sample {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 42px;
+  border-radius: 7px;
+  background-color: #10223b;
+  color: #fff;
+  font: 800 clamp(10px, 3.5cqi, 16px)/1.2 "Avenir Next", "DejaVu Sans", sans-serif;
+  white-space: nowrap;
+}
+
+.sample[data-style="pop"] {
+  --active: #ceff58;
+  font-family: "Arial Black", "DejaVu Sans", sans-serif;
+  font-weight: 900;
+  font-size: clamp(9px, 3cqi, 14px);
+  text-transform: uppercase;
+  -webkit-text-stroke: .14em #070b14;
+  paint-order: stroke fill;
+  text-shadow: 0 .12em #070b14;
+}
+
+.sample[data-style="marker"] {
+  --tile: #7132cf;
+}
+
+.sample[data-style="classic"] > span {
+  font-weight: 600;
+  background-color: #070b14;
+  padding: .18em .38em;
+  border-radius: .3em;
+}
+
+.sample span span {
+  display: inline-block;
+  border-radius: .23em;
+}
+
+.sample[data-style="marker"] span span { padding: .1em .16em; }
+.sample span span:last-child {
+  color: var(--active, white);
+  background-color: var(--tile, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .choice:is(:hover, :focus-within) .sample:not([data-style="classic"]) span span:first-child {
+    animation: firstWord .9s;
+  }
+  .choice:is(:hover, :focus-within) .sample:not([data-style="classic"]) span span:last-child {
+    animation: secondWord .9s;
+  }
+}
+@keyframes firstWord {
+  0%, 46% { background-color: var(--tile, transparent); color: var(--active, white); }
+  12% { transform: scale(1.06); }
+  47% { color: white; background-color: transparent; }
+}
+@keyframes secondWord {
+  0%, 46% { color: white; background-color: transparent; }
+  47% { background-color: var(--tile, transparent); color: var(--active, white); }
+  59% { transform: scale(1.06); }
+}
+
+@container (min-width: 790px) {
+  .picker legend { float: left; margin: 0 18px 0 0; line-height: 50px; }
+  .choice { flex-direction: row; gap: 10px; }
+  .name { width: 74px; }
+  .sample { flex: 1; }
+}
+
+@container (max-width: 279px) {
+  .name { gap: 3px; font-size: 12px; }
+  .sample { min-height: 36px; }
+}

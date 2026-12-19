@@ -1,0 +1,77 @@
+.feedback {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.heading, .options, .options button, .error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heading {
+  min-height: 40px;
+  font-weight: 600;
+}
+
+.status, .feedback p {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.feedback p {
+  margin: 10px 0 0;
+  line-height: 1.5;
+}
+
+.feedback .clear, .error button {
+  min-height: 40px;
+  padding: 0 5px;
+  color: var(--red);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.clear {
+  margin-left: auto;
+}
+
+.options {
+  margin-top: 4px;
+}
+
+.options button {
+  min-height: 42px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 14px;
+  border-radius: 12px;
+  border: 1px solid #cbc4bb;
+}
+
+.options button:hover {
+  border-color: var(--ink);
+}
+
+.options button[aria-pressed="true"] {
+  color: var(--ink);
+  border-color: var(--ink);
+  background: var(--faint);
+}
+
+.feedback button[aria-disabled="true"] {
+  cursor: wait;
+}
+
+.error {
+  color: var(--red);
+  font-size: 14px;
+}
+
+@media (max-width: 410px) {
+  .options, .options button { gap: 4px; }
+  .options button { padding: 0 7px; font-size: 13px; }
+}

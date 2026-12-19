@@ -1,0 +1,605 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowUpRight, CircleAlert, Clapperboard, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import Brand from "@/components/brand";
+import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from "@/lib/lessons/caption-styles";
+import type { Catalog, LessonJob } from "@/lib/lessons/types";
+import { lessonIssues, lessonMessage, progressLabel } from "@/lib/lessons/messages";
+import { takePendingTopic } from "@/lib/pending-topic";
+import Composer from "./composer";
+import LessonDetails, { clearLessonDraft } from "./lesson-details";
+import styles from "./studio.module.css";
+
+export type Draft = Pick<LessonJob, "prompt" | "duration" | "parentId" | "captionStyle" | "captionOnly"> & {
+  notes?: string;
+  inactiveNotes?: string;
+  inactivePrompt?: string;
+};
+export type Submit = (draft: Draft) => void;
+type RequestData = Draft & { id: string; clearDraft: boolean; editId?: string };
+type Problem = { message: string; retry?: RequestData };
+type Library = { jobs: LessonJob[]; generation: boolean };
+
+const api = "/api/lessons";
+const empty: Draft = { prompt: "", duration: 30, captionStyle: DEFAULT_CAPTION_STYLE };
+
+// Local network previews may use HTTP, where randomUUID is unavailable.
+function requestId() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  const hex = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
+function openVideo(id: string) {
+  window.location.hash = `watch/${id}`;
+}
+
+function subscribe(listener: () => void) {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
+function save(key: string, value?: unknown) {
+  try {
+    if (value === undefined) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readDraft(key: string): (Draft & { id?: string; clearDraft?: boolean; editId?: string }) | undefined {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    if (
+      typeof draft?.prompt === "string" &&
+      [30, 60].includes(draft.duration) &&
+      (draft.captionStyle === undefined || CAPTION_STYLES.includes(draft.captionStyle)) &&
+      (draft.captionOnly === undefined || draft.captionOnly === true) &&
+      (draft.notes === undefined || typeof draft.notes === "string") &&
+      (draft.inactiveNotes === undefined || typeof draft.inactiveNotes === "string") &&
+      (draft.inactivePrompt === undefined || typeof draft.inactivePrompt === "string") &&
+      (draft.editId === undefined || typeof draft.editId === "string") &&
+      (draft.clearDraft === undefined || typeof draft.clearDraft === "boolean") &&
+      (draft.parentId === undefined || typeof draft.parentId === "string") &&
+      (draft.id === undefined || typeof draft.id === "string")
+    )
+      return draft;
+  } catch {
+    /* Ignore a corrupt draft. */
+  }
+}
+
+class ServiceError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+function Poster({ id }: { id: string }) {
+  const [missing, setMissing] = useState(false);
+  return missing
+    ? <span className={styles.smallPoster}><Film size={19} aria-hidden="true" /></span>
+    : <Image src={`${api}/${id}/poster.jpg`} unoptimized width={48} height={85} alt="" onError={() => setMissing(true)} />;
+}
+
+function validJob(job: LessonJob) {
+  if (!job || typeof job.id !== "string" || typeof job.prompt !== "string" ||
+      !Number.isFinite(Date.parse(job.createdAt)) || typeof job.stage !== "string" || !Number.isFinite(job.progress) ||
+      !["queued", "running", "done", "failed"].includes(job.status)) return false;
+  const lesson = job.lesson;
+  if (!lesson) return job.status !== "done";
+  return typeof lesson.title === "string" && Array.isArray(lesson.sources) &&
+    lesson.sources.every(link => typeof link === "string") &&
+    Array.isArray(lesson.scenes) && lesson.scenes.length > 0 &&
+    lesson.scenes.every(scene => typeof scene?.heading === "string" && typeof scene.narration === "string");
+}
+
+async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(20000), ...options });
+  const body = await res.json().catch(() => null);
+  if (!res.ok) {
+    const messages: Record<number, string> = {
+      400: "Check the title and text, then try again.",
+      401: "Your session ended. Reopen VidLash.",
+      403: "Open VidLash in its own tab to make changes.",
+      404: "This video is no longer available.",
+      409: "This video changed. Reopen it from My videos.",
+      413: "Shorten your question or script.",
+      422: "Add a specific topic or paste a script.",
+      429: lessonIssues.busy,
+    };
+    const fallback = options.method === "DELETE" ? "Couldn’t remove this video. Try again."
+      : options.method === "POST" ? "Couldn’t confirm your request."
+      : "Couldn’t load your videos.";
+    throw new ServiceError(lessonMessage(body?.error, messages[res.status] ?? fallback), res.status);
+  }
+  const valid = options.method === "POST" ? validJob(body?.job)
+    : options.method === "DELETE" ? body?.ok === true
+    : typeof body?.generation === "boolean" && Array.isArray(body?.jobs) && body.jobs.every(validJob);
+  if (!valid) throw new ServiceError(options.method ? "Couldn’t confirm the change." : "Couldn’t load your videos.", 502);
+  return body;
+}
+
+function errorMessage(error: unknown) {
+  if (error instanceof ServiceError) return error.message;
+  return error instanceof Error && error.name === "TimeoutError"
+    ? "The request timed out. Try again."
+    : "Connection lost. Check your network.";
+}
+
+function creating(job: LessonJob) {
+  return job.status === "running" || job.status === "queued";
+}
+
+export default function LessonStudio({ catalog }: { catalog: Catalog }) {
+  const view = useSyncExternalStore(
+    subscribe,
+    () => window.location.hash,
+    () => "",
+  );
+  const selectedId = view.startsWith("#watch/") ? view.slice(7) : "";
+  const [library, setLibrary] = useState<Library>();
+  const [draft, setDraft] = useState<Draft>(empty);
+  const [draftVersion, setDraftVersion] = useState(0);
+  const [draftAtRisk, setDraftAtRisk] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<Problem>();
+  const [loadError, setLoadError] = useState("");
+  const offline = Boolean(loadError);
+  const [notice, setNotice] = useState("");
+  const lastRequest = useRef<RequestData | undefined>(undefined);
+  const nextNotice = useRef("");
+  const busy = useRef(false);
+  const refreshing = useRef(false);
+  const requestSeq = useRef(0);
+  const jobs = library?.jobs ?? [];
+  const active = jobs.some(creating);
+  const selected = jobs.find((job) => job.id === selectedId);
+  const main = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (problem) main.current?.querySelector("[data-request-error]")?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
+
+  const refresh = useCallback(async () => {
+    // The initial read creates the private library cookie. Serialize reads so
+    // simultaneous mount, navigation and reconnect events share that library.
+    if (refreshing.current) return;
+    refreshing.current = true;
+    const token = ++requestSeq.current;
+    try {
+      const result = await request<Library>(api);
+      if (token !== requestSeq.current) return;
+      setLibrary(result);
+      setLoadError("");
+      const interrupted = readDraft("vidlash-submission");
+      if (!busy.current && interrupted?.id && result.jobs.some((job) => job.id === interrupted.id)) {
+        save("vidlash-submission");
+        lastRequest.current = undefined;
+        setProblem(undefined);
+        if (interrupted.clearDraft ?? !interrupted.parentId) {
+          save("vidlash-draft");
+          setDraft(empty);
+          setDraftAtRisk(false);
+          setDraftVersion((n) => n + 1);
+        }
+        if (interrupted.editId) clearLessonDraft(interrupted.editId);
+        openVideo(interrupted.id);
+      }
+    } catch (error) {
+      if (token === requestSeq.current) setLoadError(errorMessage(error));
+    } finally {
+      refreshing.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      if (!document.hidden) void refresh();
+    };
+    queueMicrotask(() => void refresh());
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("online", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("online", sync);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!active && !offline) return;
+    let stopped = false;
+    const interval = offline ? 5000 : 1800;
+    async function tick() {
+      if (!busy.current) await refresh();
+      if (!stopped) timer = window.setTimeout(tick, interval);
+    }
+    let timer = window.setTimeout(tick, interval);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [active, offline, refresh]);
+
+  useEffect(() => {
+    const location = new URL(window.location.href);
+    let topic = location.searchParams.get("topic")?.trim();
+    if (topic) {
+      location.searchParams.delete("topic");
+      window.history.replaceState(window.history.state, "", location);
+    }
+    try {
+      topic ||= takePendingTopic();
+    } catch {
+      /* Storage is optional. */
+    }
+    if (topic) save("vidlash-submission");
+    const interrupted = readDraft("vidlash-submission");
+    if (interrupted?.id) {
+      const data = {
+        ...interrupted,
+        id: interrupted.id,
+        clearDraft: interrupted.clearDraft ?? !interrupted.parentId,
+      };
+      lastRequest.current = data;
+      queueMicrotask(() => {
+        setProblem({ message: "Couldn’t confirm your last request.", retry: data });
+      });
+    }
+    const restored = topic ? { ...empty, prompt: topic } : readDraft("vidlash-draft");
+    if (restored) {
+      save("vidlash-draft", restored);
+      // Restore the draft after hydration without touching server-rendered markup.
+      queueMicrotask(() => {
+        setDraft(restored);
+        setDraftVersion((n) => n + 1);
+      });
+    }
+    const navigate = () => {
+      setProblem(undefined);
+      setNotice(nextNotice.current);
+      nextNotice.current = "";
+      main.current?.focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+      void refresh();
+    };
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, [refresh]);
+
+  function dismissProblem() {
+    setProblem(undefined);
+    // A dismissed or edited request must not redirect a new draft on refresh.
+    // Keep its ID in memory in case the same submission is deliberately retried.
+    if (lastRequest.current && !busy.current) save("vidlash-submission");
+  }
+
+  function edit(next: Draft) {
+    setDraftAtRisk(!save("vidlash-draft", next));
+    setDraft(next);
+    dismissProblem();
+  }
+
+  async function submit(input: Draft, clearDraft = home, editId = selectedId) {
+    if (!library || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setProblem(undefined);
+    setNotice("");
+    const payload = {
+      prompt: input.prompt.trim(),
+      duration: input.duration,
+      captionStyle: input.captionStyle,
+      captionOnly: input.captionOnly,
+      parentId: input.parentId,
+      notes: input.notes?.trim(),
+    };
+    // A lost response may still have started the render. Reuse the same job ID when resending.
+    const prior = lastRequest.current;
+    const id =
+      prior &&
+      prior.prompt === payload.prompt &&
+      prior.notes === payload.notes &&
+      prior.captionStyle === payload.captionStyle &&
+      prior.captionOnly === payload.captionOnly &&
+      prior.parentId === payload.parentId &&
+      prior.duration === payload.duration
+        ? prior.id
+        : requestId();
+    const data = { ...payload, id };
+    lastRequest.current = { ...data, clearDraft, editId };
+    save("vidlash-submission", lastRequest.current);
+    try {
+      const { job } = await request<{ job: LessonJob }>(api, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (job.id !== id) throw new ServiceError("Couldn’t confirm the video. Retry.", 502);
+      lastRequest.current = undefined;
+      save("vidlash-submission");
+      requestSeq.current++;
+      setLoadError("");
+      setLibrary((old) => ({
+        generation: old?.generation ?? false,
+        jobs: [job, ...(old?.jobs.filter((item) => item.id !== job.id) ?? [])],
+      }));
+      if (clearDraft) {
+        save("vidlash-draft");
+        setDraft(empty);
+        setDraftAtRisk(false);
+        setDraftVersion((n) => n + 1);
+      }
+      if (editId) clearLessonDraft(editId);
+      openVideo(job.id);
+    } catch (err) {
+      // A definitive rejection can be corrected in place. For transport and
+      // server failures, preserve the same request across retries and reloads.
+      if (err instanceof ServiceError && err.status >= 400 && err.status < 500 && err.status !== 408) {
+        save("vidlash-submission");
+        lastRequest.current = undefined;
+      }
+      setProblem({ message: errorMessage(err), retry: lastRequest.current });
+      void refresh();
+    } finally {
+      setPending(false);
+      busy.current = false;
+    }
+  }
+
+  async function remove(id: string, cancel = false) {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setProblem(undefined);
+    setNotice("");
+    try {
+      await request<{ ok: boolean }>(`${api}/${id}${cancel ? "?cancel=1" : ""}`, {
+        method: "DELETE",
+      });
+      requestSeq.current++;
+      setLibrary((old) => old && { ...old, jobs: old.jobs.filter((job) => job.id !== id) });
+      if (lastRequest.current?.id === id || lastRequest.current?.parentId === id) {
+        lastRequest.current = undefined;
+        save("vidlash-submission");
+      }
+      clearLessonDraft(id);
+      const message = cancel ? "Video stopped and removed." : "Video deleted.";
+      if (cancel && window.location.hash !== "#videos") {
+        nextNotice.current = message;
+        window.location.replace("#videos");
+      } else {
+        setNotice(message);
+      }
+    } catch (err) {
+      const finished = cancel && err instanceof ServiceError && err.status === 409;
+      setProblem({
+        message: finished
+          ? "Video finished. You can delete it from My videos."
+          : errorMessage(err),
+      });
+      void refresh();
+    } finally {
+      setPending(false);
+      busy.current = false;
+    }
+  }
+
+  const inLibrary = view === "#videos";
+  const home = !inLibrary && !selectedId;
+  const requestError = problem && (
+    <div role="alert" data-request-error className={styles.alert}>
+      <CircleAlert size={18} aria-hidden="true" />
+      <span>{offline && problem.retry
+        ? "Couldn’t connect. Your text is still here."
+        : problem.message}</span>
+      {problem.retry && (
+        <button
+          disabled={pending || (!library && !offline)}
+          onClick={() => {
+            if (!library) void refresh();
+            else if (problem.retry) void submit(problem.retry, problem.retry.clearDraft, problem.retry.editId ?? "");
+          }}
+        >
+          {!library && offline ? "Reconnect" : "Retry"}
+        </button>
+      )}
+      <button aria-label="Dismiss error" onClick={dismissProblem}>
+        <X size={17} aria-hidden="true" />
+      </button>
+    </div>
+  );
+  return (
+    <div className={styles.shell}>
+      <header className={styles.header}>
+        <div className={styles.nav}>
+          <a href="#new" aria-label="VidLash home">
+            <Brand />
+          </a>
+          <nav aria-label="Video tools">
+            {!home && (
+              <a className={styles.navAction} href="#new">
+                <Plus aria-hidden="true" size={17} /> New video
+              </a>
+            )}
+            {!inLibrary && (
+              <a className={styles.navAction} href="#videos" aria-label={active ? "My videos, rendering in progress" : "My videos"}>
+                <Film aria-hidden="true" size={17} />
+                My videos{active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
+              </a>
+            )}
+            <Link prefetch={false} className={styles.studioLink} href="/studio" aria-label="Advanced studio">
+              <span>Advanced </span>studio <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </nav>
+        </div>
+      </header>
+      <main ref={main} tabIndex={-1} className={styles.main}>
+        {offline && !problem && (
+          <div role="status" className={styles.alert}>
+            <CircleAlert size={18} aria-hidden="true" />
+            <span>{loadError}</span>
+            <button onClick={() => void refresh()}>Retry</button>
+          </div>
+        )}
+        {!home && !selected && requestError}
+        {notice && (
+          <p className={styles.hint} role="status">
+            {notice}
+          </p>
+        )}
+        {home && draftAtRisk && (
+          <p role="status" className={styles.alert}>
+            Draft not saved. Copy your text before leaving.
+          </p>
+        )}
+        {home ? (
+          <Composer
+            catalog={catalog}
+            key={draftVersion}
+            initial={draft}
+            generation={library?.generation}
+            submit={submit}
+            pending={pending}
+            onDraft={edit}
+            requestError={requestError}
+          />
+        ) : !library ? offline ? null : (
+          <p className={styles.loading} role="status">
+            <LoaderCircle className={styles.spin} size={20} /> Loading your videos…
+          </p>
+        ) : inLibrary ? (
+          <VideoLibrary jobs={jobs} pending={pending} remove={remove} />
+        ) : selected ? (
+          <LessonDetails
+            key={selected.id}
+            job={selected}
+            jobs={jobs}
+            generation={library.generation}
+            pending={pending}
+            submit={submit}
+            cancel={() => remove(selected.id, true)}
+            onEdit={dismissProblem}
+            requestError={requestError}
+          />
+        ) : (
+          <div className={styles.center}>
+            <h1>Video unavailable</h1>
+            <p>
+              Try the browser you used to make it. Videos expire after 7 days.
+            </p>
+            <a className={styles.secondary} href="#videos">
+              View my videos
+            </a>
+          </div>
+        )}
+        <span role="status" aria-atomic="true" className="sr-only">
+          {selected?.status === "done" && selected.lesson ? `Video ready. ${selected.lesson.title}` : ""}
+        </span>
+      </main>
+    </div>
+  );
+}
+
+function VideoLibrary({
+  jobs,
+  pending,
+  remove,
+}: {
+  jobs: LessonJob[];
+  pending: boolean;
+  remove: (id: string) => Promise<void>;
+}) {
+  const [confirm, setConfirm] = useState("");
+  return (
+    <section className={styles.library}>
+      <h1>My videos</h1>
+      {!!jobs.length && <p>Available here for 7 days. Download before clearing cookies.</p>}
+      {!jobs.length ? (
+        <div className={styles.center}>
+          <Clapperboard size={38} strokeWidth={1.4} aria-hidden="true" />
+          <h2>No videos yet</h2>
+          <a href="#new" className={styles.primary}>
+            <Plus size={17} aria-hidden="true" />
+            New video
+          </a>
+        </div>
+      ) : (
+        <ul className={styles.list}>
+          {jobs.map((job) => {
+            const title = job.lesson?.title || job.prompt;
+            return (
+              <li key={job.id}>
+                <a href={`#watch/${job.id}`} className={styles.entry}>
+                  {job.status === "done" ? (
+                    <Poster id={job.id} />
+                  ) : (
+                    <span className={styles.smallPoster}>
+                      {creating(job) ? (
+                        <LoaderCircle size={19} className={styles.spin} />
+                      ) : (
+                        <CircleAlert size={19} />
+                      )}
+                    </span>
+                  )}
+                  <div>
+                    <h2>{title}</h2>
+                    <p>
+                      {job.parentId && "Revision · "}
+                      {job.status === "done" ? "Ready" : job.status === "failed" ? "Failed" : progressLabel(job.stage)}
+                      {" · "}
+                      <time dateTime={job.createdAt}>
+                        {new Date(job.createdAt).toLocaleString(undefined, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                    </p>
+                  </div>
+                </a>
+                {!creating(job) &&
+                  (confirm === job.id ? (
+                    <div className={styles.confirm} role="group" aria-label={`Delete ${title}?`}>
+                      <span>Delete this video?</span>
+                      <button
+                        className={styles.danger}
+                        disabled={pending}
+                        onClick={async () => {
+                          await remove(job.id);
+                          setConfirm("");
+                        }}
+                      >
+                        Delete
+                      </button>
+                      <button autoFocus disabled={pending} onClick={() => setConfirm("")}>
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className={styles.icon}
+                      aria-label={`Delete ${title}`}
+                      onClick={() => setConfirm(job.id)}
+                    >
+                      <Trash2 size={18} aria-hidden="true" />
+                    </button>
+                  ))}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
