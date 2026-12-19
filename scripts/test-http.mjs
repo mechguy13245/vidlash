@@ -3,6 +3,24 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 const base = "http://127.0.0.1:" + Number(process.env.PORT || 3001);
+const bot = { headers: { "user-agent": "Googlebot" }, redirect: "manual" };
+const home = await fetch(base + "/", bot);
+assert.equal(home.status, 200);
+assert.equal(home.headers.get("x-robots-tag"), null);
+assert.doesNotMatch(await home.text(), /<meta name="robots"[^>]*noindex/i);
+const robots = await (await fetch(base + "/robots.txt", bot)).text();
+assert.match(robots, /^Allow: \/$/m);
+for (const prefix of ["/auth/", "/account", "/api/", "/studio"]) assert(robots.includes("Disallow: " + prefix));
+const sitemap = await (await fetch(base + "/sitemap.xml", bot)).text();
+const entries = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), m => m[1]);
+assert.equal(entries.length, 1);
+assert.equal(new URL(entries[0]).pathname, "/");
+assert(robots.includes("Sitemap: " + entries[0] + "sitemap.xml"));
+for (const route of ["/api/health", "/studio"]) {
+  const response = await fetch(base + route, bot);
+  assert.match(response.headers.get("x-robots-tag") ?? "", /noindex/);
+}
+console.log("PASS public landing page, crawler rules, sitemap and private route headers");
 const health = await (await fetch(base + "/api/health")).json();
 for (const [field, value] of Object.entries({
   offline: true,
