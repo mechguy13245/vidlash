@@ -18,7 +18,8 @@
     "litellm:logs": "docker compose --env-file .env.litellm -f compose.litellm.yaml logs -f litellm",
     "inngest:dev": "npx --yes inngest-cli@latest dev -u http://localhost:3001/api/inngest --no-discovery",
     "remotion:bundle": "remotion bundle remotion/index.ts --public-dir remotion/public --out-dir remotion-build",
-    "remotion:studio": "remotion studio remotion/index.ts --public-dir remotion/public"
+    "remotion:studio": "remotion studio remotion/index.ts --public-dir remotion/public",
+    "test:auth": "tsx --test test/auth.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
