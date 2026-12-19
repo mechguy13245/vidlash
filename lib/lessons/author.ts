@@ -734,6 +734,11 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
     }
   }
   if (draft) return draft;
-  if (unsafeFallback) throw new LessonError(lessonIssues.inconsistent);
+  // Mention numbers only when the request has some; otherwise the checks
+  // concern the explanation, and "the numbers didn't check out" misleads.
+  if (unsafeFallback) throw new LessonError(hasQuantity(request.prompt) ? lessonIssues.inconsistent : lessonIssues.review);
   throw new LessonError(lessonIssues.writing);
 }
+
+const hasQuantity = (text: string) =>
+  /\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty|hundred|thousand|million|half|twice|double|triple|percent|fraction|dozen)\b/i.test(text);

@@ -172,14 +172,29 @@ function missingMaterial(text: string) {
 // ordinary paths; family words need a possessive or article.
 const relational = "(?:friend(?:ship)?s?|best friends?|relationships?|marriages?|partners?|spouses?|husbands?|wife|wives|boyfriends?|girlfriends?)";
 const family = "(?:brothers?|sisters?|siblings?|sons?|daughters?|parents?|mother|father|mom|dad|grand(?:son|daughter|child|children|parent|mother|father)s?|family|pets?|dogs?|cats?)";
-const ending = "(?:end(?:s|ed|ing)?|break(?:s|ing)? up|broke up|fall(?:s|ing)? out|fell out|drift(?:s|ed|ing)? apart|gr[eo]w(?:s|ing)? apart|grown apart|estrang\\w*|divorc\\w*|died|dies|death|passed away|moved away|cut (?:me|us|them|him|her) off|stop(?:s|ped)? (?:talking|speaking|calling|visiting))";
+const ending = "(?:end(?:s|ed|ing)?|break(?:s|ing)? up|broke up|fall(?:s|ing)? out|fell out|drift(?:s|ed|ing)? (?:apart|away)|gr[eo]w(?:s|ing)? (?:apart|distant)|grown (?:apart|distant)|fad(?:e|es|ed|ing)(?: away)?|los(?:e|es|ing|t) touch|estrang\\w*|divorc\\w*|died|dies|death|passed away|moved away|cut (?:me|us|them|him|her) off|stop(?:s|ped)? (?:talking|speaking|calling|visiting))";
 const owned = "(?:a|an|my|our|your|their|his|her|one's)";
 const relationshipEnding = new RegExp([
   `\\b(?:${relational}|${owned} (?:\\w+ )?${family})\\b.{0,40}\\b${ending}\\b`,
   `\\b(?:end(?:s|ed|ing)?|leav(?:e|es|ing)|left|losing|lost|loss of)\\s+(?:(?:a|an|my|our|your|their|his|her|the|this|that)\\s+)?(?:\\w+\\s+)?(?:${relational}|${family})\\b`,
   "\\b(?:break-?ups?|breaking up|broke up|divorc(?:e|ed|es|ing)|widow(?:s|ed|er|ers)?|estrange(?:d|ment))\\b",
+  // A drifting or broken tie named before the relationship it affects.
+  `\\b(?:los(?:e|es|ing|t) touch|drift(?:s|ed|ing)? (?:apart|away)|gr[eo]w(?:s|ing|n)? (?:apart|distant)|f[ae]ll(?:s|ing)? out)\\b.{0,60}\\b(?:${relational}|${owned} (?:\\w+ )?${family})\\b`,
+  // Emotional hurt tied to a relationship, as in "it hurts when my friend...".
+  `\\b(?:it|that|this)\\s+(?:really\\s+|still\\s+)?(?:hurts?|stings?|aches?)\\b.{0,80}\\b(?:${relational}|${owned} (?:\\w+ )?${family})\\b`,
+  `\\b(?:${relational})\\b.{0,80}\\b(?:hurts?|stings?|painful|heartache)\\b`,
 ].join("|"));
+const relationshipEndingCore = new RegExp([
+  `\\b(?:${relational}|${owned} (?:\\w+ )?${family})\\b.{0,40}\\b${ending}\\b`,
+  `\\b(?:end(?:s|ed|ing)?|leav(?:e|es|ing)|left|losing|lost|loss of)\\s+(?:(?:a|an|my|our|your|their|his|her|the|this|that)\\s+)?(?:\\w+\\s+)?(?:${relational}|${family})\\b`,
+].join("|"));
+const relationshipEndingOnly = (text: string) => relationshipEndingCore.test(text);
+// Physical pain belongs to other explanations, even with a relationship word.
+const bodilyHurt = /\b(?:knees?|backs?|legs?|arms?|heads?|teeth|tooth|stomach|chest|feet|foot|hands?|shoulders?|necks?|eyes?|ears?|joints?|muscles?|bones?|bruises?|wounds?|cuts?|burns?|injur\w*|sprain\w*|surger\w*|disease|illness|infection|fever|headaches?|migraines?|tattoos?|piercings?|vaccin\w*|shots?|injections?)\b/;
 function relationshipLoss(text: string) {
+  // Idioms such as "behind my back" or "eye to eye" are not physical pain.
+  const literal = text.replace(/\bbehind (?:my|your|our|their|his|her|one's) back\b|\beye to eye\b/g, " ");
+  if (bodilyHurt.test(literal) && /\b(?:hurts?|stings?|aches?|painful)\b/.test(literal) && !relationshipEndingOnly(text)) return false;
   if (/\brelationships? between\b|\b(?:process(?:es)?|threads?|nodes?|servers?|programs?|software|code|variables?|correlation|linear|functions?|equations?|cells?|bacteria|species|symbio\w*|empires?|dynast\w*|treat(?:y|ies)|alliances?|kings?|queens?|centur(?:y|ies)|soviet|union|federation|coalition|government|nations?|countr(?:y|ies)|tv|shows?|series|episodes?|seasons?|sitcoms?|films?|movies?|novels?|characters?|games?|bands?|business\w*|compan(?:y|ies)|corporate|legal|laws?|lawyers?|attorneys?|courts?|tax\w*|property|contracts?|spiders?|typograph\w*|orphans?)\b/.test(text)) return false;
   return relationshipEnding.test(text);
 }

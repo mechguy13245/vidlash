@@ -36,6 +36,14 @@ const matched: [string, HumanTopicId[]][] = [
   ["Why does losing a pet hurt so much?", ["love"]],
   ["Is it normal to grieve for a former colleague?", ["love"]],
   ["How do widowed people rebuild their routines?", ["love"]],
+  // Wording observed in a real browser session, plus nearby variants.
+  ["Why does it hurt when an old friendship slowly fades?", ["love"]],
+  ["Why do friendships fade as we get older?", ["love"]],
+  ["Why does it sting when my sister stops calling?", ["love"]],
+  ["Why does it hurt when my friend talks behind my back?", ["love"]],
+  ["Why does it hurt when my sister cut me off?", ["love"]],
+  ["Why is it painful when a marriage grows distant?", ["love"]],
+  ["We lost touch after school. Why does that friendship still matter?", ["love"]],
 ];
 for (const [prompt, expected] of matched) {
   assert.deepEqual(humanTopicContract(prompt)?.topics, expected, prompt);
@@ -84,6 +92,10 @@ for (const prompt of [
   "Does the relationship between pressure and volume end at absolute zero?",
   "My friend lost weight by running. How does running burn fat?",
   "My friends came over to study photosynthesis. How do leaves make sugar?",
+  "Why does my partner's knee hurt after running?",
+  "Why does it hurt when my friend pokes a bruise?",
+  "Why does a flu shot hurt my arm?",
+  "Why do old photos fade in sunlight?",
 ]) {
   assert.equal(humanTopicContract(prompt), undefined, prompt);
   checks++;
