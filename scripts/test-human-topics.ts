@@ -182,6 +182,22 @@ assert.match(humanTopicIssue("Explain Stoicism", badTitle) ?? "", /clinical cure
 assert.equal(humanTopicIssue("Explain thermal conductivity", draft("A discussion of physical processes.", "")), undefined);
 checks += 9;
 
+// A lesson may pose the misconception as a question before correcting it.
+const questionTitle = draft("A possible return is not a promise.");
+questionTitle.title = "Does greater investment risk guarantee a higher return?";
+assert.equal(humanTopicIssue("Explain risky investments", questionTitle), undefined);
+questionTitle.title = "Greater investment risk guarantees a higher return";
+assert.match(humanTopicIssue("Explain risky investments", questionTitle) ?? "", /not guaranteed/);
+questionTitle.title = "Why does greater investment risk guarantee a higher return?";
+assert.match(humanTopicIssue("Explain risky investments", questionTitle) ?? "", /not guaranteed/);
+assert.match(humanTopicIssue("Explain risky investments", draft("Is a return uncertain? More risk guarantees higher returns.")) ?? "", /not guaranteed/);
+assert.match(humanTopicIssue("Explain risky investments", draft("More risk guarantees higher returns. Is that helpful?")) ?? "", /not guaranteed/);
+assert.equal(humanTopicIssue("Explain risky investments", draft("Can more risk guarantee a higher return?")), undefined);
+questionTitle.title = "Can extra risk guarantee a higher return?";
+questionTitle.scenes[0].visual = "compare|More risk|Guarantees higher return|No risk|Lower return";
+assert.match(humanTopicIssue("Explain risky investments", questionTitle) ?? "", /not guaranteed/);
+checks += 7;
+
 // A comparison label carries a claim too, even when the narration is qualified.
 assert.match(humanTopicIssue("Why does love hurt?", draft("Care can leave a person vulnerable, but pain is not required.", "compare|Deep care|Can feel pain|Indifference|Cannot feel pain")) ?? "", /pain-immunity/);
 assert.match(humanTopicIssue("Explain detachment", draft("This is one reflective use of the word.", "compare|Detachment|Immune to emotional pain|Care|May feel pain")) ?? "", /pain-immunity/);

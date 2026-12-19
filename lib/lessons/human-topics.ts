@@ -51,8 +51,8 @@ const sources = {
   "sep-stoicism": {
     title: "Stanford Encyclopedia of Philosophy: Stoicism (2023)",
     url: "https://plato.stanford.edu/entries/stoicism/",
-    scope: "Stoic ethics centers on virtue, judgments and appropriate action. It distinguishes passions from preliminary involuntary reactions and recognizes good feelings and social duties.",
-    limitations: "Historical philosophy, not a treatment trial. Ordinary stoic appearance is not the whole tradition; practice does not give immediate control of all feelings or outcomes.",
+    scope: "Stoic ethics centers on virtue, judgments and appropriate action. Section 4.7 describes the ideal sage as free of passions, including distress, while allowing good feelings and involuntary pre-emotions. These are distinct categories.",
+    limitations: "Historical doctrine, not a treatment trial or evidence that ordinary practitioners cease grieving. Contemporary compassionate applications must not rewrite the ancient ideal or imply immediate control of all feelings and outcomes.",
   },
   "iep-cynics": {
     title: "Internet Encyclopedia of Philosophy: Cynics",
@@ -111,11 +111,12 @@ const notes: Record<HumanTopicId, TopicNotes> = {
     sources: ["sep-stoicism"],
     claims: [
       "Explain the philosophical tradition, with attention to judgments, available actions and ethical conduct, rather than only the ordinary meaning of appearing unemotional.",
-      "Practice can involve examining an interpretation and choosing a constructive action. Initial feelings, other people and eventual outcomes are not switches one can control directly.",
+      "Distinguish the ancient ideal sage from ordinary practitioners. The sage lacks passions, including distress, but may have good feelings and involuntary reactions. Everyday bereavement is not simply identical to the technical category of distress; do not erase the ideal while supporting an ordinary grieving person.",
+      "In a contemporary application, practice can involve examining an interpretation and choosing a constructive action. Initial feelings, other people and eventual outcomes are not switches one can control directly.",
       "If using the technical terms, compare preliminary involuntary reactions with passions understood in Stoic theory as judgment-involving excessive impulses. Do not nest passion inside an initial-reaction core diagram or portray them as identical. Preserve this distinction in narration and labels.",
       "Include virtue or responsibility to others: fairness, courage, practical wisdom or moderation. An example should preserve feeling and agency rather than simply distract the person.",
     ],
-    review: "Do not promise calm, pain immunity or a clinical cure, blame a person for grief, require refusal of help or describe passive acceptance of mistreatment as the goal. A person can feel something and act constructively at the same time; do not make feeling versus responsible action a forced either-or choice. The ancient ideal distinguishes passions and good feelings; do not erase that nuance by promising emotional suppression or inventing philosopher quotations.",
+    review: "Reject both categorical errors: an entirely emotionless sage, and denial that the ancient ideal excludes distress as a passion. Do not promise calm, pain immunity or a clinical cure, prescribe suppression, blame a person for grief, require refusal of help or endorse passive mistreatment. In ordinary practice, feeling and constructive action can coexist. Keep historical doctrine and contemporary application explicit; do not invent quotations.",
   },
   cynicism: {
     sources: ["iep-cynics", "apa-cynical-beliefs"],
@@ -212,6 +213,10 @@ export function humanSourceLinks(contract: HumanTopicContract, usedSourceIds: re
 // the same clause is not an endorsement. This is intentionally not an NLP judge.
 const clauses = (text: string) => normalize(text).split(/[.!?;|]+|\s+(?:but|however|instead|nevertheless)\s+/);
 function asserted(text: string, pattern: RegExp) {
+  // A single yes/no question is the subject being examined, not an assertion.
+  // Keep assumption-bearing "why" questions and multi-sentence fields checked;
+  // a question must not hide a subsequent affirmative claim.
+  if (/^(?:does|do|did|is|are|was|were|can|could|will|would|should|must)\b[^.!?]*\?$/.test(normalize(text).trim())) return false;
   for (const clause of clauses(text)) {
     const matches = clause.matchAll(new RegExp(pattern.source, "gi"));
     for (const match of matches) {
