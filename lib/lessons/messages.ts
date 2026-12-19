@@ -10,6 +10,7 @@ export const lessonIssues = {
   drawing: "I can’t draw that change. Try a different picture or edit the script.",
   sameDrawing: "That drawing is already in the scene. Choose a different change.",
   inconsistent: "The numbers or explanation didn’t check out. Try a simpler question or paste a script.",
+  review: "Couldn’t write an answer that passed review. Try rephrasing the question or paste a script.",
   shortest: "This is the shortest length. Edit the script to trim it further.",
   sameLength: "This video is already at that length. Edit the script to adjust it.",
   topic: "Add a subject, like “Why does bread rise?”",

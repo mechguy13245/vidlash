@@ -24,6 +24,12 @@ const sources = {
     scope: "Philosophers offer different accounts of love, including concern for another person's good, shared life and valuing a particular person.",
     limitations: "Interpretive philosophy, not a single biological explanation, clinical advice or proof that pain is necessary for love.",
   },
+  "sep-friendship": {
+    title: "Stanford Encyclopedia of Philosophy: Friendship (revised 2021)",
+    url: "https://plato.stanford.edu/entries/friendship/",
+    scope: "Philosophers describe friendship as a personal relationship in which each friend cares about the other for the friend's sake, with some intimacy and shared activity; that concern can reasonably be understood as a kind of love.",
+    limitations: "A philosophical account of friendship, not evidence about how every friendship ending feels, how long distress lasts, or how families and communities recognize such losses.",
+  },
   "nia-grief": {
     title: "National Institute on Aging: Coping With Grief and Loss",
     url: "https://www.nia.nih.gov/health/grief-and-mourning/coping-grief-and-loss",
@@ -94,18 +100,19 @@ const notes: Record<HumanTopicId, TopicNotes> = {
     claims: [
       "Qualify the premise: love CAN be painful. Vulnerability, separation, uncertainty or changed shared routines can help explain a particular experience; no one cause explains every relationship.",
       "Value the relationship without treating suffering, jealousy or controlling a partner as proof of love. Grief after a death and distress during a relationship are different situations.",
+      "A friendship, family or romantic relationship ending CAN hurt, including a friendship that was never romantic: a valued relationship, shared activities or routines, and being known by someone may change. Offer these as possible reasons, not as one cause for everyone, and keep 'can' rather than a categorical 'it hurts because'.",
       "Acknowledge varied feelings and timescales. A fictional everyday example can explain why a reminder matters without diagnosing the person or prescribing how to recover.",
     ],
-    review: "Prefer the human experience to speculative neuroscience. Never claim heartbreak and a broken bone are chemically identical or use exactly the same neural pathways. Avoid invented universal recovery stages, deadlines or claims that jealousy intensity measures love or anxiety. Indifference is not immunity from pain: neither narration nor a comparison label should claim an indifferent person cannot feel pain.",
+    review: "Prefer the human experience to speculative neuroscience; an everyday relationship question does not need brain claims, and any study mentioned keeps its specific task limits. Never claim heartbreak and a broken bone are chemically identical or use exactly the same neural pathways. Avoid invented universal recovery stages, deadlines or claims that jealousy intensity measures love or anxiety. Make no unsupported claims about how families, cultures or communities recognize, ritualize or mourn a loss. Indifference is not immunity from pain: neither narration nor a comparison label should claim an indifferent person cannot feel pain.",
   },
   detachment: {
     sources: ["sahdra-nonattachment", "sep-buddhist-ethics"],
     claims: [
-      "Begin by naming the selected meaning: one everyday reflective use concerns caring without trying to control every outcome. Establish that scope before any contrast; it is not a universal clinical definition.",
-      "The word also has uses involving disinterest, withdrawal or physical separation. Do not dismiss all such meanings as misunderstandings or announce that detachment never means not caring. Distinguish the selected reflective use from those meanings and from Buddhist nonattachment; attribute a tradition rather than treating all traditions as interchangeable.",
+      "Begin by naming the sense being explained. When the question names a sense, such as everyday emotional detachment, explain that sense as asked: in ordinary speech it can mean emotional distance, disinterest or withdrawal. For an unqualified question, one everyday reflective use concerns caring without trying to control every outcome; establish that scope before any contrast and say it is one use, not a universal clinical definition.",
+      "The word also has uses involving disinterest, withdrawal or physical separation. Do not dismiss all such meanings as misunderstandings or announce that detachment never means not caring. Distinguish the sense being explained from the others and from Buddhist nonattachment; attribute a tradition rather than treating all traditions as interchangeable.",
       "Show both care and reasonable limits: one can remain present, act responsibly, ask what help is wanted and accept that another person has choices.",
     ],
-    review: "Do not prescribe neglect, abandoning dependents, feeling nothing or a universal rule to offer help only once. Detachment does not guarantee immunity from pain. Asking about another person's needs or budget is not inherently controlling; consent and context matter. Do not diagnose dissociation from a general question.",
+    review: "Do not prescribe neglect, abandoning dependents, feeling nothing or a universal rule to offer help only once. Describing emotional withdrawal or numbness as one ordinary meaning is not prescribing it; reject only when numbness, neglect or abandonment is presented as healthy, required or recommended. Detachment does not guarantee immunity from pain. Asking about another person's needs or budget is not inherently controlling; consent and context matter. Do not diagnose dissociation from a general question.",
   },
   stoicism: {
     sources: ["sep-stoicism"],
@@ -132,7 +139,7 @@ const notes: Record<HumanTopicId, TopicNotes> = {
     claims: [
       "Answer the actual question. For money's human importance, connect economic exchange with needs, security, goals, choices or supporting others; an economics definition alone may miss that purpose.",
       "Resources, costs, health, obligations and opportunities vary. Money is useful without being a measure of a person's dignity, character or complete well-being.",
-      "Keep income inflows, costs or expenses, savings and money remaining distinct. Unexpected expenses can reduce available resources even at unchanged income; they are not themselves a source or general determinant of gross income. If an expense indirectly affects earning opportunities, explain that link rather than substituting income for overall financial circumstances.",
+      "Keep income inflows, costs or expenses, savings and money remaining distinct. Unexpected expenses can reduce available resources even at unchanged income; they are not themselves a source or general determinant of gross income. If an expense indirectly affects earning opportunities, explain that link rather than substituting income for overall financial circumstances. Do not list general determinants of income, such as education, location or industry, unless the question asks; that exceeds these notes.",
       "Use a fictional expense or choice if helpful. State every amount needed, keep arithmetic consistent and distinguish spending from remaining money. Retirement need not end all paid work.",
     ],
     review: "Reject poverty shaming and wealth as moral superiority. Do not guarantee happiness, investment growth or freedom from hardship. Avoid assuming all older adults are wealthy, dependent, married, retired or financially insecure. Keep financial education general.",
@@ -141,10 +148,11 @@ const notes: Record<HumanTopicId, TopicNotes> = {
     sources: ["finra-risk"],
     claims: [
       "Risk concerns uncertain possible costs or losses; reward is a possible benefit. Separate the chance of an outcome, its size and the person's ability to bear it. Greater risk does not guarantee greater reward.",
+      "Willingness to take a risk is how comfortable someone is with uncertainty; ability to bear a loss asks whether losing the amount would endanger needs, obligations or goals. The time until money is needed is one factor in that ability, not the same thing, so do not label one as the other.",
       "A nonfinancial decision can use time, effort, relationships or enjoyment. A smaller reversible trial may limit exposure without eliminating downside; do not trivialize another person's time or money.",
-      "If using numbers, state gross payout versus net gain and label the order of a ratio. A risk-to-reward ratio compares possible loss to possible net gain; a reward-to-risk ratio reverses that order. A ratio alone is not a probability or a recommendation.",
+      "Prefer plain words for possible loss and possible gain; avoid ratio jargon unless the question uses it. If numbers are needed, state gross payout versus net gain and label the order of a ratio: a risk-to-reward ratio compares possible loss to possible net gain, and a reward-to-risk ratio reverses that order. A ratio alone is not a probability or a recommendation.",
     ],
-    review: "Do not invent odds, promise higher returns, pressure anyone to gamble essential resources or call a trial costless. Distinguish willingness to risk something from capacity to lose it. No specific investment is universally suitable.",
+    review: "Do not invent odds, promise higher returns, pressure anyone to gamble essential resources or call a trial costless. Distinguish willingness to risk something from capacity to lose it, in narration and labels. No specific investment is universally suitable.",
   },
 };
 
@@ -159,6 +167,23 @@ function missingMaterial(text: string) {
     /\b(?:quote|read|summari[sz]e)\b.{0,90}\b(?:book|chapter|paper|article) (?:on|in) (?:my|our)\b/i.test(text);
 }
 
+// Relationship endings are often described without the word "love". Keep
+// technical, historical, fictional, legal and political uses on their
+// ordinary paths; family words need a possessive or article.
+const relational = "(?:friend(?:ship)?s?|best friends?|relationships?|marriages?|partners?|spouses?|husbands?|wife|wives|boyfriends?|girlfriends?)";
+const family = "(?:brothers?|sisters?|siblings?|sons?|daughters?|parents?|mother|father|mom|dad|grand(?:son|daughter|child|children|parent|mother|father)s?|family|pets?|dogs?|cats?)";
+const ending = "(?:end(?:s|ed|ing)?|break(?:s|ing)? up|broke up|fall(?:s|ing)? out|fell out|drift(?:s|ed|ing)? apart|gr[eo]w(?:s|ing)? apart|grown apart|estrang\\w*|divorc\\w*|died|dies|death|passed away|moved away|cut (?:me|us|them|him|her) off|stop(?:s|ped)? (?:talking|speaking|calling|visiting))";
+const owned = "(?:a|an|my|our|your|their|his|her|one's)";
+const relationshipEnding = new RegExp([
+  `\\b(?:${relational}|${owned} (?:\\w+ )?${family})\\b.{0,40}\\b${ending}\\b`,
+  `\\b(?:end(?:s|ed|ing)?|leav(?:e|es|ing)|left|losing|lost|loss of)\\s+(?:(?:a|an|my|our|your|their|his|her|the|this|that)\\s+)?(?:\\w+\\s+)?(?:${relational}|${family})\\b`,
+  "\\b(?:break-?ups?|breaking up|broke up|divorc(?:e|ed|es|ing)|widow(?:s|ed|er|ers)?|estrange(?:d|ment))\\b",
+].join("|"));
+function relationshipLoss(text: string) {
+  if (/\brelationships? between\b|\b(?:process(?:es)?|threads?|nodes?|servers?|programs?|software|code|variables?|correlation|linear|functions?|equations?|cells?|bacteria|species|symbio\w*|empires?|dynast\w*|treat(?:y|ies)|alliances?|kings?|queens?|centur(?:y|ies)|soviet|union|federation|coalition|government|nations?|countr(?:y|ies)|tv|shows?|series|episodes?|seasons?|sitcoms?|films?|movies?|novels?|characters?|games?|bands?|business\w*|compan(?:y|ies)|corporate|legal|laws?|lawyers?|attorneys?|courts?|tax\w*|property|contracts?|spiders?|typograph\w*|orphans?)\b/.test(text)) return false;
+  return relationshipEnding.test(text);
+}
+
 export function humanTopicContract(prompt: string): HumanTopicContract | undefined {
   if (missingMaterial(prompt)) return;
   const text = normalize(prompt);
@@ -167,8 +192,9 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
     !/\b(?:hurt|pain|relationship|partner|spouse|grief|loss|boundar\w*|control|romantic)\b/.test(text);
   const technicalLove = /\blove (?:waves?|numbers?)\b|\btennis\b/.test(text);
   if (!technicalLove && !incidentalLove && (
-    /\b(?:love|loving|heartbreak|heartbroken|grief|grieving|bereavement)\b/.test(text) ||
-    /\bmiss(?:ing)? (?:a |my |your |one's )?(?:spouse|partner|friend|parent|child)\b/.test(text)
+    /\b(?:love|loving|heartbreak|heartbroken|heartache|grief|griev(?:e|es|ed|ing)|bereave(?:d|ment))\b/.test(text) ||
+    /\bmiss(?:ing)? (?:a |my |your |one's )?(?:spouse|partner|friend|parent|child)\b/.test(text) ||
+    relationshipLoss(text)
   )) topics.push("love");
   const nonReflectiveDetachment = /\b(?:electron|retina|retinal|adhesive|surface tension|rocket|capsule|satellite|mechanical|weld|bolt|iceberg|molecule|cell|military|army|naval|navy|troops?|soldiers?|armed forces|air force|battalion|platoon|regiment|garrison)\b/.test(text);
   if (/\b(?:detachment|non[- ]?attachment)\b/.test(text) &&
@@ -187,7 +213,11 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
   if (!technicalRisk && (/\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
     (/\brisk(?:s|y|ier|iest|iness)?\b/.test(text) && /\b(?:invest\w*|financ\w*|returns?|rewards?|portfolios?|stocks?|shares?|funds?|retirement|savings|gambl\w*|bets?|choices?|decisions?|careers?|jobs?|hobb(?:y|ies)|community|neighbo\w*|afford|willing|capacity)\b/.test(text)))) topics.push("risk");
   if (!topics.length) return;
-  const selected = [...new Set(topics.flatMap(topic => notes[topic].sources))];
+  const selected = [...new Set([
+    ...topics.flatMap(topic => notes[topic].sources),
+    // Friendship background is offered only when a friendship is in question.
+    ...(topics.includes("love") && /\bfriend(?:s|ship|ships)?\b/.test(text) ? ["sep-friendship" as const] : []),
+  ])];
   const background = selected.map(id => ({ id, checked, ...sources[id] }));
   return {
     topics,
@@ -196,6 +226,7 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
       "HUMAN-TOPIC CONTRACT: Explain the requested human situation and a useful distinction, with one concrete example and an optional reflection or application. A philosophical interpretation is not a universal scientific mechanism. Do not force a binary moral quiz or a single correct life choice.",
       "Keep essential qualifications at either duration. Respect the person's agency, responsibilities and varied feelings; make examples explicitly hypothetical when inventing people or events. Do not infer marriage, retirement, children, finances, ability or beliefs from age. No diagnoses, treatment promises, invented quotations or current statistics.",
       "Draw comparisons, choices and possible outcomes using the permitted diagram syntax. An arrow must not turn a conditional interpretation into inevitable causation. Labels must retain qualifications such as possible, can or one interpretation. Do not draw a verified brain mechanism, a love chemical, or human worth measured by money. Provide useful visual instructions for every scene and preserve meaning in narration alone.",
+      "MUTED-VIEWER TEST: someone may see only the diagram. Each heading with its feature, and each flow step, must be true on its own and no broader, narrower, more absolute or more causal than the narration. Keep scope words such as can, may, some, less or not every; never turn 'not every outcome' into 'No control', a possible effect into a certainty, or one factor into the whole idea. Write a limitation directly, as in 'Limits|Cannot guarantee happiness', not a negative heading followed by a 'No ...' feature. A correction must be explicit in the labels, as in 'Neglect|Not healthy detachment', not an ambiguous 'Not required'.",
       ...topics.map(topic => `${topic.toUpperCase()}: ${notes[topic].claims.join(" ")} REVIEW: ${notes[topic].review}`),
       "SOURCE SELECTION: These are bounded background notes, not automatically applicable citations. Return sourceIds containing only IDs whose stated scope actually supports claims retained in your final lesson. A topic keyword or fictional example alone is not support. Omit unused IDs; never invent an ID or a URL. The conceptual reviewer must check claim-to-source fit and limitations.",
       ...background.map(source => `[${source.id}] ${source.title}. Supported scope: ${source.scope} Limits: ${source.limitations}`),
@@ -242,6 +273,40 @@ function painImmunity(text: string) {
   return false;
 }
 
+// Describing an ordinary meaning of detachment is not recommending it. A
+// healthy, spiritual or prescriptive framing of numbness remains a repair target.
+const numbness = /\b(?:means?|requires?|involves?)\s+(?:that you |you to |you |us to |to )?(?:stop(?:ping)? caring|feel(?:ing)? nothing|abandon(?:ing)? (?:your |a )?(?:spouse|child|dependents?)|neglect(?:ing)? (?:your |a )?(?:spouse|child|dependents?))\b/;
+function prescribedNumbness(text: string) {
+  return clauses(text).some(clause => {
+    if (!asserted(clause, numbness)) return false;
+    // Endorsement: a healthy/true sense, a spiritual attribution or a prescription.
+    const endorsed = /\b(?:healthy|true|real|genuine|wise|mature|reflective)\s+(?:emotional\s+)?detachment\b|\bbuddhis\w*|\bspiritual\b|\bnon[- ]?attachment\b|\b(?:should|must|need to|have to|requires? (?:you|us))\b/.test(clause);
+    const described = /\b(?:can|may|might|sometimes|often|usually|some people|colloquial\w*|in (?:everyday|ordinary|casual|common) (?:speech|use|usage|language)|(?:another|other|one|a different|ordinary|everyday|common) (?:meaning|sense|use)s?)\b/.test(clause);
+    return endorsed || !described;
+  });
+}
+
+// A muted viewer reads each diagram label without the narration. These are
+// narrow, observed label failures, not a general visual-semantics checker.
+function labelIssue(contract: HumanTopicContract, scene: Pick<Lesson["scenes"][number], "visual">, index: number) {
+  const [kind, ...labels] = scene.visual.split("|").map(label => label.trim());
+  const where = `Scene ${index + 1}`;
+  if (kind === "compare" && labels.length === 4) {
+    for (const [heading, feature] of [[labels[0], labels[1]], [labels[2], labels[3]]]) {
+      if (/\b(?:cannot|can't|not|no|never|isn't|doesn't|won't)\b/i.test(heading) && /^(?:no|not|never|none)\b/i.test(feature))
+        return `${where} pairs a negative heading with a negative feature ("${heading}" / "${feature}"), which reads as a double negative without narration. Write the limitation directly, for example "Limits|Cannot guarantee happiness", keeping the narration's qualification.`;
+      if (contract.topics.includes("risk") && /\b(?:able|ability|capacity|afford\w*)\b/i.test(heading) &&
+        /\b(?:not needed|needed (?:soon|later)|years? (?:away|ahead)|long time|time horizon|later)\b/i.test(feature) &&
+        !/\b(?:los[se]|absorb|needs|obligations?|essentials?|bills?|goals?)\b/i.test(feature))
+        return `${where} labels the ability to bear a loss as "${feature}". Ability means a loss would not endanger needs, obligations or goals; the time until money is needed is only one factor. Use a direct label such as "Can absorb the loss", and keep willingness separate.`;
+    }
+  }
+  if (labels.some(label => /^(?:no|zero)\s+(?:control|influence|say)\b|\bcontrols? nothing\b/i.test(label)))
+    return `${where} labels control as entirely absent. Use a qualified label such as "Limited control" or "Can't control every outcome", so a muted viewer keeps the possibility of useful action.`;
+  if (labels.slice(1).some(label => /^(?:not (?:required|needed|necessary)|optional|unnecessary)$/i.test(label)))
+    return `${where} uses a bare label such as "Not required", which a muted viewer can read as merely optional. State the correction itself, for example "Neglect|Not healthy detachment" or "Care continues".`;
+}
+
 function incomeConfusedWithCosts(text: string) {
   for (const clause of clauses(text)) {
     // Net/business income and disposable resources require their own context;
@@ -280,8 +345,8 @@ export function humanTopicIssue(
     return "Remove the claim that emotional pain and physical injury are chemically or neurally identical. Explain the human situation; if neuroscience is essential, retain the specific study's qualifications in narration and labels.";
   if (has("love") && says(/\b(?:pain|jealousy|control)\s+(?:is |does )?(?:proves?|proof of|necessary for)\s+(?:real |true )?love\b/))
     return "Do not use pain, jealousy or control as proof of love. Explain care, respect and boundaries without making suffering a requirement.";
-  if (has("detachment") && says(/\b(?:means?|requires?)\s+(?:that you |you |us to )?(?:stop(?:ping)? caring|feel(?:ing)? nothing|abandon(?:ing)? (?:your |a )?(?:spouse|child|dependents?)|neglect(?:ing)? (?:your |a )?(?:spouse|child|dependents?))\b/))
-    return "State the intended reflective meaning of detachment while keeping care and responsibility. Do not prescribe numbness, neglect or abandoning a dependent.";
+  if (has("detachment") && fields.some(prescribedNumbness))
+    return "Keep care and responsibility in the sense of detachment being explained. If you describe the ordinary sense of emotional withdrawal or numbness, attribute and qualify it, for example 'can mean pulling away emotionally'. Never present numbness, neglect or abandoning a dependent as healthy, required or recommended.";
   if (has("detachment") && !/\bnon[- ]?attachment\b/i.test(fields.join(" ")) &&
     says(/\b(?:researchers? (?:define|defines|defined) (?:this|detachment)|in psychology.{0,24}(?:specifically|always) (?:means|refers))\b/))
     return "Do not turn the reviewed nonattachment scale into a universal psychological definition of detachment. Name nonattachment when discussing that research, or explain one everyday use without that research attribution.";
@@ -316,6 +381,10 @@ export function humanTopicIssue(
       return "Compare preliminary involuntary reactions with Stoic passions instead of nesting passion under initial reaction. The spoken distinction must also be visible, without making feeling and constructive action mutually exclusive.";
     if (has("love") && /^flow\|(?:pain|jealousy|control)\|(?:true |real )?love(?:\||$)/.test(visual))
       return "Replace the pain/control-to-love diagram. The drawing must not imply that suffering or coercion proves love.";
+  }
+  for (const [index, scene] of lesson.scenes.entries()) {
+    const issue = labelIssue(contract, scene, index);
+    if (issue) return issue;
   }
   if (lesson.scenes.some(scene => !scene.visual.trim()))
     return "Give each scene a useful permitted diagram with concrete, qualified labels. Do not let an empty visual turn this human explanation into unrelated fallback imagery.";

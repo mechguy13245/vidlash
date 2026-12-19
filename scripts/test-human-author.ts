@@ -127,6 +127,11 @@ async function main() {
     await assert.rejects(writeLesson({ id: randomUUID(), prompt: "Interpret my uploaded spreadsheet.", duration: 30 }), error => error instanceof LessonError && error.message === lessonIssues.material);
     await assert.rejects(writeLesson({ id: randomUUID(), prompt: "Use my uploaded spreadsheet to add a retirement example.", duration: 30 }, parent), error => error instanceof LessonError && error.message === lessonIssues.material);
     assert.equal(network.mock.callCount(), 2);
+    // A conceptual rejection says it failed review; it is not a numbers check.
+    responses.push(raw, fail, raw, fail);
+    await assert.rejects(writeLesson({ id: randomUUID(), prompt, duration: 30 }), error => error instanceof LessonError && error.message === lessonIssues.review);
+    assert.equal(network.mock.callCount(), 6, "a rejected human draft makes no extra fallback call");
+    assert(!/numbers/i.test(lessonIssues.review));
   } finally { network.mock.restore(); }
   console.log("PASS human author routing, reviewed source selection, bounded repairs, no unsafe fallback, malformed/rejected reviews, clarification, provider failure, isolated scene edits, pasted narration and factual lessons.");
 }

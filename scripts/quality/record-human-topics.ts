@@ -9,6 +9,7 @@ import { editorialIssue, storyboardFeedback } from "../../lib/lessons/editor";
 import { modelFor } from "../../lib/ai/models";
 import { LESSON_SOURCE_PATHS, sourceFingerprint } from "../source-fingerprint";
 import { humanCases } from "./human-topics-cases";
+import { loadReservedCases } from "./human-reserved-cases";
 import { withWriterDiagnostics, type WriterDiagnostic } from "../../lib/lessons/writer-diagnostics";
 import { hostedWriterAvailable } from "../../lib/lessons/hosted-writer";
 import { configureHumanEvaluation } from "./human-evaluation-provider";
@@ -16,17 +17,21 @@ import { configureHumanEvaluation } from "./human-evaluation-provider";
 async function main() {
   const { values } = parseArgs({ options: {
     run: { type: "string" }, writer: { type: "string", default: "off" },
-    env: { type: "string" }, only: { type: "string" }, provider: { type: "string" },
+    env: { type: "string" }, only: { type: "string" }, provider: { type: "string" }, cases: { type: "string" },
     split: { type: "string", default: "baseline" }, concurrency: { type: "string", default: "1" },
   } });
   if (!values.run || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(values.run)) throw Error("Use a new --run NAME.");
   if (!["off", "local", "hosted"].includes(values.writer)) throw Error("Choose --writer off, local or hosted.");
-  if (!["baseline", "holdout"].includes(values.split)) throw Error("Choose a valid split.");
+  if (!["baseline", "holdout", "reserved-2"].includes(values.split)) throw Error("Choose a valid split.");
+  // A later reserved set lives in its own frozen file; the original set is unchanged.
+  if ((values.split === "reserved-2") !== !!values.cases) throw Error("Use --cases only with --split reserved-2.");
+  const reserved = values.cases ? loadReservedCases(values.cases) : undefined;
+  const caseSet = reserved ? reserved.cases : humanCases;
   const concurrency = Number(values.concurrency);
   if (![1, 2].includes(concurrency) || (values.writer !== "hosted" && concurrency !== 1))
     throw Error("Use one worker, or at most two hosted workers.");
   const selected = values.only ? new Set(values.only.split(",")) : undefined;
-  const rows = humanCases.filter(row => row.split === values.split && (!selected || selected.has(row.id)));
+  const rows = caseSet.filter(row => row.split === values.split && (!selected || selected.has(row.id)));
   if (!rows.length || (selected && rows.length !== selected.size)) throw Error("Unknown or wrong-split case.");
 
   const config = values.env ? parseEnv(await readFile(values.env, "utf8")) : {};
@@ -45,7 +50,8 @@ async function main() {
     inference,
     sourceCommit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
     sourceFingerprint: sourceFingerprint(LESSON_SOURCE_PATHS),
-    casesFingerprint: createHash("sha256").update(JSON.stringify(humanCases)).digest("hex"),
+    casesFingerprint: reserved ? reserved.casesFingerprint : createHash("sha256").update(JSON.stringify(humanCases)).digest("hex"),
+    ...(reserved ? { casesFile: basename(values.cases!), casesFileSha256: reserved.fileSha256 } : {}),
     split: values.split, caseIds: rows.map(row => row.id), concurrency,
     grading: "Structural observations only. Semantic scores require a separate review; no audience outcomes measured.",
   };

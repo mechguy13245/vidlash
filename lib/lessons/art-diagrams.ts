@@ -131,7 +131,8 @@ function symbol(text: string, i: number, x: number, y: number, scale = 1, color 
     body = path("M9 -56L-42 9H-7L-15 55L43 -10H10Z", ink, ink, 5);
   } else if (/\b(heat\w*|temperature\w*|cool\w*|hot|cold|warm\w*)\b/i.test(text)) {
     body = rect(-13, -52, 26, 75, 13, "none", ink, 8) + circle(0, 29, 21, ink) + mark("M0 -14V25M28 -38H40M28 -15H36");
-  } else if (/\b(time\w*|period|delay|seconds?|hours?|years?|minutes?|days?|weeks?|months?)\b/i.test(text)) {
+  } else if (/\b(time\w*|period|delay|seconds|(?:\d+(?:\.\d+)?|one|a|per|each|every|split)[\s-]second\b(?![\s-]+(?:choice|chance|option|step|place|try|time|half|job|opinion|look|thought|home|language))|hours?|years?|minutes?|days?|weeks?|months?)\b/i.test(text)) {
+    // "Second" alone is usually ordinal ("Net gain second"); keep the clock for time.
     body = circle(0, 0, 47, "none", ink, 8) + mark("M0 -31V3L22 15");
   } else if (
     /\b(money|costs?|price\w*|income|markets?|sales|revenue|savings?|demand|suppl\w*|profit\w*|interest|inflation|tax\w*)\b/i.test(text)

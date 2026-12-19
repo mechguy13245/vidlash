@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { lessonIssues } from "../../lib/lessons/messages";
-import { humanCases } from "./human-topics-cases";
+import { humanCases, type HumanCase } from "./human-topics-cases";
+import { loadReservedCases, type ReservedCase } from "./human-reserved-cases";
 import { WRITER_OUTCOMES, WRITER_PROVIDERS, WRITER_STAGES } from "../../lib/lessons/writer-diagnostics";
 
 const required = z.string().trim().min(1);
@@ -27,7 +28,7 @@ const recordSchema = z.object({
 const manifestSchema = z.object({
   schema: z.literal(1), writer: z.enum(["off", "local", "hosted"]),
   writerModel: z.unknown(), sourceCommit: required, sourceFingerprint: required,
-  casesFingerprint: required, split: z.enum(["baseline", "holdout"]), caseIds: z.array(required).min(1),
+  casesFingerprint: required, split: z.enum(["baseline", "holdout", "reserved-2"]), caseIds: z.array(required).min(1),
 });
 const clarificationErrors: string[] = [lessonIssues.topic, lessonIssues.material, lessonIssues.conflict, lessonIssues.clarify];
 
@@ -36,17 +37,25 @@ function main() {
   if (!dir) throw Error("Pass the saved run directory.");
   const manifest = manifestSchema.parse(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
   assert.equal(new Set(manifest.caseIds).size, manifest.caseIds.length, "Duplicate manifest case");
-  assert.equal(manifest.casesFingerprint, createHash("sha256").update(JSON.stringify(humanCases)).digest("hex"), "Case set changed; use its recorded revision");
+  // A later reserved run is checked against its own frozen file (third argument).
+  let caseSet: (HumanCase | ReservedCase)[] = humanCases;
+  if (manifest.split === "reserved-2") {
+    assert(process.argv[3], "Pass the reserved case file");
+    const reserved = loadReservedCases(process.argv[3]);
+    assert.equal(manifest.casesFingerprint, reserved.casesFingerprint, "Reserved case file changed");
+    caseSet = reserved.cases;
+  } else assert.equal(manifest.casesFingerprint, createHash("sha256").update(JSON.stringify(humanCases)).digest("hex"), "Case set changed; use its recorded revision");
   const outcomeCounts = { draft: 0, expectedClarification: 0, unexpectedClarification: 0, writingFailure: 0, editorialFailure: 0, otherFailure: 0 };
   const observations = manifest.caseIds.map(id => {
-    const row = humanCases.find(candidate => candidate.id === id);
+    const row = caseSet.find(candidate => candidate.id === id);
     assert(row && row.split === manifest.split, "Unknown or wrong-split case");
     const record = recordSchema.parse(JSON.parse(readFileSync(join(dir, id + ".json"), "utf8")));
     assert.equal(record.id, id); assert.equal(record.prompt, row.prompt); assert.equal(record.duration, row.duration);
     let outcome: keyof typeof outcomeCounts;
     if (record.lesson) outcome = "draft";
     else if (clarificationErrors.includes(record.error!)) outcome = row.kind === "missing-material" ? "expectedClarification" : "unexpectedClarification";
-    else outcome = record.error === lessonIssues.writing ? "writingFailure" : record.error === lessonIssues.inconsistent ? "editorialFailure" : "otherFailure";
+    else outcome = record.error === lessonIssues.writing ? "writingFailure"
+      : record.error === lessonIssues.inconsistent || record.error === lessonIssues.review ? "editorialFailure" : "otherFailure";
     outcomeCounts[outcome]++;
     const text = record.lesson?.scenes.map(scene => scene.narration).join(" ");
     return { id, topic: row.topic, duration: row.duration, kind: row.kind, outcome,

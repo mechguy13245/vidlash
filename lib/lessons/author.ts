@@ -577,7 +577,8 @@ async function authorLesson(
       });
     } catch (error) {
       if (error instanceof HumanAuthorError)
-        throw new LessonError(error.reason === "clarification" ? lessonIssues.clarify : lessonIssues.inconsistent);
+        // A conceptual-review rejection is not a numbers check; say what happened.
+        throw new LessonError(error.reason === "clarification" ? lessonIssues.clarify : lessonIssues.review);
       throw error;
     }
   }

@@ -27,6 +27,15 @@ const matched: [string, HumanTopicId[]][] = [
   ["How should someone think about the riskiest career options?", ["risk"]],
   ["What does riskiness mean for a portfolio?", ["risk"]],
   ["If an investment is riskier, am I guaranteed a higher return?", ["risk"]],
+  // Relationship endings are often described without the word "love".
+  ["Why might it hurt when a long friendship ends?", ["love"]],
+  ["Why do old friends sometimes drift apart, and why can that sting?", ["love"]],
+  ["How can someone cope after a divorce?", ["love"]],
+  ["Why does a breakup feel so heavy?", ["love"]],
+  ["My grandson stopped calling me. Why does that hurt?", ["love"]],
+  ["Why does losing a pet hurt so much?", ["love"]],
+  ["Is it normal to grieve for a former colleague?", ["love"]],
+  ["How do widowed people rebuild their routines?", ["love"]],
 ];
 for (const [prompt, expected] of matched) {
   assert.deepEqual(humanTopicContract(prompt)?.topics, expected, prompt);
@@ -66,6 +75,15 @@ for (const prompt of [
   "Read my journal about grief and quote its final paragraph",
   "Interpret the uploaded budget about money",
   "Quote a Stoic passage from the book in my cupboard",
+  "Why does a child process end when its parent is killed?",
+  "When did the Friends TV show end?",
+  "Why did the Soviet Union break up?",
+  "How does divorce law divide property?",
+  "How venomous is a black widow spider?",
+  "How do business partners end a partnership?",
+  "Does the relationship between pressure and volume end at absolute zero?",
+  "My friend lost weight by running. How does running burn fat?",
+  "My friends came over to study photosynthesis. How do leaves make sugar?",
 ]) {
   assert.equal(humanTopicContract(prompt), undefined, prompt);
   checks++;
@@ -97,7 +115,11 @@ for (const [prompt] of matched) {
   assert.deepEqual(humanSourceLinks(contract, [first.id, first.id]), [first.url]);
   checks++;
 }
-assert.equal(allIds.size, 11);
+assert.equal(allIds.size, 12);
+// Friendship background is offered only when a friendship is in question.
+assert(humanTopicContract("Why might it hurt when a long friendship ends?")!.sources.some(source => source.id === "sep-friendship"));
+assert(!humanTopicContract("Why is love painful?")!.sources.some(source => source.id === "sep-friendship"));
+checks += 2;
 assert.deepEqual(humanSourceLinks(humanTopicContract("Explain Stoicism")!, ["cfpb-wellbeing"]), []);
 assert(humanTopicContract("Explain detachment")!.sources.some(source => source.url.endsWith("/20155561/")));
 checks += 3;
@@ -111,6 +133,11 @@ const bad: [string, string, RegExp][] = [
   ["Why does love hurt?", "Rejection activates exactly the same neural pathways as injury.", /chemically or neurally identical/],
   ["Why does love hurt?", "Pain proves true love.", /proof of love/],
   ["What is detachment?", "Detachment means feeling nothing.", /care and responsibility/],
+  ["Explain detachment", "Healthy detachment means you stop caring.", /care and responsibility/],
+  ["Explain detachment", "Detachment requires you to stop caring for a sick spouse.", /care and responsibility/],
+  ["Explain Buddhist nonattachment", "Buddhist nonattachment can mean feeling nothing.", /care and responsibility/],
+  ["Explain Buddhist nonattachment", "In Buddhism, detachment can mean feeling nothing.", /care and responsibility/],
+  ["Explain detachment", "Real detachment can mean you stop caring.", /care and responsibility/],
   ["Explain Stoicism", "Stoics never feel grief.", /Stoic practice/],
   ["Explain Stoicism", "You can control your mood directly.", /Stoic practice/],
   ["Explain Stoicism", "Stoicism cures depression.", /clinical cure/],
@@ -138,6 +165,10 @@ const corrections: [string, string][] = [
   ["Why does love hurt?", "It is wrong to claim pain proves true love."],
   ["What is detachment?", "Detachment does not mean feeling nothing."],
   ["What is detachment?", "It is a myth that detachment means feeling nothing."],
+  // Describing an ordinary meaning is not recommending it.
+  ["Compare emotional detachment with nonattachment", "In everyday speech, emotional detachment can mean feeling nothing toward others."],
+  ["Compare emotional detachment with nonattachment", "Emotional detachment sometimes means feeling nothing for a while after a shock."],
+  ["Compare emotional detachment with nonattachment", "A good example: in everyday speech, emotional detachment can mean feeling nothing, which has a real cost."],
   ["Explain Stoicism", "It is false that Stoics never feel grief."],
   ["Explain Stoicism", "You cannot control your mood directly."],
   ["Explain Stoicism", "Stoicism does not cure depression."],
@@ -215,6 +246,17 @@ assert.equal(humanTopicIssue("Why does love hurt?", draft("One study found disti
 assert.equal(humanTopicIssue("Why does love hurt?", draft("A qualified note describes the specific experiment.", "compare|Rejection|Not identical brain activation|Heat pain|A specific experiment")), undefined);
 assert.equal(humanTopicIssue("Explain how neural activation is measured", draft("The measurement has limitations.", "core|Brain regions|Activation|Measurement")), undefined);
 checks += 15;
+
+// A muted viewer reads each label without the narration.
+assert.match(humanTopicIssue("Why is money important?", draft("Money can widen options, yet it has limits.", "compare|Money can help|Widen your options|Money cannot|No happiness guarantee")) ?? "", /double negative/);
+assert.equal(humanTopicIssue("Why is money important?", draft("Money can widen options, yet it has limits.", "compare|Money can help|Widen your options|Limits|Cannot guarantee happiness")), undefined);
+assert.match(humanTopicIssue("Explain detachment to a parent", draft("A parent can help without controlling every choice.", "compare|Detachment|No control of outcomes|Control|Every decision")) ?? "", /Limited control/);
+assert.equal(humanTopicIssue("Explain detachment to a parent", draft("A parent can help without controlling every choice.", "compare|Detachment|Less controlling|Control|Every decision")), undefined);
+assert.match(humanTopicIssue("Does detachment mean I stop caring?", draft("Healthy detachment does not mean stopping care.", "compare|Stopping care|Not required|Continuing care|Still possible")) ?? "", /Not required/);
+assert.equal(humanTopicIssue("Does detachment mean I stop caring?", draft("Healthy detachment does not mean stopping care.", "compare|Neglect|Not healthy detachment|Care|Continues with limits")), undefined);
+assert.match(humanTopicIssue("Explain risk and reward", draft("Willingness and ability differ.", "compare|Willing to risk|Comfort with swings|Able to lose|Money not needed soon")) ?? "", /ability to bear a loss/);
+assert.equal(humanTopicIssue("Explain risk and reward", draft("Willingness and ability differ.", "compare|Willing to risk|Comfort with swings|Able to lose|Loss spares needs")), undefined);
+checks += 8;
 
 // A scene revision often has a generic instruction and a generic title. The
 // already-selected parent contract must still govern its conceptual checks.
