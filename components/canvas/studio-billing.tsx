@@ -55,12 +55,19 @@ export function useStartIdea() {
 }
 
 export function IdeaPricing() {
+  const { balance, paid } = useStudioBilling();
   const total = fullVideoCredits();
   return (
     <p id="vc-idea-pricing" className="vc-hint vc-idea-pricing">
       {IDEA_COST} credits per idea include the script, voice, images and previews.
       {" "}Each MP4 download requires a paid plan and costs {EXPORT_COST} credits.
       {" "}<strong>One idea with one download costs {total} credits ({formatCreditUSD(total)}).</strong>
+      {balance !== null && balance >= IDEA_COST && !paid && (
+        <strong>Your free plan covers the preview. Upgrade to download.</strong>
+      )}
+      {balance !== null && balance >= IDEA_COST && paid && balance < total && (
+        <strong>You can preview this idea. You’ll need {total - balance} more credits to download it.</strong>
+      )}
     </p>
   );
 }

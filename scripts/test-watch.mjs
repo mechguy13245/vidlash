@@ -24,13 +24,13 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 async function check(width, height) {
   const page = await browser.newPage({ viewport: { width, height }, serviceWorkers: "block" });
   page.setDefaultTimeout(8000);
-  const errors = [], posts = [];
+  const errors = [], posts = [], exports = [], ratings = [];
   const job = {
     id: randomUUID(), prompt: "A question", createdAt: new Date().toISOString(), duration: 30,
     captionStyle: "pop", status: "running", stage: "Writing the lesson", progress: 5,
   };
   const jobs = [job];
-  let reject = false, loseReply = false, libraryOffline = false;
+  let reject = false, loseReply = false, libraryOffline = false, paid = true;
   page.on("pageerror", (error) => errors.push(error.name));
   await page.route("**/*", (route) => {
     const req = route.request();
@@ -40,7 +40,11 @@ async function check(width, height) {
       return route.abort();
     }
     if (!url.pathname.startsWith("/api/")) return route.continue();
-    if (url.pathname === "/api/credits") return route.fulfill({ json: { paid: true, balance: 250 } });
+    if (url.pathname === "/api/credits") return route.fulfill({ json: { paid, balance: 250 } });
+    if (url.pathname === "/api/exports" && req.method() === "POST") {
+      exports.push(req.postDataJSON());
+      return route.fulfill({ body: "Fixture export" });
+    }
     if (url.pathname === "/api/lessons") {
       if (req.method() === "GET") {
         if (libraryOffline) return route.abort();
@@ -59,7 +63,16 @@ async function check(width, height) {
         return route.fulfill({ json: { job: created } });
       }
     }
-    if (req.method() === "PATCH") return route.fulfill({ json: req.postDataJSON() });
+    if (req.method() === "PATCH") {
+      ratings.push(req.postDataJSON());
+      return route.fulfill({ json: req.postDataJSON() });
+    }
+    if (req.method() === "DELETE") {
+      const index = jobs.findIndex(item => url.pathname === "/api/lessons/" + item.id);
+      assert(index >= 0);
+      jobs.splice(index, 1);
+      return route.fulfill({ json: { ok: true } });
+    }
     if (url.pathname.endsWith("/video.mp4")) return route.fulfill({ path: mp4, contentType: "video/mp4" });
     if (/^\/api\/examples\/|\/poster.jpg$/.test(url.pathname)) return route.fulfill({ status: 204 });
     errors.push("Unexpected API request");
@@ -91,11 +104,19 @@ async function check(width, height) {
   const top = () => line.evaluate((element) => element.getBoundingClientRect().top);
   await line.evaluate((element) => element.scrollIntoView({ block: "start" }));
   const before = await top();
-  Object.assign(job, { status: "done", progress: 100, sceneStarts: lesson.scenes.map((_, i) => i * 2) });
+  Object.assign(job, { status: "done", progress: 100, seconds: 29.8, sceneStarts: lesson.scenes.map((_, i) => i * 2) });
   await page.locator("h1").getByText(lesson.title).waitFor();
   assert(await summary.evaluate((element) => document.activeElement === element && element.parentElement.open));
   const shift = Math.abs(before - await top());
   assert(shift <= 2, "The reading position shifted by " + shift + "px");
+  const start = button("Play from start");
+  assert(await start.evaluate(node => {
+    const { top, bottom } = node.getBoundingClientRect();
+    return top >= 0 && bottom <= innerHeight;
+  }), "Play from start should be in view while reading");
+  assert.equal(await page.locator("main time").getAttribute("datetime"),
+    new Date(Date.parse(job.createdAt) + 7 * 86400_000).toISOString());
+  await page.getByText("30 sec · Pop captions · #" + job.id.slice(0, 8)).waitFor();
   assert.equal(posts.length, 0);
   assert.equal(await page.locator("main textarea:visible, main fieldset:visible").count(), 0);
   assert.equal(await button("Edit scene 1").count(), 0);
@@ -106,6 +127,13 @@ async function check(width, height) {
   await page.waitForFunction(() => {
     const video = document.querySelector("main video");
     return video && !video.paused && video.currentTime >= 4 && document.activeElement === video;
+  });
+  await start.click();
+  await page.waitForFunction(() => {
+    const video = document.querySelector("main video");
+    const rect = video.getBoundingClientRect();
+    return !video.paused && video.currentTime < 2 && document.activeElement === video &&
+      rect.top >= 0 && rect.bottom <= innerHeight;
   });
   await fits();
   await edit.click();
@@ -148,6 +176,13 @@ async function check(width, height) {
   assert.equal(posts[2].captionOnly, true);
   assert.equal(posts[2].notes, undefined);
   assert.equal(posts[2].parentId, job.id);
+  const marker = jobs[0];
+  for (const [label, file] of [["Download MP4", "video.mp4"], ["Download transcript", "transcript.txt"], ["Download captions (.vtt)", "captions.vtt"]]) {
+    if (file === "captions.vtt") await summary.click();
+    const [download] = await Promise.all([page.waitForEvent("download"), button(label).click()]);
+    assert.equal(download.suggestedFilename(), `the-answer-marker-captions-30s-${marker.id.slice(0, 8)}.${file.split(".")[1]}`);
+    assert.deepEqual(exports.at(-1), { id: marker.id, file });
+  }
 
   const failed = { ...job, id: randomUUID(), status: "failed", error: "internal" };
   jobs.unshift(failed);
@@ -192,9 +227,87 @@ async function check(width, height) {
   await edit.waitFor();
   assert.equal(await reader.getAttribute("open"), null);
   assert.equal(posts.length, 8);
+
+  // A correction is a private script draft until an explicit New version.
+  const revision = {
+    ...job, id: randomUUID(), parentId: job.id, prompt: "Shorten scene 2", captionStyle: "classic",
+    status: "queued", stage: "Waiting to start", progress: 0, queuePosition: 3,
+    lesson: { ...lesson, sources: [] },
+  };
+  jobs.unshift(revision);
+  const row = page.locator("main li").filter({ has: page.locator('a[href="#watch/' + revision.id + '"]') });
+  const revisionLink = row.getByRole("link");
+  await page.goto(origin + "/#watch/" + revision.id);
+  await page.getByText("Queued · 2 videos ahead").waitFor();
+  await page.getByText(lesson.title, { exact: true }).waitFor();
+  await summary.click();
+  await button("Edit scene 2").click();
+  const script = page.getByLabel("Edit narration");
+  const selected = () => script.evaluate(field => field.value.slice(field.selectionStart, field.selectionEnd));
+  await page.waitForFunction(() => document.activeElement.id === "revision");
+  assert.equal(await selected(), lesson.scenes[1].narration);
+  await page.keyboard.insertText("My corrected second scene.");
+  const correction = await script.inputValue();
+  assert(correction.includes("My corrected second scene."));
+  assert.equal(await button("New version").count(), 0);
+  await library.click();
+  assert.match(await revisionLink.innerText(), /Draft saved/);
+  assert.match(await revisionLink.innerText(), /Classic captions/);
+  assert.match(await revisionLink.innerText(), /2 videos ahead/);
+  await revisionLink.click();
+  await button("Edit draft").click();
+  assert.equal(await script.inputValue(), correction);
+  Object.assign(revision, { status: "done", progress: 100 });
+  await button("New version").waitFor();
+  assert.equal(await script.inputValue(), correction);
+  await page.getByText(/No sources supplied/).waitFor();
+  await button("each scene").click();
+  assert(await reader.evaluate(node => node.open));
+  await button("Inaccurate").click();
+  await page.getByLabel("Scene to correct").selectOption("2");
+  await page.getByLabel("What’s inaccurate?").fill("The dates are reversed.");
+  await button("Correct this scene").click();
+  await page.waitForFunction(() => document.activeElement.id === "revision");
+  assert.equal(await selected(), lesson.scenes[2].narration);
+  assert.equal(await script.inputValue(), correction);
+  await page.getByText(/Scene 3 · Inaccurate.*The dates are reversed/).waitFor();
+  assert.deepEqual(ratings.at(-1), { feedback: "inaccurate" });
+  assert.equal(posts.length, 8);
+  await fits();
+  paid = false;
+  await page.reload();
+  await button("Download MP4").click();
+  await button("Close plans").click();
+  assert.equal(exports.length, 3);
+  await library.click();
+  assert.match(await revisionLink.innerText(), /Latest/);
+  await row.getByRole("button", { name: /^Delete / }).click();
+  assert.match(await row.innerText(), /Delete “The answer”.*Other versions stay/);
+  await fits();
+  await button("Delete").click();
+  await revisionLink.waitFor({ state: "detached" });
+  await page.locator('a[href="#watch/' + job.id + '"]').waitFor();
+  await page.goto(origin + "/#watch/" + revision.id);
+  await page.getByText(/deleted, expired.*another browser/).waitFor();
+  const unfinished = { ...revision, id: randomUUID(), parentId: undefined, status: "queued", queuePosition: 1 };
+  jobs.unshift(unfinished);
+  await page.goto(origin + "/#watch/" + unfinished.id);
+  await page.getByText("Next in line").waitFor();
+  await summary.click();
+  await button("Edit scene 1").click();
+  await script.fill("Keep my corrected script even if this render fails.");
+  Object.assign(unfinished, { status: "failed" });
+  await page.getByText("Video unfinished").waitFor();
+  assert.equal(await page.getByLabel("Your script").inputValue(), "Keep my corrected script even if this render fails.");
+  assert.equal(posts.length, 8);
+  loseReply = false;
+  await button("Try again").click();
+  await edit.waitFor();
+  assert.equal(posts.at(-1).notes, "Keep my corrected script even if this render fails.");
+  assert.equal(posts.at(-1).prompt, lesson.title);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log("PASS", width, "px: waiting, reading, playback, edits, versions, feedback, reload and retries");
+  console.log("PASS", width, "px: queue, reading, playback, draft recovery, corrections, versioned downloads, gates, deletion and retries");
 }
 
 try {

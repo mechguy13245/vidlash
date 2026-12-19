@@ -10,16 +10,18 @@ import { useBilling } from "@/components/billing/use-billing";
 import { IDEA_COST } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from "@/lib/lessons/caption-styles";
 import type { Catalog, LessonJob } from "@/lib/lessons/types";
-import { lessonIssues, lessonMessage, progressLabel } from "@/lib/lessons/messages";
+import { lessonIssues, lessonMessage } from "@/lib/lessons/messages";
 import { takePendingTopic } from "@/lib/pending-topic";
 import Composer from "./composer";
-import LessonDetails, { clearLessonDraft } from "./lesson-details";
+import LessonDetails, { clearLessonDraft, hasLessonDraft } from "./lesson-details";
+import { libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
 import styles from "./studio.module.css";
 
 export type Draft = Pick<LessonJob, "prompt" | "duration" | "parentId" | "captionStyle" | "captionOnly"> & {
   notes?: string;
   inactiveNotes?: string;
   inactivePrompt?: string;
+  previousQuestion?: string;
 };
 export type Submit = (draft: Draft) => void;
 type RequestData = Draft & { id: string; clearDraft: boolean; editId?: string };
@@ -76,6 +78,7 @@ function readDraft(key: string): (Draft & { id?: string; clearDraft?: boolean; e
       (draft.notes === undefined || typeof draft.notes === "string") &&
       (draft.inactiveNotes === undefined || typeof draft.inactiveNotes === "string") &&
       (draft.inactivePrompt === undefined || typeof draft.inactivePrompt === "string") &&
+      (draft.previousQuestion === undefined || typeof draft.previousQuestion === "string") &&
       (draft.editId === undefined || typeof draft.editId === "string") &&
       (draft.clearDraft === undefined || typeof draft.clearDraft === "boolean") &&
       (draft.parentId === undefined || typeof draft.parentId === "string") &&
@@ -178,7 +181,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
   const lastRequest = useRef<RequestData | undefined>(undefined);
   const nextNotice = useRef("");
   const busy = useRef(false);
-  const refreshing = useRef(false);
+  const refreshing = useRef(0);
   const requestSeq = useRef(0);
   const jobs = library?.jobs ?? [];
   const active = jobs.some(creating);
@@ -200,11 +203,11 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
     if (problem) main.current?.querySelector("[data-request-error]")?.scrollIntoView({ block: "nearest" });
   }, [problem]);
 
-  const refresh = useCallback(async () => {
-    // Share an in-flight library read across mount, navigation and reconnect.
-    if (refreshing.current) return;
-    refreshing.current = true;
+  const refresh = useCallback(async (navigating = false) => {
+    // A read started before navigation can be missing the newly selected job.
+    if (refreshing.current && !navigating) return;
     const token = ++requestSeq.current;
+    refreshing.current = token;
     try {
       const result = await request<Library>(api);
       if (token !== requestSeq.current) return;
@@ -228,7 +231,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
     } catch (error) {
       if (token === requestSeq.current) setLoadError(errorMessage(error));
     } finally {
-      refreshing.current = false;
+      if (refreshing.current === token) refreshing.current = 0;
     }
   }, [refreshBilling]);
 
@@ -285,7 +288,18 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         setFailure({ message: "Couldn’t confirm your last request.", retry: data });
       });
     }
-    const restored = topic ? { ...empty, prompt: topic } : readDraft("vidlash-draft");
+    const saved = readDraft("vidlash-draft");
+    const script = saved?.notes !== undefined;
+    const prior = script ? saved.inactivePrompt : saved?.prompt;
+    const restored = topic ? {
+      ...empty,
+      ...saved,
+      prompt: topic,
+      notes: undefined,
+      inactiveNotes: script ? saved.notes : saved?.inactiveNotes,
+      inactivePrompt: script ? saved.prompt : saved?.inactivePrompt,
+      previousQuestion: saved?.previousQuestion ?? (prior !== topic ? prior : undefined),
+    } : saved;
     if (restored) {
       save("vidlash-draft", restored);
       // Restore the draft after hydration without touching server-rendered markup.
@@ -300,7 +314,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       nextNotice.current = "";
       main.current?.focus({ preventScroll: true });
       window.scrollTo(0, 0);
-      void refresh();
+      void refresh(true);
     };
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
@@ -557,7 +571,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
           <div className={styles.center}>
             <h1>Video unavailable</h1>
             <p>
-              This video isn’t in your library. Videos expire after 7 days.
+              It may have been deleted, expired after 7 days or saved in another browser or account.
             </p>
             <a className={styles.secondary} href="#videos">
               View my videos
@@ -586,7 +600,7 @@ function VideoLibrary({
   return (
     <section className={styles.library}>
       <h1>My videos</h1>
-      {!!jobs.length && <p>Videos stay in your library for 7 days. Exports require a paid plan.</p>}
+      {!!jobs.length && <p>Videos stay {libraryLocation} for 7 days. Exports require a paid plan.</p>}
       {!jobs.length ? (
         <div className={styles.center}>
           <Clapperboard size={38} strokeWidth={1.4} aria-hidden="true" />
@@ -598,10 +612,15 @@ function VideoLibrary({
         </div>
       ) : (
         <ul className={styles.list}>
-          {jobs.map((job) => {
-            const title = creating(job) ? job.prompt : job.lesson?.title || job.prompt;
+          {versionGroups(jobs).flatMap((group) => group.map((job, index) => {
+            const parent = group.find((item) => item.id === job.parentId);
+            const title = creating(job) ? parent?.lesson?.title || job.prompt : job.lesson?.title || job.prompt;
+            const ready = group.filter((item) => item.status === "done").reverse();
+            const version = ready.indexOf(job) + 1;
+            const info = videoInfo(job);
+            const draft = hasLessonDraft(job);
             return (
-              <li key={job.id}>
+              <li key={job.id} data-related={index > 0 || undefined}>
                 <a href={`#watch/${job.id}`} className={styles.entry}>
                   {job.status === "done" ? (
                     <Poster id={job.id} />
@@ -617,8 +636,10 @@ function VideoLibrary({
                   <div>
                     <h2>{title}</h2>
                     <p>
-                      {job.parentId && "Revision · "}
-                      {job.status === "done" ? "Ready" : job.status === "failed" ? "Failed" : progressLabel(job.stage)}
+                      {group.length > 1 && version > 0 && `V${version} · `}
+                      {ready.length > 1 && version === ready.length && <strong>Latest · </strong>}
+                      {job.status === "done" ? "Ready" : job.status === "failed" ? "Failed" : progressText(job)}
+                      {draft && <strong> · Draft saved</strong>}
                       {" · "}
                       <time dateTime={job.createdAt}>
                         {new Date(job.createdAt).toLocaleString(undefined, {
@@ -627,12 +648,13 @@ function VideoLibrary({
                         })}
                       </time>
                     </p>
+                    <p>{info}</p>
                   </div>
                 </a>
                 {!creating(job) &&
                   (confirm === job.id ? (
                     <div className={styles.confirm} role="group" aria-label={`Delete ${title}?`}>
-                      <span>Delete this video?</span>
+                      <span>Delete “{title}” (#{job.id.slice(0, 8)}){draft && " and its draft"}? Other versions stay.</span>
                       <button
                         className={styles.danger}
                         disabled={pending}
@@ -650,7 +672,7 @@ function VideoLibrary({
                   ) : (
                     <button
                       className={styles.icon}
-                      aria-label={`Delete ${title}`}
+                      aria-label={`Delete ${title}, ${info}`}
                       onClick={() => setConfirm(job.id)}
                     >
                       <Trash2 size={18} aria-hidden="true" />
@@ -658,7 +680,7 @@ function VideoLibrary({
                   ))}
               </li>
             );
-          })}
+          }))}
         </ul>
       )}
     </section>

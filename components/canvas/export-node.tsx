@@ -1,12 +1,11 @@
 "use client";
-import { memo, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LockKeyhole } from "lucide-react";
 import { EXPORT_COST } from "@/lib/billing/pricing";
-import { CAPTION_STYLES, LOCAL_CAPTIONS, PRESETS, studioCaptionStyle } from "@/lib/canvas/presets";
-import CaptionPicker from "@/components/lessons/caption-picker";
+import { CAPTION_STYLES, LOCAL_CAPTIONS, PRESETS } from "@/lib/canvas/presets";
 import { assetsPlan, currentPreviewId, useStudio } from "@/lib/canvas/store";
-import { Chips, Credits, localStudio, NodeShell } from "./parts";
+import { Chips, Credits, localStudio, NodeShell, StudioCaptionPicker } from "./parts";
 import { useStudioBilling } from "./studio-billing";
 
 /**
@@ -25,6 +24,7 @@ function FinalVideoNode() {
   const assets = useStudio((s) => s.assets);
 
   const [unavailable, setUnavailable] = useState<string>();
+  const player = useRef<HTMLVideoElement>(null);
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const scenes = script?.scenes ?? [];
   const assetsReady = assetsPlan(script, assets, character).ready;
@@ -38,6 +38,14 @@ function FinalVideoNode() {
   const locked = !localStudio && !assetsReady && !ready;
   const lockedDownload = !paid || balance === null || balance < EXPORT_COST;
   const who = character.kind === "preset" ? PRESETS.find((p) => p.id === character.presetId)?.name : character.name;
+  const style = localStudio
+    ? LOCAL_CAPTIONS[settings.captionStyle] ?? "pop"
+    : CAPTION_STYLES.find((option) => option.id === settings.captionStyle)?.label ?? "Bold Pop";
+  const captionLabel = style.charAt(0).toUpperCase() + style.slice(1);
+  const length = video.seconds ? `${Math.round(video.seconds)}s` : "";
+  useEffect(() => {
+    if (stale) player.current?.pause();
+  }, [stale]);
 
   return (
     <NodeShell step="05" title="Video preview" output={false} tone={making ? "busy" : stale ? "stale" : ready && !missing ? "ready" : locked ? "locked" : "default"}
@@ -51,15 +59,18 @@ function FinalVideoNode() {
         </div>
       ) : ready ? (
         <div className="vc-final">
+          {stale && <strong role="status" className="vc-previous">Previous render</strong>}
           <video
             key={video.runId}
+            id="vc-preview"
+            ref={player}
             src={video.url}
             poster={video.poster}
             controls
             controlsList="nodownload"
             playsInline
             preload="metadata"
-            aria-label="Video preview"
+            aria-label={stale ? "Previous render" : "Video preview"}
             className="nodrag"
             onContextMenu={(event) => event.preventDefault()}
             onError={() => setUnavailable(video.url)}
@@ -81,17 +92,13 @@ function FinalVideoNode() {
       )}
 
       {localStudio ? (
-        <CaptionPicker
-          value={LOCAL_CAPTIONS[settings.captionStyle]}
-          onChange={(style) => setExport({ captionStyle: studioCaptionStyle(style) })}
-          disabled={making}
-        />
+        <StudioCaptionPicker />
       ) : (
         <>
           {script && (
             <div className="vc-row vc-meta">
               <span>{scenes.length} scenes · {who ?? "Character"}</span>
-              <strong>{settings.captionStyle === "pop" ? "Bold Pop" : settings.captionStyle === "hormozi" ? "Hormozi" : "Minimal"}</strong>
+              <strong>{captionLabel}</strong>
             </div>
           )}
           <span className="vc-label">Captions</span>
@@ -99,6 +106,7 @@ function FinalVideoNode() {
         </>
       )}
 
+      {stale && <p className="vc-warn">{assetsReady ? "Remake the preview" : "Update assets and remake the preview"} to include your changes before downloading.</p>}
       {(!ready || stale || missing) && (
         <button
           type="button"
@@ -111,21 +119,23 @@ function FinalVideoNode() {
         </button>
       )}
       {previewRunId && !missing && (
-        <button
-          type="button"
-          className="vc-secondary vc-download nodrag"
-          disabled={loading || exporting || writing || assets.status === "making"}
-          aria-busy={exporting}
-          aria-haspopup={lockedDownload ? "dialog" : undefined}
-          aria-describedby="vc-mp4-cost"
-          onClick={() => void exportFile(previewRunId, "video.mp4", title)}
-        >
-          {lockedDownload && <LockKeyhole size={16} aria-hidden="true" />}
-          {exporting ? "Downloading…" : "Download MP4"}
-          {!exporting && <Credits n={EXPORT_COST} />}
-        </button>
+        <>
+          <p className="vc-hint" id="vc-mp4-version">Script v{script?.version} · {captionLabel} captions{length && ` · ${length}`}</p>
+          <button
+            type="button"
+            className="vc-secondary vc-download nodrag"
+            disabled={loading || exporting || writing || assets.status === "making"}
+            aria-busy={exporting}
+            aria-haspopup={lockedDownload ? "dialog" : undefined}
+            aria-describedby="vc-mp4-version vc-mp4-cost"
+            onClick={() => void exportFile(previewRunId, "video.mp4", `${title}-${captionLabel}`, video.seconds)}
+          >
+            {lockedDownload && <LockKeyhole size={16} aria-hidden="true" />}
+            {exporting ? "Downloading…" : "Download MP4"}
+            {!exporting && <Credits n={EXPORT_COST} />}
+          </button>
+        </>
       )}
-      {stale && <p className="vc-warn">Remake the preview to include your latest changes before downloading.</p>}
       <p className="vc-hint" id="vc-mp4-cost">
         {paid
           ? `Each MP4 download costs ${EXPORT_COST} credits, including repeat downloads.`

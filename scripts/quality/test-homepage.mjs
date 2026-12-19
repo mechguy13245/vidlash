@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 
 const origin = process.argv[2];
 assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/, "Pass an isolated loopback origin");
-const { chromium } = createRequire(import.meta.url)("playwright");
+const { chromium } = createRequire(import.meta.url)("playwright-core");
 const questions = [
   "How do rainbows form?",
   "Why do we see lightning before we hear thunder?",
@@ -25,6 +25,7 @@ async function check(page, mobile) {
       errors.push("Unexpected external request");
       return route.abort();
     }
+    if (url.pathname === "/api/credits") return route.fulfill({ json: { paid: false, balance: 30 } });
     if (url.pathname === "/api/lessons") {
       if (request.method() === "POST") {
         posts.push(request.postDataJSON());
@@ -52,12 +53,14 @@ async function check(page, mobile) {
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   await Promise.all([page.waitForResponse(`${origin}/api/lessons`), page.goto(origin)]);
-  await question.fill("Why do stars twinkle?");
+  const original = "Why do stars twinkle? Explain it with a picture.";
+  await question.fill(original);
   await button("Make video").waitFor();
   assert.equal(await options.getAttribute("aria-expanded"), "false");
   assert.equal(await play.count(), questions.length);
   await fits();
   assert.deepEqual(videos, [], "No preview should download on page load");
+  if (!mobile) await page.getByText(/Custom answers may lack sources/).waitFor();
 
   for (const [index, prompt] of questions.entries()) {
     const start = videos.length;
@@ -80,6 +83,16 @@ async function check(page, mobile) {
     );
   }
 
+  await activate(button("Undo question change"));
+  assert.equal(await question.inputValue(), original);
+  await activate(page.getByText(/more topics with sources/));
+  await activate(page.locator("main details section button").first());
+  assert.notEqual(await question.inputValue(), original);
+  await page.getByText("Includes reading links.").waitFor();
+  await page.reload();
+  await activate(button("Undo question change"));
+  assert.equal(await question.inputValue(), original);
+
   failVideo = true;
   await activate(play.first());
   await button("Try again").waitFor();
@@ -97,6 +110,8 @@ async function check(page, mobile) {
   await activate(options);
   await page.getByRole("combobox", { name: "Target length" }).selectOption("60");
   await page.getByRole("radio", { name: "Classic" }).check();
+  await activate(options);
+  await page.getByText(/60 sec target · Classic captions/).waitFor();
   await activate(button("Use my script"));
   await page.getByRole("textbox", { name: "Narration script" }).fill("First scene.\n\nSecond scene.");
   await activate(button("Ask a question"));
@@ -107,10 +122,21 @@ async function check(page, mobile) {
   assert.equal(posts.length, 2);
   assert.equal(posts[1].duration, 60);
   assert.equal(posts[1].captionStyle, "classic");
+  await question.fill("¿Por qué flotan los barcos? Explícalo en español.");
+  await page.getByText(/captions follow the script. Spanish text requested. Voice tuned for English/).waitFor();
+  assert(!(await page.locator("main").innerText()).includes("English narration and captions"));
+  await question.fill("A");
+  assert(await button("Make video").isDisabled());
+  for (const abbreviation of ["AI", "UK"]) {
+    await question.fill(abbreviation);
+    await activate(button("Make video"));
+    await button("Retry").waitFor();
+    assert.equal(posts.at(-1).prompt, abbreviation);
+  }
   assert.deepEqual(errors, []);
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
 try {
   for (const viewport of [{ width: 1280, height: 810 }, { width: 375, height: 812 }]) {
     const mobile = viewport.width < 600;

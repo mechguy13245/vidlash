@@ -18,6 +18,7 @@
 .actions .tool:hover,
 .actions .tool[aria-expanded="true"] { background: var(--faint); color: var(--ink); }
 .pricing { margin-top: 4px; }
+.restore { color: var(--red); font-size: 14px; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
 .panel {
   flex-basis: 100%;
   order: 1;

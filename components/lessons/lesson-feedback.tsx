@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Check, CircleHelp, Flag, ThumbsUp } from "lucide-react";
-import type { LessonFeedback } from "@/lib/lessons/types";
+import type { LessonFeedback, LessonScene } from "@/lib/lessons/types";
 import styles from "./feedback.module.css";
 
 const choices = [
@@ -13,13 +13,22 @@ const choices = [
 
 type Choice = LessonFeedback | null;
 
-export default function Feedback({ id, feedback }: { id: string; feedback?: LessonFeedback }) {
+type Props = {
+  id: string;
+  feedback?: LessonFeedback;
+  scenes: LessonScene[];
+  pending: boolean;
+  onCorrect: (index: number, reason: string) => void;
+};
+
+export default function Feedback({ id, feedback, scenes, pending, onCorrect }: Props) {
   const label = useId();
   const disclosure = useId();
   const busy = useRef(false);
   const [saved, setSaved] = useState<Choice>();
   const [saving, setSaving] = useState(false);
   const [retry, setRetry] = useState<Choice>();
+  const [scene, setScene] = useState(0);
   const selected = saved === undefined ? feedback : saved;
   const selectedButton = useRef<HTMLButtonElement>(null);
 
@@ -91,6 +100,25 @@ export default function Feedback({ id, feedback }: { id: string; feedback?: Less
         })}
       </div>
       <p className="sr-only" id={disclosure}>Feedback is saved with this video.</p>
+      {selected === "inaccurate" && (
+        <form
+          className={styles.correction}
+          onSubmit={event => {
+            event.preventDefault();
+            const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+            onCorrect(scene, reason);
+          }}
+        >
+          <select aria-label="Scene to correct" value={scene} onChange={event => setScene(Number(event.target.value))}>
+            {scenes.map((item, index) => (
+              <option key={index} value={index}>Scene {index + 1} · {item.heading}</option>
+            ))}
+          </select>
+          <p>{scenes[scene].narration}</p>
+          <input name="reason" aria-label="What’s inaccurate?" placeholder="What’s inaccurate? (optional)" maxLength={300} />
+          <button type="submit" disabled={pending}>Correct this scene</button>
+        </form>
+      )}
       {retry !== undefined && (
         <div role="alert" className={styles.error}>
           Couldn’t save feedback.

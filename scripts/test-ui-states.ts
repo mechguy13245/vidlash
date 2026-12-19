@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mock } from "node:test";
 import { lessonIssues, lessonMessage, lengthIssue, progressLabel, titleIssue, topicIssue } from "@/lib/lessons/messages";
-import { sceneIssues } from "@/lib/canvas/validation";
+import { sceneIssues, scriptIssue } from "@/lib/canvas/validation";
+import { MAX_SCENES, MIN_SCENES, LOCAL_CAPTIONS, studioCaptionStyle } from "@/lib/canvas/presets";
 import { startScript, waitForScript, waitForVideo } from "@/lib/canvas/api-engine";
 import { currentPreviewId, videoInputHash } from "@/lib/canvas/store";
 import type { AssetsState, FinalVideo, Script } from "@/lib/canvas/types";
@@ -23,12 +24,24 @@ async function main() {
   assert(!titleIssue("", true));
   assert(titleIssue("   ", false));
   assert(!topicIssue("abc"));
+  assert(!topicIssue("AI"));
   assert(topicIssue("a "));
   assert(!lengthIssue("a".repeat(2000), 2000, "script"));
   assert.match(lengthIssue("a".repeat(2001), 2000, "script"), /1 character /);
   assert(sceneIssues({ dialogue: " ", visual: "" }, true).dialogue);
   assert(sceneIssues({ dialogue: "Test", visual: "a".repeat(61) }, true).visual);
   assert(!sceneIssues({ dialogue: "Test", visual: "a".repeat(61) }, false).visual);
+  assert.equal(MIN_SCENES, 2);
+  assert.equal(MAX_SCENES, 8);
+  for (const count of [1, 2, 6, 7, 8, 9]) {
+    const scenes = Array.from({ length: count }, (_, i) => ({
+      id: "s" + i, dialogue: "Test", visual: "Diagram", status: "ready" as const, progress: 100,
+    }));
+    assert.equal(!!scriptIssue(scenes, true), count < MIN_SCENES || count > MAX_SCENES);
+  }
+  for (const caption of ["marker", "classic", "pop"] as const) {
+    assert.equal(LOCAL_CAPTIONS[studioCaptionStyle(caption)], caption);
+  }
 
   const id = randomUUID();
   const payload = {
@@ -81,6 +94,8 @@ async function main() {
     };
     assert.equal(currentPreviewId(preview, script, character, "pop", assets), id);
     assert.equal(currentPreviewId(preview, script, character, "minimal", assets), undefined);
+    assert.equal(currentPreviewId(preview, script, character, "hormozi", assets), undefined);
+    assert.equal(currentPreviewId(preview, script, character, "pop", { ...assets, scriptRunId: randomUUID() }), undefined);
     assert.equal(currentPreviewId(preview, script, character, "pop", { ...assets, doneRunId: randomUUID() }), undefined);
     assert.equal(currentPreviewId({ ...preview, runId: randomUUID() }, script, character, "pop", assets), undefined);
     assert.equal(currentPreviewId({ ...preview, status: "failed" }, script, character, "pop", assets), undefined);

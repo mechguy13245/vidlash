@@ -71,6 +71,24 @@
   font-size: 14px;
 }
 
+.correction {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.correction :is(select, input) {
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+  background: var(--white);
+}
+.correction p { margin: 0; }
+.correction button { justify-self: start; color: var(--red); min-height: 42px; }
+
 @media (max-width: 410px) {
   .options, .options button { gap: 4px; }
   .options button { padding: 0 7px; font-size: 13px; }

@@ -277,15 +277,19 @@
 .library > p, .details > p { margin-top: 12px; }
 .list { list-style: none; padding: 0; margin-top: 32px; }
 .list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 17px 0; border-top: 1px solid var(--line); }
+.list li[data-related] { border-top: 1px dashed var(--line); margin-left: 20px; }
+.list li:has(.confirm) { flex-wrap: wrap; }
 .entry { gap: 18px; min-width: 0; flex: 1; }
 .entry > div { min-width: 0; }
 .entry h2 { font-size: 19px; line-height: 1.25; letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry:hover h2, .confirm button:hover, .formHead button:hover, .transcript a:hover { color: var(--red); }
 .entry p { font-size: 13px; margin-top: 6px; }
+.entry strong { color: var(--ink); }
 .entry img, .smallPoster { display: grid; place-items: center; width: 48px; height: 85px; background: var(--faint); border-radius: 6px; flex-shrink: 0; }
 .icon { justify-content: center; border-radius: 12px; height: 44px; width: 44px; }
-.confirm { gap: 8px; font-size: 14px; }
-.confirm button { min-height: 40px; }
+.confirm { gap: 12px; font-size: 14px; width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+.confirm span { flex: 1 1 200px; overflow-wrap: anywhere; text-align: left; }
+.confirm button { min-height: 40px; padding: 0 4px; }
 .danger { color: var(--red); }
 
 .result { padding: 28px 0 0; }
@@ -302,6 +306,10 @@
 .actions { flex-wrap: wrap; gap: 10px; }
 .details .actions { margin: 25px 0 31px; }
 .details .actions p { width: 100%; font-size: 13px; }
+.details p a, .shell .inlineLink { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.review { margin-bottom: 12px; overflow-wrap: anywhere; }
+.playStart { position: sticky; bottom: 12px; display: flex; justify-content: center; pointer-events: none; }
+.playStart button { pointer-events: auto; box-shadow: 0 2px 10px #241e1c24; }
 .shell .captionExport {
   display: inline-flex;
   align-items: center;
@@ -451,6 +459,7 @@
 }
 
 .waiting { max-width: 500px; margin-inline: auto; }
+.waiting .editorToggle { margin-top: 20px; }
 .waiting .center { padding-top: clamp(38px, 10svh, 110px); gap: 15px; }
 .waiting .original { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .waiting .transcript { border-bottom: 1px solid var(--line); margin-top: 28px; }

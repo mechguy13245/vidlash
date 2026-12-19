@@ -80,7 +80,7 @@ export function useBilling() {
     }
   }
 
-  async function exportFile(id: string, file: ExportFile, title: string) {
+  async function exportFile(id: string, file: ExportFile, title: string, seconds?: number) {
     if (locked.current) return;
     if (!account?.paid || account.balance < exportCost(file)) {
       openPlans();
@@ -121,7 +121,8 @@ export function useBilling() {
       const a = document.createElement("a");
       a.href = url;
       const slug = title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 64);
-      a.download = (slug || "vidlash") + "-" + id.slice(0, 8) + "." + file.split(".").pop();
+      const duration = seconds && seconds > 0 ? Math.round(seconds) + "s-" : "";
+      a.download = (slug || "vidlash") + "-" + duration + id.slice(0, 8) + "." + file.split(".").pop();
       document.body.append(a);
       a.click();
       confirmed();

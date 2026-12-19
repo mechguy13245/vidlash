@@ -6,6 +6,7 @@ import { EXPORT_COST, IDEA_COST, TEXT_EXPORT_COST, formatCreditUSD, fullVideoCre
 import { lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import { EXAMPLES, questionKey, type Catalog } from "@/lib/lessons/types";
 import type { Draft, Submit } from "./lesson-studio";
+import { captionName } from "./lesson-info";
 import CaptionPicker from "./caption-picker";
 import ExamplePreview from "./example-preview";
 import IdeaButton from "./idea-button";
@@ -34,6 +35,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
     group.questions.some((q) => questionKey(q) === questionKey(draft.prompt)),
   );
   const isExample = EXAMPLES.some((example) => questionKey(example) === questionKey(draft.prompt));
+  const spanish = !useNotes && /¿|\b(?:in spanish|en español)\b/i.test(draft.prompt);
   const prompt =
     useNotes && !draft.prompt.trim()
       ? draft.notes?.trim().split(/\s+/).slice(0, 7).join(" ").slice(0, 100) || ""
@@ -42,8 +44,8 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
   const issue = titleError || (useNotes
     ? lengthIssue(draft.notes ?? "", 2000, "script")
     : lengthIssue(draft.prompt, 1000, "question") ||
-      (draft.prompt && prompt.length < 3 ? "Enter at least 3 characters." : ""));
-  const valid = !issue && (useNotes ? Boolean(draft.notes?.trim()) : prompt.length >= 3);
+      (draft.prompt && prompt.length < 2 ? "Try a topic like AI or ask a question." : ""));
+  const valid = !issue && (useNotes ? Boolean(draft.notes?.trim()) : prompt.length >= 2);
   const total = fullVideoCredits();
 
   function change(next: Partial<Draft>) {
@@ -52,8 +54,12 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
     onDraft(updated);
   }
 
-  function chooseQuestion(question: string) {
-    change({ prompt: question });
+  function chooseQuestion(question: string, undo = false) {
+    // Keep the writer’s text through several consecutive example previews.
+    if (question !== draft.prompt || undo) {
+      const previous = (isExample || isReference) && draft.previousQuestion ? draft.previousQuestion : draft.prompt;
+      change({ prompt: question, previousQuestion: undo ? undefined : previous });
+    }
     topic.current?.focus({ preventScroll: true });
     topic.current?.scrollIntoView({ block: "center" });
   }
@@ -87,7 +93,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
         onSubmit={(event) => {
           event.preventDefault();
           if (valid && !pending && !retryAvailable && generation !== undefined)
-            submit({ ...draft, prompt: prompt.length >= 3 ? prompt : "My explainer" });
+            submit({ ...draft, prompt: prompt.length >= 2 ? prompt : "My explainer" });
         }}
       >
         {useNotes && (
@@ -137,6 +143,16 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
           }}
           required
         />
+        {!useNotes && draft.previousQuestion && (
+          <button
+            className={ui.restore}
+            type="button"
+            disabled={pending}
+            onClick={() => chooseQuestion(draft.previousQuestion!, true)}
+          >
+            Undo question change
+          </button>
+        )}
         <div className={`${styles.bar} ${ui.actions}`}>
           <button
             className={ui.tool}
@@ -189,15 +205,21 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
       {requestError}
       <div className={styles.hint}>
         <div hidden={!!requestError} id="creation-hint" data-invalid={!!issue}>
-          {useNotes && !issue && <span>{draft.notes?.length} / 2,000 characters · </span>}
+          {!issue && (
+            <span>
+              {useNotes ? `${draft.notes?.length} / 2,000 characters` : `${draft.duration} sec target`}
+              {" · "}{captionName(draft.captionStyle)} follow the script.{" "}
+              {spanish && "Spanish text requested. "}Voice tuned for English.{" "}
+            </span>
+          )}
           <span role="status">
             {issue || (useNotes
               ? "Length follows your script."
-              : isReference
-                ? "Includes sources"
-                : generation === false && !isExample
-                  ? "Choose a question below or use your own script."
-                  : `You’ll get a ${draft.duration}-second video with English narration and captions.`)}
+              : isReference || isExample
+                ? "Includes reading links."
+                : generation === false
+                  ? "For custom topics, try your own script."
+                  : "Custom answers may lack sources.")}
           </span>
         </div>
         <div className={ui.pricing} id="export-pricing">

@@ -19,9 +19,10 @@ import type { LessonJob } from "@/lib/lessons/types";
 import type { useBilling } from "@/components/billing/use-billing";
 import { exportCost, type ExportFile } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, normalizeCaptionStyle, type CaptionStyle } from "@/lib/lessons/caption-styles";
-import { lessonMessage, lengthIssue, progressLabel, titleIssue } from "@/lib/lessons/messages";
+import { lessonMessage, lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import type { Submit } from "./lesson-studio";
 import CaptionPicker from "./caption-picker";
+import { captionName, libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
 import Feedback from "./lesson-feedback";
 import IdeaButton from "./idea-button";
 import styles from "./studio.module.css";
@@ -47,6 +48,7 @@ type LessonDraft = {
   editing?: boolean;
   instruction?: string;
   notes?: string;
+  review?: string;
   title?: string;
 };
 
@@ -64,7 +66,7 @@ function readLessonDraft(id: string): LessonDraft {
       !Array.isArray(draft) &&
       (draft.captionStyle === undefined || CAPTION_STYLES.includes(draft.captionStyle)) &&
       (draft.editing === undefined || typeof draft.editing === "boolean") &&
-      [draft.instruction, draft.notes, draft.title].every(
+      [draft.instruction, draft.notes, draft.title, draft.review].every(
         (value) => value === undefined || typeof value === "string",
       )
     )
@@ -83,18 +85,13 @@ export function clearLessonDraft(id: string) {
   }
 }
 
-function versionsOf(current: LessonJob, jobs: LessonJob[]) {
-  const family = new Set([current.id]);
-  let id = current.parentId;
-  while (id && !family.has(id)) {
-    family.add(id);
-    id = jobs.find((item) => item.id === id)?.parentId;
-  }
-  // Older jobs precede their children. Keep alternate branches after an undo.
-  return [...jobs].reverse().filter((item) => {
-    if (item.parentId && family.has(item.parentId)) family.add(item.id);
-    return family.has(item.id) && item.status === "done";
-  });
+export function hasLessonDraft(job: LessonJob, draft = readLessonDraft(job.id)) {
+  return Boolean(
+    draft.instruction?.trim() || draft.review ||
+    (draft.notes !== undefined && draft.notes !== job.lesson?.scenes.map(scene => scene.narration).join("\n")) ||
+    (draft.title !== undefined && draft.title !== job.lesson?.title) ||
+    (draft.captionStyle && draft.captionStyle !== normalizeCaptionStyle(job.captionStyle))
+  );
 }
 
 function VideoPlayer({
@@ -137,10 +134,9 @@ function VideoPlayer({
   );
 }
 
-function ExportButton({ billing, id, title, file }: {
+function ExportButton({ billing, job, file }: {
   billing: Billing;
-  id: string;
-  title: string;
+  job: LessonJob;
   file: ExportFile;
 }) {
   const priceId = useId();
@@ -162,7 +158,8 @@ function ExportButton({ billing, id, title, file }: {
       onClick={async () => {
         setPending(true);
         try {
-          await billing.exportFile(id, file, title);
+          const title = `${(job.lesson?.title || job.prompt).slice(0, 44)} ${captionName(job.captionStyle)}`;
+          await billing.exportFile(job.id, file, title, job.seconds);
         } finally {
           setPending(false);
         }
@@ -304,10 +301,10 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
   );
 
   if (job.status === "failed") {
-    const supplied = !job.captionOnly && lesson?.mode === "notes";
-    const value = notes ?? (supplied ? lesson.scenes.map((scene) => scene.narration).join("\n") : job.prompt);
+    const supplied = (!job.captionOnly && !job.visualOnly && lesson?.mode === "notes") || (draft.editing && notes !== undefined);
+    const value = notes ?? (supplied && lesson ? lesson.scenes.map((scene) => scene.narration).join("\n") : job.prompt);
     const issue = lengthIssue(value, supplied ? 2000 : 1000, supplied ? "script" : "text") ||
-      (value.trim().length < (supplied ? 1 : 3) && (supplied ? "Enter the narration." : "Enter at least 3 characters."));
+      (value.trim().length < (supplied ? 1 : 2) && (supplied ? "Enter the narration." : "Enter at least 2 characters."));
     const missingParent = job.parentId && !parent && !supplied;
     return (
       <div className={styles.center}>
@@ -327,16 +324,16 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
               event.preventDefault();
               if (!retryAvailable && !pending && !issue)
                 submit({
-                  prompt: supplied ? job.prompt : value,
+                  prompt: supplied ? title || lesson?.title || job.prompt : value,
                   duration: job.duration,
                   captionStyle,
-                  captionOnly: job.captionOnly,
+                  captionOnly: supplied ? undefined : job.captionOnly,
                   parentId: parent?.id,
                   notes: supplied ? value : undefined,
                 });
             }}
           >
-            {job.captionOnly ? (
+            {job.captionOnly && !supplied ? (
               <p>{lesson?.title}</p>
             ) : (
               <>
@@ -353,7 +350,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
                   aria-describedby={issue ? "retry-error" : undefined}
                   aria-invalid={!!issue}
                   value={value}
-                  onChange={(event) => edit({ notes: event.target.value })}
+                  onChange={(event) => edit({ notes: event.target.value, editing: !!supplied })}
                 />
               </>
             )}
@@ -381,16 +378,17 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
     <div className={styles.center}>
       <LoaderCircle className={styles.spin} size={32} aria-hidden="true" />
       <h1>{parent ? "Updating your video" : "Making your video"}</h1>
-      <p className={styles.original}>{job.prompt}</p>
+      <p className={styles.original}>{parent?.lesson?.title || job.prompt}</p>
+      {parent && <p>{job.captionOnly ? captionName(job.captionStyle) : job.prompt}</p>}
       <div className={styles.progress}>
         <div>
-          <span role="status">{progressLabel(job.stage)}</span>
-          <span>{Math.round(job.progress)}%</span>
+          <span role="status">{progressText(job)}</span>
+          {job.status !== "queued" && <span>{Math.round(job.progress)}%</span>}
         </div>
-        <progress value={job.progress} max={100} aria-label="Video progress" />
+        <progress value={job.status === "queued" ? undefined : job.progress} max={100} aria-label="Video progress" />
       </div>
       {requestError}
-      <p>Find it later in <a href="#videos">My videos</a>.</p>
+      <p>Return to <a href="#videos" aria-label="Open My videos">My videos</a> {libraryLocation} within 7 days.</p>
       <div className={styles.actions}>
         {parent && (
           <a className={styles.secondary} href={`#watch/${parent.id}`}>
@@ -403,32 +401,40 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
       </div>
     </div>
   );
-  const versions = ready ? versionsOf(job, jobs) : [];
+  const versions = ready
+    ? versionGroups(jobs).find(group => group.includes(job))?.filter(item => item.status === "done").reverse() ?? []
+    : [];
+  const expires = new Date(Date.parse(job.createdAt) + 7 * 86400_000);
   const original = lesson?.scenes.map((scene) => scene.narration).join("\n") ?? "";
   const narration = notes ?? original;
   const name = title ?? lesson?.title ?? "";
-  const showDraft = !editorOpen && !storageBlocked &&
-    (instruction.trim() || narration !== original || name !== lesson?.title || captionStyle !== originalStyle);
+  const showDraft = !editorOpen && !storageBlocked && hasLessonDraft(job, draft);
 
-  function playScene(index: number) {
-    const time = job.sceneStarts?.[index],
-      video = player.current;
-    if (time === undefined || !video) return;
+  function playScene(time: number) {
+    const video = player.current;
+    if (!video) return;
     video.currentTime = time;
     video.focus({ preventScroll: true });
     video.scrollIntoView({ block: "center", behavior: "instant" });
     void video.play().catch(() => {});
   }
-  function editLine(index: number) {
+  function editLine(index: number, reason?: string) {
     player.current?.pause();
-    edit({ editing: true });
+    setEditorOpen(true);
+    const review = reason === undefined ? undefined
+      : `Scene ${index + 1} · Inaccurate${reason ? " — " + reason : ""}`;
+    edit({ editing: true, review });
     requestAnimationFrame(() => {
       const editor = text.current;
       if (!editor) return;
       const lines = editor.value.split("\n");
-      const start = lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+      // A saved draft may already have extra paragraphs before this scene.
+      const originalLine = lesson?.scenes[index]?.narration;
+      const match = lines.findIndex(line => line === originalLine);
+      const target = lines[index] === originalLine || match === -1 ? index : match;
+      const start = lines.slice(0, target).reduce((sum, line) => sum + line.length + 1, 0);
       editor.focus();
-      editor.setSelectionRange(start, start + (lines[index]?.length || 0));
+      editor.setSelectionRange(start, start + (lines[target]?.length || 0));
       editor.scrollIntoView({ block: "center", behavior: "instant" });
     });
   }
@@ -441,7 +447,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
   const issue = captionOnly ? "" : editing
     ? titleError || lengthIssue(narration, 2000, "script") || (!narration.trim() && "Enter the narration.")
     : lengthIssue(instruction, 1000, "request") ||
-      (instruction && instruction.trim().length < 3 && "Enter at least 3 characters.");
+      (instruction && instruction.trim().length < 2 && "Enter at least 2 characters.");
   const valid = !issue && (textChanged || captionOnly);
   const links = lesson?.sources.filter((source) => {
     try {
@@ -466,20 +472,49 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
                 : "Example"}
       </div>
       <h1>{lesson.title}</h1>
+      <p>
+        {versions.length > 1 && `V${versions.indexOf(job) + 1} · `}
+        {videoInfo(job)}
+      </p>
       {lesson.mode === "generated" && (
-        <p>{links.length ? "Check the facts against the reading below." : "Unverified. Check facts before sharing."}</p>
+        <p>
+          Unverified. Check facts {links.length ? (
+            <>against <a href={links[0]} target="_blank" rel="noopener noreferrer">the related reading</a>.</>
+          ) : (
+            <>in <button
+              type="button"
+              className={styles.inlineLink}
+              onClick={() => {
+                const panel = document.querySelector<HTMLDetailsElement>("#video-transcript");
+                if (!panel) return;
+                panel.open = true;
+                panel.querySelector("summary")?.focus();
+                panel.scrollIntoView({ block: "start" });
+              }}
+            >each scene</button> before sharing. No sources supplied.</>
+          )}
+        </p>
       )}
       <div className={styles.actions}>
-        <ExportButton billing={billing} id={job.id} title={lesson.title} file="video.mp4" />
-        <ExportButton billing={billing} id={job.id} title={lesson.title} file="transcript.txt" />
-        {!billing.loading && (
-          <p>{billing.paid ? "Each download uses credits." : "Exports require a paid plan."} Videos expire after 7 days.</p>
-        )}
+        <ExportButton billing={billing} job={job} file="video.mp4" />
+        <ExportButton billing={billing} job={job} file="transcript.txt" />
+        <p>
+          {!billing.loading && (billing.paid ? "Each download uses credits. " : "Exports require a paid plan. ")}
+          Available in <a href="#videos" aria-label="Open My videos">My videos</a> {libraryLocation} until{" "}
+          <time dateTime={expires.toISOString()}>
+            {expires.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
+          </time>.
+        </p>
       </div>
+    </>
+  );
+
+  const editor = (ready || editorOpen || showDraft) && (
+    <>
       <button
         type="button"
         className={styles.editorToggle}
-        aria-label="Edit video"
+        aria-label={ready ? "Edit video" : "Edit draft"}
         aria-describedby={showDraft ? "draft-status" : undefined}
         aria-controls="video-editor"
         aria-expanded={editorOpen}
@@ -489,7 +524,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
         }}
       >
         <Pencil size={16} aria-hidden="true" />
-        Edit video
+        {ready ? "Edit video" : "Edit draft"}
         {showDraft && <span id="draft-status">Draft saved</span>}
         <ChevronDown size={17} aria-hidden="true" />
       </button>
@@ -499,7 +534,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
         hidden={!editorOpen}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!retryAvailable && valid && !pending)
+          if (ready && !retryAvailable && valid && !pending)
             submit({
               prompt: captionOnly ? "Change caption style" : editing ? name : instruction,
               parentId: job.id,
@@ -512,7 +547,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
       >
         <div className={styles.formHead}>
           <label htmlFor="revision">{editing ? "Edit narration" : "What would you change?"}</label>
-          {canRevise && (
+          {ready && canRevise && (
             <button
               type="button"
               disabled={pending}
@@ -527,7 +562,8 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
             </button>
           )}
         </div>
-        {editing && (
+        {draft.review && <p className={styles.review}>{draft.review}</p>}
+        {ready && editing && (
           <input
             type="text"
             aria-label="Video title"
@@ -560,18 +596,19 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
           aria-describedby="revision-help"
           required={!captionOnly}
         />
-        {picker}
+        {ready && picker}
         <div className={styles.reviseActions}>
           <span id="revision-help" role="status" data-invalid={!!issue}>
-            {issue || (captionOnly ? "Keeps narration and timing" : editing ? `${narration.length} / 2,000` : "Original saved")}
+            {issue || (!ready ? "Draft only. Make a new version when this video finishes."
+              : captionOnly ? "Keeps narration and timing" : editing ? `${narration.length} / 2,000` : "Original saved")}
           </span>
-          {!retryAvailable && (
+          {ready && !retryAvailable && (
             <IdeaButton label="New version" pending={pending} disabled={!valid} getCredits={getCredits} />
           )}
         </div>
       </form>
       {storageWarning}
-      {requestError}
+      {ready && requestError}
       {versions.length > 1 && (
         <nav aria-label="Video versions" className={styles.versions}>
           <History size={15} aria-hidden="true" /> Versions
@@ -579,7 +616,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
             <a
               key={item.id}
               href={`#watch/${item.id}`}
-              title={item.prompt}
+              title={videoInfo(item)}
               aria-label={`Version ${i + 1}`}
               aria-current={job.id === item.id ? "page" : undefined}
             >
@@ -605,10 +642,11 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
         {ready && <VideoPlayer id={job.id} title={lesson.title} player={player} />}
         <div className={ready ? styles.details : undefined}>
           {ready ? watch : waiting}
+          {editor}
           {lesson?.scenes.some((scene) => scene.narration.trim()) && (
             <Reader ready={ready}>
               {!ready && lesson.mode === "generated" && (
-                <p className={styles.caution}>Unverified. Check facts before sharing.</p>
+                <p className={styles.caution}>Unverified. Check the narration in each scene.</p>
               )}
               {lesson.scenes.map((scene, i) => (
                 <div key={i} data-scene>
@@ -617,13 +655,13 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
                       {i + 1}. {scene.heading}
                     </h2>
                     {ready && job.sceneStarts?.[i] !== undefined && (
-                      <button type="button" onClick={() => playScene(i)} aria-label={"Play scene " + (i + 1)}>
+                      <button type="button" onClick={() => playScene(job.sceneStarts![i])} aria-label={"Play scene " + (i + 1)}>
                         <Play size={13} fill="currentColor" aria-hidden="true" />
                         {Math.floor(job.sceneStarts[i] / 60)}:
                         {String(Math.floor(job.sceneStarts[i] % 60)).padStart(2, "0")}
                       </button>
                     )}
-                    {ready && editorOpen && narration === original && (
+                    {(!ready || editorOpen) && narration === original && (
                       <button
                         type="button"
                         disabled={pending}
@@ -639,7 +677,15 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
                 </div>
               ))}
               {ready && (
-                <ExportButton billing={billing} id={job.id} title={lesson.title} file="captions.vtt" />
+                <>
+                  <ExportButton billing={billing} job={job} file="captions.vtt" />
+                  <div className={styles.playStart}>
+                    <button type="button" className={styles.inkButton} onClick={() => playScene(0)}>
+                      <Play size={13} fill="currentColor" aria-hidden="true" />
+                      Play from start
+                    </button>
+                  </div>
+                </>
               )}
             </Reader>
           )}
@@ -658,7 +704,15 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
               ))}
             </details>
           )}
-          {ready && <Feedback id={job.id} feedback={job.feedback} />}
+          {ready && (
+            <Feedback
+              id={job.id}
+              feedback={job.feedback}
+              scenes={lesson.scenes}
+              pending={pending}
+              onCorrect={editLine}
+            />
+          )}
         </div>
       </div>
     </section>

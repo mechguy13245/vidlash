@@ -60,13 +60,15 @@ function ScriptNode() {
   const total = script.scenes.reduce((n, s) => n + wordCount(s.dialogue), 0);
   const pace = pacing(total, target);
   const seconds = script.scenes.reduce((n, s) => n + estimateSeconds(s.dialogue, speed), 0);
+  const atMax = script.scenes.length >= MAX_SCENES;
+  const atMin = script.scenes.length <= MIN_SCENES;
 
   return (
     <NodeShell
       step="03"
       title="Script"
       tone={status === "writing" ? "busy" : "default"}
-      badge={`v${script.version}`}
+      badge={`v${script.version} · ${script.scenes.length} scenes`}
       wide
     >
       <div className={`vc-pace vc-pace-${pace.tone}`}>
@@ -128,7 +130,8 @@ function ScriptNode() {
                 <button
                   type="button"
                   aria-label={`Add scene below scene ${i + 1}`}
-                  disabled={locked || script.scenes.length >= MAX_SCENES}
+                  disabled={locked || atMax}
+                  aria-describedby="vc-scene-limits"
                   onClick={() => {
                     addScene(i);
                     requestAnimationFrame(() => {
@@ -136,7 +139,7 @@ function ScriptNode() {
                     });
                   }}
                 >
-                  + Scene below
+                  {atMax ? `${MAX_SCENES}-scene limit reached` : "+ Scene below"}
                 </button>
                 {!localStudio && /^s\d+$/.test(scene.id) && (
                   <button
@@ -154,7 +157,8 @@ function ScriptNode() {
                 <button
                   type="button"
                   aria-label={`Remove scene ${i + 1}`}
-                  disabled={locked || script.scenes.length <= MIN_SCENES}
+                  disabled={locked || atMin}
+                  aria-describedby="vc-scene-limits"
                   onClick={() => {
                     if ((scene.dialogue.trim() || scene.visual?.trim()) &&
                       !window.confirm(`Remove scene ${i + 1}? Its narration and visual will be lost.`)) return;
@@ -165,14 +169,14 @@ function ScriptNode() {
                     });
                   }}
                 >
-                  Remove
+                  {atMin ? `Keep at least ${MIN_SCENES} scenes` : "Remove"}
                 </button>
               </div>
             </li>
           );
         })}
       </ol>
-      <p className="vc-hint">
+      <p className="vc-hint" id="vc-scene-limits">
         {MIN_SCENES}–{MAX_SCENES} scenes. Check facts before sharing.
       </p>
     </NodeShell>

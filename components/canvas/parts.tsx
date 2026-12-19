@@ -1,10 +1,26 @@
 "use client";
 import { Handle, Position, useNodeId } from "@xyflow/react";
 import type { ReactNode } from "react";
-import { PRESETS } from "@/lib/canvas/presets";
+import { LOCAL_CAPTIONS, PRESETS, studioCaptionStyle } from "@/lib/canvas/presets";
+import { useStudio } from "@/lib/canvas/store";
 import type { Character } from "@/lib/canvas/types";
+import CaptionPicker from "@/components/lessons/caption-picker";
 
 export const localStudio = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1";
+
+/** Keep the Style and Video controls in sync, including restored drafts. */
+export function StudioCaptionPicker() {
+  const captionStyle = useStudio((s) => s.exportSettings.captionStyle);
+  const setExport = useStudio((s) => s.setExport);
+  const making = useStudio((s) => s.video.status === "making");
+  return (
+    <CaptionPicker
+      value={LOCAL_CAPTIONS[captionStyle]}
+      onChange={(style) => setExport({ captionStyle: studioCaptionStyle(style) })}
+      disabled={making}
+    />
+  );
+}
 
 export function NodeShell({
   step,

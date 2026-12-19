@@ -86,8 +86,9 @@ export const SCENE_IMAGES = [
 ];
 
 export const WORDS_PER_SECOND = 2.5;
-export const MIN_SCENES = 4;
-export const MAX_SCENES = 6;
+// Match the ordered scene lists accepted by /api/assets and /api/videos.
+export const MIN_SCENES = 2;
+export const MAX_SCENES = 8;
 
 export { COST, RENDER_COST, STARTING_CREDITS, USD_PER_CREDIT, assetsCost, fullVideoCredits, videoCost } from "@/lib/billing/pricing";
 

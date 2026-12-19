@@ -337,7 +337,7 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
   const scenes = script?.scenes ?? [];
   const plan = assetsPlan(script, assets, character);
   const blocked = character.kind === "custom" && (localStudio || !character.consent);
-  const issue = scriptIssue(scenes, localStudio);
+  const issue = script && scriptIssue(scenes, localStudio);
   const writing = useStudio((s) => s.scriptStatus === "writing");
   const busy = writing || assets.status === "making" || video.status === "making";
   const upToDate = currentPreviewId(video, script, character, captionStyle, assets);
@@ -352,8 +352,8 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
             ? "Update assets"
             : "Generate assets"
           : upToDate
-            ? "View preview"
-            : "Make preview";
+            ? "Play preview"
+            : video.status === "ready" ? "Remake preview" : "Make preview";
 
   return (
     <header className="vc-topbar">
@@ -387,6 +387,13 @@ function TopBar({ onView }: { onView: (step: string) => void }) {
             onView(assetsStep ? "assets" : "video");
             if (assetsStep) void generateAssets();
             else if (!upToDate) void makeVideo();
+            else {
+              const player = document.querySelector<HTMLVideoElement>("#vc-preview");
+              if (player) {
+                player.currentTime = 0;
+                void player.play().catch(() => player.focus({ preventScroll: true }));
+              }
+            }
           }}
         >
           {label}
