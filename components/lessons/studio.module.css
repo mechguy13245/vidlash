@@ -296,7 +296,7 @@
 .transcript summary::-webkit-details-marker { display: none; }
 .transcript[open] summary svg { transform: rotate(180deg); }
 .transcript > div { margin: 0 0 15px; }
-.transcript h3 { font-size: 15px; margin-bottom: 5px; letter-spacing: -.02em; }
+.transcript h2 { font-size: 15px; margin-bottom: 5px; letter-spacing: -.02em; }
 .transcript p, .transcript a { overflow-wrap: anywhere; }
 .transcript a { margin-bottom: 15px; }
 
@@ -378,7 +378,7 @@
 }
 
 .sceneTools { display: flex; gap: 6px; align-items: center; margin-bottom: 4px; }
-.sceneTools h3 { flex: 1; margin: 0; overflow-wrap: anywhere; }
+.sceneTools h2 { flex: 1; margin: 0; overflow-wrap: anywhere; }
 .shell .sceneTools button {
   display: inline-flex; gap: 5px; align-items: center; justify-content: center;
   min-height: 40px; color: #a8172c; background: transparent; padding: 0 7px;
@@ -400,3 +400,26 @@
 @media (max-width: 620px) {
   .catalog > div { grid-template-columns: minmax(0, 1fr); }
 }
+
+.waiting { max-width: 500px; margin-inline: auto; }
+.waiting .center { padding-top: clamp(38px, 10svh, 110px); gap: 15px; }
+.waiting .original { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.waiting .transcript { border-bottom: 1px solid var(--line); margin-top: 28px; }
+.transcript [data-scene] p { color: var(--ink); font-size: 16px; line-height: 1.6; }
+.transcript .sceneTools { min-height: 40px; }
+.waiting .transcript .caution { font-size: 14px; margin: 10px 0; }
+.waiting button[aria-haspopup="dialog"] { border-color: transparent; font-size: 14px; color: var(--muted); }
+.shell .editorToggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.editorToggle > span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.editorToggle > svg:last-child { margin-left: auto; }
+.editorToggle[aria-expanded="true"] > svg:last-child { transform: rotate(180deg); }
+.editorToggle:hover, .transcript summary:hover { color: var(--red); }
+.details .revise[hidden] + .transcript { margin-top: 0; }

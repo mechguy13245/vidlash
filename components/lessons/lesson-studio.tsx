@@ -40,6 +40,13 @@ function openVideo(id: string) {
   window.location.hash = `watch/${id}`;
 }
 
+// An interrupted edit belongs to its original video, even when another
+// draft is opened in the same tab before the connection returns.
+function onRequestPage(request: Pick<RequestData, "editId" | "parentId">, view: string) {
+  const origin = request.editId ?? request.parentId;
+  return origin ? view === `#watch/${origin}` : view !== "#videos" && !view.startsWith("#watch/");
+}
+
 function subscribe(listener: () => void) {
   window.addEventListener("hashchange", listener);
   return () => window.removeEventListener("hashchange", listener);
@@ -154,9 +161,12 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
   const [draftVersion, setDraftVersion] = useState(0);
   const [draftAtRisk, setDraftAtRisk] = useState(false);
   const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<Problem>();
+  const [failure, setFailure] = useState<Problem>();
   const [loadError, setLoadError] = useState("");
   const offline = Boolean(loadError);
+  const problem = failure?.retry && (!onRequestPage(failure.retry, view) || (!library && !offline))
+    ? undefined : failure;
+  const retryAvailable = !!problem?.retry;
   const [notice, setNotice] = useState("");
   const lastRequest = useRef<RequestData | undefined>(undefined);
   const nextNotice = useRef("");
@@ -187,7 +197,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       if (!busy.current && interrupted?.id && result.jobs.some((job) => job.id === interrupted.id)) {
         save("vidlash-submission");
         lastRequest.current = undefined;
-        setProblem(undefined);
+        setFailure(undefined);
         if (interrupted.clearDraft ?? !interrupted.parentId) {
           save("vidlash-draft");
           setDraft(empty);
@@ -195,7 +205,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
           setDraftVersion((n) => n + 1);
         }
         if (interrupted.editId) clearLessonDraft(interrupted.editId);
-        openVideo(interrupted.id);
+        if (onRequestPage(interrupted, window.location.hash)) openVideo(interrupted.id);
       }
     } catch (error) {
       if (token === requestSeq.current) setLoadError(errorMessage(error));
@@ -254,7 +264,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       };
       lastRequest.current = data;
       queueMicrotask(() => {
-        setProblem({ message: "Couldn’t confirm your last request.", retry: data });
+        setFailure({ message: "Couldn’t confirm your last request.", retry: data });
       });
     }
     const restored = topic ? { ...empty, prompt: topic } : readDraft("vidlash-draft");
@@ -267,7 +277,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       });
     }
     const navigate = () => {
-      setProblem(undefined);
+      setFailure((current) => current?.retry ? current : undefined);
       setNotice(nextNotice.current);
       nextNotice.current = "";
       main.current?.focus({ preventScroll: true });
@@ -279,7 +289,8 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
   }, [refresh]);
 
   function dismissProblem() {
-    setProblem(undefined);
+    if (failure?.retry && !onRequestPage(failure.retry, view)) return;
+    setFailure(undefined);
     // A dismissed or edited request must not redirect a new draft on refresh.
     // Keep its ID in memory in case the same submission is deliberately retried.
     if (lastRequest.current && !busy.current) save("vidlash-submission");
@@ -292,10 +303,13 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
   }
 
   async function submit(input: Draft, clearDraft = home, editId = selectedId) {
-    if (!library || busy.current) return;
+    // Only a replay of a previously submitted ID can proceed if the library
+    // is still unavailable after reloading. Fresh drafts need the initial read.
+    const replay = input === lastRequest.current;
+    if ((!library && !replay) || busy.current) return;
     busy.current = true;
     setPending(true);
-    setProblem(undefined);
+    if (!replay) setFailure(undefined);
     setNotice("");
     const payload = {
       prompt: input.prompt.trim(),
@@ -327,6 +341,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         body: JSON.stringify(data),
       });
       if (job.id !== id) throw new ServiceError("Couldn’t confirm the video. Retry.", 502);
+      setFailure(undefined);
       lastRequest.current = undefined;
       save("vidlash-submission");
       requestSeq.current++;
@@ -342,7 +357,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         setDraftVersion((n) => n + 1);
       }
       if (editId) clearLessonDraft(editId);
-      openVideo(job.id);
+      if (onRequestPage({ editId }, window.location.hash)) openVideo(job.id);
     } catch (err) {
       // A definitive rejection can be corrected in place. For transport and
       // server failures, preserve the same request across retries and reloads.
@@ -350,7 +365,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         save("vidlash-submission");
         lastRequest.current = undefined;
       }
-      setProblem({ message: errorMessage(err), retry: lastRequest.current });
+      setFailure({ message: errorMessage(err), retry: lastRequest.current });
       void refresh();
     } finally {
       setPending(false);
@@ -362,7 +377,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
     if (busy.current) return;
     busy.current = true;
     setPending(true);
-    setProblem(undefined);
+    setFailure(undefined);
     setNotice("");
     try {
       await request<{ ok: boolean }>(`${api}/${id}${cancel ? "?cancel=1" : ""}`, {
@@ -384,7 +399,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
       }
     } catch (err) {
       const finished = cancel && err instanceof ServiceError && err.status === 409;
-      setProblem({
+      setFailure({
         message: finished
           ? "Video finished. You can delete it from My videos."
           : errorMessage(err),
@@ -406,16 +421,16 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
         : problem.message}</span>
       {problem.retry && (
         <button
-          disabled={pending || (!library && !offline)}
+          disabled={pending}
           onClick={() => {
-            if (!library) void refresh();
-            else if (problem.retry) void submit(problem.retry, problem.retry.clearDraft, problem.retry.editId ?? "");
+            const retry = problem.retry;
+            if (retry) void submit(retry, retry.clearDraft, retry.editId ?? retry.parentId ?? "");
           }}
         >
-          {!library && offline ? "Reconnect" : "Retry"}
+          {pending ? "Retrying…" : "Retry"}
         </button>
       )}
-      <button aria-label="Dismiss error" onClick={dismissProblem}>
+      <button aria-label="Dismiss error" disabled={pending} onClick={dismissProblem}>
         <X size={17} aria-hidden="true" />
       </button>
     </div>
@@ -474,6 +489,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
             pending={pending}
             onDraft={edit}
             requestError={requestError}
+            retryAvailable={retryAvailable}
           />
         ) : !library ? offline ? null : (
           <p className={styles.loading} role="status">
@@ -492,6 +508,7 @@ export default function LessonStudio({ catalog }: { catalog: Catalog }) {
             cancel={() => remove(selected.id, true)}
             onEdit={dismissProblem}
             requestError={requestError}
+            retryAvailable={retryAvailable}
           />
         ) : (
           <div className={styles.center}>
@@ -538,7 +555,7 @@ function VideoLibrary({
       ) : (
         <ul className={styles.list}>
           {jobs.map((job) => {
-            const title = job.lesson?.title || job.prompt;
+            const title = creating(job) ? job.prompt : job.lesson?.title || job.prompt;
             return (
               <li key={job.id}>
                 <a href={`#watch/${job.id}`} className={styles.entry}>
