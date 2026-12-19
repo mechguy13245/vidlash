@@ -1,3 +1,4 @@
+import { refraction } from "./motion-refraction";
 import { atlas } from "./motion-atlas";
 import { experiment, statistics } from "./motion-lab";
 import { orbit, printing } from "./motion-stories";
@@ -21,7 +22,10 @@ export function motionShot(
 ): MotionShot | undefined {
   // Freeform script text is never parsed as a drawing command.
   const scene = lesson.scenes[index];
-  if (!scene || !/^(?:shadow|numberline|perspective|choice|flow|core|compare)\|/.test(scene.visual)) return;
+  if (!scene) return;
+  const light = refraction(lesson, index, cues, length);
+  if (light) return light;
+  if (!/^(?:shadow|numberline|perspective|choice|flow|core|compare)\|/.test(scene.visual)) return;
   const shadow = experiment(lesson, index, cues, length);
   if (shadow) return shadow;
   if (scene.visual.startsWith("choice|")) return;

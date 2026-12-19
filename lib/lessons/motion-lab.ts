@@ -4,7 +4,6 @@ import {
   coral,
   gold,
   group,
-  ink,
   label,
   line,
   mint,

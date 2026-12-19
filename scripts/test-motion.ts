@@ -54,6 +54,14 @@ async function main() {
   );
   assert.equal(shot(mixed, 1)?.kind, "perspective");
   assert.equal(shot(mixed, 2), undefined);
+  for (const lines of [
+    ["Light bends as it moves from air into water.", "The straw looks broken, but it is straight."],
+    ["Light bends.", "It slows in water."],
+  ]) {
+    const pasted = lesson(...lines.map((text) => [text, ""]));
+    pasted.mode = "notes";
+    for (const i of pasted.scenes.keys()) assert.equal(shot(pasted, i)?.kind, "refraction");
+  }
   const data = lesson(
     ["Order these values.", "numberline|16|4|1"],
     ["The median is four.", "flow|Order|Middle"],
@@ -118,7 +126,7 @@ async function main() {
   const captions: Buffer[] = [];
   for (const style of CAPTION_STYLES) {
     let poster: Buffer | undefined;
-    const parts:Buffer[] = [];
+    const parts: Buffer[] = [];
     const scene = lesson(["A toy dinosaur and its shadow.", "shadow|far"]);
     for await (const part of frames(
       scene,
