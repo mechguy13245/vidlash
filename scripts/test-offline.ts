@@ -129,6 +129,20 @@ async function main() {
     /Please give/,
   );
   assert.equal(endpoint.mock.callCount(), 5);
+  const answer = JSON.stringify({ title: exact.title, scenes: exact.scenes });
+  const content = exact.scenes.map((s) => s.narration).join(" ");
+  for (const verdict of ["CUSTOM", "unrecognized", "RELATED"]) {
+    const start = endpoint.mock.callCount();
+    replies.push(verdict, content, answer);
+    const generated = await writeLesson(related);
+    assert.equal(generated.mode, "generated");
+    assert.deepEqual(generated.sources, verdict === "RELATED" ? exact.sources : []);
+    assert.equal(endpoint.mock.callCount() - start, 3);
+    for (const call of endpoint.mock.calls.slice(start + 1)) {
+      const system = JSON.parse(String(call.arguments[1]?.body)).messages[0].content;
+      assert.equal(system.includes("Optional background."), verdict === "RELATED");
+    }
+  }
   assert.deepEqual(replies, []);
   endpoint.mock.restore();
   console.log(
