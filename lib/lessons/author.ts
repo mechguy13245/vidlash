@@ -277,6 +277,11 @@ function needsMaterial(prompt: string, existingLesson = false) {
   if (/\b(?:quote|read|summari[sz]e|interpret|translate|analy[sz]e)\b/.test(text) &&
       /\b(?:my|our|this|that) (?:book|chapter|passage|diary|journal|letter)\b|\b(?:book|passage|chapter) (?:on my shelf|in my (?:book|notebook))\b/.test(text)) return true;
   if (/\b(?:use|read|interpret|analy[sz]e|summari[sz]e)\b/.test(text) && /\b(?:my|our) (?:spreadsheet|budget|document|diary|journal|letter)\b/.test(text)) return true;
+  // A message or statement someone sent or posted is unavailable unless pasted.
+  const message = /\b(?:message|text|letter|email|e-mail|note|voicemail|statement|announcement|post|tweet|memo|reply)\b/;
+  if ((/\b(?:sent|texted|emailed|wrote|posted|issued|released|left|forwarded|shared)\b.{0,40}/.test(text) && message.test(text) ||
+      /\b(?:my|his|her|their|our|this|that|the) (?:\w+(?:'s|s') )?(?:message|text|letter|email|e-mail|note|voicemail|statement|announcement|post|tweet|memo|reply)\b/.test(text)) &&
+      /\b(?:read|interpret|analy[sz]e|summari[sz]e|translate|decode|explain (?:it|this|that|what)|what (?:does|did) (?:it|this|that|she|he|they) (?:mean|say|really)|what (?:is|was) (?:she|he|they) (?:saying|trying|really)|(?:is|was) (?:it|this|that) (?:sincere|honest|genuine|true|fake|real)|really (?:feels?|means?|thinks?|wants?)|tone)\b/.test(text)) return true;
   // An existing lesson supplies its own scene, narration and drawing context,
   // but never an explicitly requested external file or private document.
   if (existingLesson) return false;
@@ -552,8 +557,19 @@ export async function writeLesson(
   parent?: Lesson,
   stage?: (stage: string, progress: number) => Promise<void>,
 ): Promise<Lesson> {
-  return withWriterFailureDiagnostics(() => authorLesson(request, parent, stage));
+  try {
+    return await withWriterFailureDiagnostics(() => authorLesson(request, parent, stage));
+  } catch (error) {
+    // When the writer needs something the person mentioned but could not attach,
+    // ask for that material rather than for "a specific topic".
+    if (error instanceof LessonError && error.message === lessonIssues.clarify && mentionsMaterial(request.prompt))
+      throw new LessonError(lessonIssues.material, error.status);
+    throw error;
+  }
 }
+
+const mentionsMaterial = (prompt: string) =>
+  /\b(?:message|text|letter|email|e-mail|note|voicemail|statement|announcement|post|tweet|memo|photo|picture|screenshot|image|document|file|spreadsheet|chart|book|chapter|passage|attachment)s?\b/i.test(prompt);
 
 async function authorLesson(
   request: LessonRequest,

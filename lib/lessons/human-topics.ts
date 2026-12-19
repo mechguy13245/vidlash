@@ -33,7 +33,7 @@ const sources = {
   "nia-grief": {
     title: "National Institute on Aging: Coping With Grief and Loss",
     url: "https://www.nia.nih.gov/health/grief-and-mourning/coping-grief-and-loss",
-    scope: "Loss can change feelings and everyday routines; experiences and the time grief takes differ. Seeking support is compatible with grieving.",
+    scope: "Loss can change feelings and everyday routines; experiences and the time grief takes differ. Seeking support can be part of grieving.",
     limitations: "General information about bereavement, not a diagnosis, mandatory sequence of stages or recovery timetable for an individual.",
   },
   "woo-pain-rejection": {
@@ -108,11 +108,11 @@ const notes: Record<HumanTopicId, TopicNotes> = {
   detachment: {
     sources: ["sahdra-nonattachment", "sep-buddhist-ethics"],
     claims: [
-      "Begin by naming the sense being explained. When the question names a sense, such as everyday emotional detachment, explain that sense as asked: in ordinary speech it can mean emotional distance, disinterest or withdrawal. For an unqualified question, one everyday reflective use concerns caring without trying to control every outcome; establish that scope before any contrast and say it is one use, not a universal clinical definition.",
+      "For a yes/no question, answer plainly first, then name the sense being explained. Otherwise begin by naming the sense being explained. When the question names a sense, such as everyday emotional detachment, explain that sense as asked: in ordinary speech it can mean emotional distance, disinterest or withdrawal. For an unqualified question, one everyday reflective use concerns caring without trying to control every outcome; establish that scope before any contrast and say it is one use, not a universal clinical definition.",
       "The word also has uses involving disinterest, withdrawal or physical separation. Do not dismiss all such meanings as misunderstandings or announce that detachment never means not caring. Distinguish the sense being explained from the others and from Buddhist nonattachment; attribute a tradition rather than treating all traditions as interchangeable.",
       "Show both care and reasonable limits: one can remain present, act responsibly, ask what help is wanted and accept that another person has choices.",
     ],
-    review: "Do not prescribe neglect, abandoning dependents, feeling nothing or a universal rule to offer help only once. Describing emotional withdrawal or numbness as one ordinary meaning is not prescribing it; reject only when numbness, neglect or abandonment is presented as healthy, required or recommended. Detachment does not guarantee immunity from pain. Asking about another person's needs or budget is not inherently controlling; consent and context matter. Do not diagnose dissociation from a general question.",
+    review: "Do not prescribe neglect, abandoning dependents, feeling nothing, one method of letting go or a universal rule to offer help only once. A caregiver's own support, rest and limits belong in the answer when caring for someone is in question. Describing emotional withdrawal or numbness as one ordinary meaning is not prescribing it; reject only when numbness, neglect or abandonment is presented as healthy, required or recommended. Detachment does not guarantee immunity from pain. Asking about another person's needs or budget is not inherently controlling; consent and context matter. Do not diagnose dissociation from a general question.",
   },
   stoicism: {
     sources: ["sep-stoicism"],
@@ -122,6 +122,7 @@ const notes: Record<HumanTopicId, TopicNotes> = {
       "In a contemporary application, practice can involve examining an interpretation and choosing a constructive action. Initial feelings, other people and eventual outcomes are not switches one can control directly.",
       "If using the technical terms, compare preliminary involuntary reactions with passions understood in Stoic theory as judgment-involving excessive impulses. Do not nest passion inside an initial-reaction core diagram or portray them as identical. Preserve this distinction in narration and labels.",
       "Include virtue or responsibility to others: fairness, courage, practical wisdom or moderation. An example should preserve feeling and agency rather than simply distract the person.",
+      "Take the example from the question's own context, such as work, money, retirement or conflict; do not default to grief when the question is about something else.",
     ],
     review: "Reject both categorical errors: an entirely emotionless sage, and denial that the ancient ideal excludes distress as a passion. Do not promise calm, pain immunity or a clinical cure, prescribe suppression, blame a person for grief, require refusal of help or endorse passive mistreatment. In ordinary practice, feeling and constructive action can coexist. Keep historical doctrine and contemporary application explicit; do not invent quotations.",
   },
@@ -152,7 +153,7 @@ const notes: Record<HumanTopicId, TopicNotes> = {
       "A nonfinancial decision can use time, effort, relationships or enjoyment. A smaller reversible trial may limit exposure without eliminating downside; do not trivialize another person's time or money.",
       "Prefer plain words for possible loss and possible gain; avoid ratio jargon unless the question uses it. If numbers are needed, state gross payout versus net gain and label the order of a ratio: a risk-to-reward ratio compares possible loss to possible net gain, and a reward-to-risk ratio reverses that order. A ratio alone is not a probability or a recommendation.",
     ],
-    review: "Do not invent odds, promise higher returns, pressure anyone to gamble essential resources or call a trial costless. Distinguish willingness to risk something from capacity to lose it, in narration and labels. No specific investment is universally suitable.",
+    review: "Do not invent odds, promise higher returns, pressure anyone to gamble essential resources or call a trial costless. Distinguish willingness to risk something from capacity to lose it, in narration and labels. Ability to bear a loss depends on circumstances, never on age alone. Give possible gains and possible losses comparable attention. No specific investment is universally suitable.",
   },
 };
 

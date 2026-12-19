@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
-import { writeLesson, parseLesson, LessonError } from "../lib/lessons/author";
+import { writeLesson, parseLesson, prepareLesson, LessonError } from "../lib/lessons/author";
 import { writeHumanLesson, HumanAuthorError } from "../lib/lessons/human-author";
 import { humanTopicContract } from "../lib/lessons/human-topics";
 import { withWriterDiagnostics, type WriterDiagnostic } from "../lib/lessons/writer-diagnostics";
@@ -58,6 +58,9 @@ async function main() {
   await repaired.run;
   assert.equal(repaired.calls.length, 4);
   assert(repaired.calls[2].content.includes("Do not prescribe"));
+  // The second review sees its own earlier objection; the first review does not.
+  assert(repaired.calls[3].classify && repaired.calls[3].content.includes('"previousFeedback":"Do not prescribe'));
+  assert(!repaired.calls[1].content.includes('"previousFeedback":'));
   assert(repaired.stages.every((progress, index) => index === 0 || progress >= repaired.stages[index - 1]));
   assert(repaired.events.some(event => event.outcome === "editorial_rejected"));
 
@@ -127,10 +130,25 @@ async function main() {
     await assert.rejects(writeLesson({ id: randomUUID(), prompt: "Interpret my uploaded spreadsheet.", duration: 30 }), error => error instanceof LessonError && error.message === lessonIssues.material);
     await assert.rejects(writeLesson({ id: randomUUID(), prompt: "Use my uploaded spreadsheet to add a retirement example.", duration: 30 }, parent), error => error instanceof LessonError && error.message === lessonIssues.material);
     assert.equal(network.mock.callCount(), 2);
+    // Messages and statements someone sent or posted cannot be seen unless pasted.
+    for (const unseen of [
+      "My ex sent me a long message last night. What does she really feel?",
+      "The board posted a statement about the layoffs. Is it sincere or just PR?",
+      "Read my sister's text and tell me what she means.",
+    ]) assert.throws(() => prepareLesson({ id: randomUUID(), prompt: unseen, duration: 30 }), (error: unknown) => error instanceof LessonError && error.message === lessonIssues.material, unseen);
+    for (const answerable of [
+      "Why do people write letters to their future selves?",
+      "What does Stoicism really mean?",
+      "Explain this message: 'Grief has no deadline.'",
+    ]) assert.equal(prepareLesson({ id: randomUUID(), prompt: answerable, duration: 30 }), undefined, answerable);
+    // A writer clarification about mentioned material asks for that material.
+    responses.push(JSON.stringify({ clarify: true }));
+    await assert.rejects(writeLesson({ id: randomUUID(), prompt: "Why does it hurt to reread my late husband's letters?", duration: 30 }), error => error instanceof LessonError && error.message === lessonIssues.material);
+    assert.equal(network.mock.callCount(), 3);
     // A conceptual rejection says it failed review; it is not a numbers check.
     responses.push(raw, fail, raw, fail);
     await assert.rejects(writeLesson({ id: randomUUID(), prompt, duration: 30 }), error => error instanceof LessonError && error.message === lessonIssues.review);
-    assert.equal(network.mock.callCount(), 6, "a rejected human draft makes no extra fallback call");
+    assert.equal(network.mock.callCount(), 7, "a rejected human draft makes no extra fallback call");
     assert(!/numbers/i.test(lessonIssues.review));
   } finally { network.mock.restore(); }
   console.log("PASS human author routing, reviewed source selection, bounded repairs, no unsafe fallback, malformed/rejected reviews, clarification, provider failure, isolated scene edits, pasted narration and factual lessons.");
