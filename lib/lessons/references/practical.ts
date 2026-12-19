@@ -1,4 +1,5 @@
 import type { ReferenceLesson } from "./types";
+import { parallelogram } from "./parallelogram";
 
 export const practical: ReferenceLesson[] = [
   {
@@ -180,4 +181,5 @@ export const practical: ReferenceLesson[] = [
       ],
     ],
   },
+  parallelogram,
 ];

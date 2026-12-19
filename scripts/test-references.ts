@@ -7,6 +7,8 @@ import { sampleIndex } from "../lib/lessons/samples";
 import { questionKey } from "../lib/lessons/types";
 import { findReading } from "../lib/lessons/references/search";
 import { echoDiagram } from "../lib/lessons/art-echo";
+import { diagram } from "../lib/lessons/art-diagrams";
+import { parallelogramDiagram } from "../lib/lessons/art-parallelogram";
 import { artSteps } from "../lib/lessons/art";
 
 process.env.VIDLASH_LESSON_MODEL = "off";
@@ -73,7 +75,7 @@ for (const { subject, lessons } of collection) {
     assert.deepEqual(edit?.sources, []);
   }
 }
-assert(titles.size >= 14);
+assert(titles.size >= 15);
 const example = JSON.stringify({
   title: "A valid lesson",
   scenes: ["First", "Second", "Third"].map((s) => ({ heading: s, narration: s + " sentence.", visual: "" })),
@@ -115,6 +117,26 @@ assert.match(
   /water/i,
 );
 console.log("PASS relevant and unrelated reading selection");
+
+const area = "Why is the area of a parallelogram base times height?";
+assert.equal(findReading("How does slant affect the area of a parallelogram?")?.title, referenceLesson(area, 60)?.title);
+for (const duration of [30, 60] as const) {
+  const { scenes } = referenceLesson(area, duration)!;
+  const drawings = scenes.map((scene, i) => diagram(scene, i).join(""));
+  assert.match(scenes[1].narration, /upper left corner.*perpendicular meets the base/i);
+  assert.match(scenes[4].narration, /both drops miss the base/i);
+  assert.match(drawings[1], />90°</);
+  // A congruent copy of the left triangle ends exactly six units to its right.
+  const triangle = "M0 300L200 0V300Z";
+  assert.equal(drawings[2].split(triangle).length - 1, 2);
+  assert(drawings[2].includes(`translate(600 0) rotate(0) scale(1)"><path d="${triangle}"`));
+  assert.match(drawings[3], />6 × 3 = 18 square units</);
+  assert.match(drawings[4], />Base × perpendicular height</);
+  const changed = { ...scenes[1], narration: "The upper right corner sits over the base." };
+  assert.equal(parallelogramDiagram(changed, 1), undefined);
+  assert.equal(parallelogramDiagram({ ...scenes[1], visual: "" }, 1), undefined);
+}
+console.log("PASS perpendicular cut, triangle translation and edited scene fallback");
 
 const longQuestion = "How do plants get the water they need to grow?";
 const titled = prepareLesson({

@@ -6,6 +6,7 @@ import { orbitDiagram } from "./art-orbit";
 import { fractionDiagram } from "./art-fractions";
 import { recipeDiagram } from "./art-recipe";
 import { echoDiagram } from "./art-echo";
+import { parallelogramDiagram } from "./art-parallelogram";
 import {
   arrow,
   circle,
@@ -322,6 +323,8 @@ function fallback(scene: LessonScene, index: number) {
 }
 
 export function diagram(scene: LessonScene, index = 0, context = "") {
+  const geometry = parallelogramDiagram(scene, index);
+  if (geometry) return geometry;
   const [kind, ...parts] = scene.visual.split("|").map((s) => s.trim());
   if (parts.every((p) => p.length > 0 && p.length <= 38)) {
     const demo = demonstration(kind, parts);
