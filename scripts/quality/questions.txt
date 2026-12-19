@@ -1,0 +1,329 @@
+# Mechanics
+Why does my backpack swing forward when a bus brakes?
+Why is pushing a door near the hinge so difficult?
+Can you explain why a stretched rubber band snaps back using energy?
+Why does an ice skater spin faster with arms tucked in?
+Why is moving a sofa on rollers easier than dragging it?
+What makes a bouncing ball bounce a little less each time?
+Show me how a seesaw can balance people with different weights.
+How does a screw turn spinning into forward motion?
+Why is a bridge often built with triangles?
+Why does a loose sheet of paper fall slower than a ball of paper?
+How can a pulley change which way I pull without making the load lighter?
+Why does a rolling marble speed up going down a slope?
+Does a feather always fall more slowly than a pebble?
+What makes a bicycle coast after I stop pedaling?
+Teach inertia to a child with a toy train.
+
+# Light and sound
+Why is a swimming pool bottom closer than it looks in a photo?
+How can my shadow have fuzzy edges when the Sun is out?
+Why does a straw look disconnected in a glass of water?
+Why do stars twinkle more than planets on a clear night?
+Show what a pinhole camera does to the image of a tree.
+Why can I see my face in a spoon upside down?
+What changes when I move a flashlight closer to a wall?
+Explain why my voice in a recording sounds strange to me.
+Why does a guitar string get higher in pitch as I tighten it?
+Why does my clapping sound different in an empty room?
+How do two speakers playing similar notes make beats?
+What makes an ambulance sound change as it passes a listener?
+Why do dark clothes warm up in the sun?
+Why do soap bubbles have shifting bands of color?
+How does a telescope collect more light than an eye?
+
+# Earth and sky
+If it is winter here is it winter everywhere?
+Why can the Moon be visible before sunset?
+Show me why the length of my shadow changes throughout the day.
+Where do small waves on a lake come from?
+Why do mountain peaks sometimes have snow when the valley is warm?
+Why does water gather outside a cold bottle?
+Why do puddles freeze at the top first?
+Why is a day on one planet different in length from a day on another?
+How do ocean tides relate to the Moon?
+Why do meandering rivers have different speeds on opposite banks?
+How can a canyon grow deeper over time?
+Can a solar eclipse happen every new moon?
+What makes a compass needle turn toward magnetic north?
+How can the evening sky be red while the midday sky looks blue?
+Why do sand dunes slowly change position?
+
+# Everyday materials
+How do the holes in a sponge help it hold water?
+Why do my glasses fog when I walk indoors in winter?
+Where does the white coating on a freezer wall come from?
+Why does a wet towel feel cooler than a dry one?
+Explain how a thermos slows down cooling.
+Why does a sugar cube dissolve faster when crushed?
+If I stir oil and water why do they separate again?
+How does a magnet attract a paper clip without touching it?
+Why are electric cables often made of copper surrounded by plastic?
+How can a steel ship float if a steel coin sinks?
+Why does a balloon get smaller when the air inside it cools?
+Why do bubbles rise through fizzy water?
+How do the grooves on a tire move water aside?
+Why does a pencil mark stay on paper?
+How does a zipper pull two rows of teeth together?
+
+# Numbers
+Explain why multiplying by zero gives zero using boxes of marbles.
+Can you show why a negative times a negative is positive with a pattern?
+What does a remainder mean if I share seventeen stickers among five friends?
+I have thirty beads and give away twenty percent. How many remain?
+A mug costs eighty coins after a twenty percent discount. How much was it before?
+Explain the difference between adding ten percent and adding ten percentage points.
+Show how to change three fifths into a percentage.
+Why does one tenth equal ten hundredths?
+What's the difference between rounding and truncating four point nine?
+How do I split thirty-five tokens in the ratio two to five?
+Why does dividing a positive number by one half double it?
+What's the smallest multiple that four and six share above zero?
+How can I check if two hundred and four is divisible by three?
+How can a number be both a multiple of six and a factor of twenty-four?
+What does a decimal place actually mean in 3.07?
+
+# Geometry
+How do I work out the area of a rectangle eight tiles by three tiles?
+Why can two shapes have equal areas but different boundaries?
+Show how to turn a parallelogram into a rectangle without changing its area.
+Why is a triangle half the area of a rectangle with the same base and height?
+If the radius of a circle doubles what happens to its area?
+How many faces, edges and corners has a cube?
+How can four right angles fit around one point?
+What is line symmetry in a block capital letter A?
+Why can regular hexagons tile a floor with no gaps?
+Explain the difference between rotating and reflecting a paper arrow.
+What is the perimeter of a square with sides of seven centimetres?
+A square is five metres on each side. What's the length of its diagonal?
+What is a scale of one to a hundred on a floor plan?
+How many centimetres are in three quarters of a metre?
+I can see a dot at negative two, positive three. How do I plot it?
+
+# Data and chance
+Find the median and mean of four, five and fifteen.
+How does a single very big score affect the median compared with the mean?
+What is the mode of the list one, two, two, two, five?
+Why can a graph with a cut-off axis make small changes look huge?
+When should I use a line chart instead of a bar chart?
+What is a fair way to compare how often two different sized classes cycle to school?
+How can I choose a random sample from a classroom?
+Why is asking only my teammates a poor way to estimate everyone's favorite sport?
+If a coin is fair and I flipped heads four times is tails due?
+What's the chance of rolling an even number on one fair six-sided die?
+Why do we multiply probabilities when two independent events both have to happen?
+Why can ice cream sales and sunglasses sales move together?
+Explain the difference between a prediction and a measurement.
+How can a survey question accidentally steer an answer?
+How does a running average change as each new number arrives?
+
+# Computing
+What happens in a loop that prints pear, mango and lime in order?
+Show why a loop over an empty list prints nothing.
+Why do I need a stopping condition for a while loop?
+Explain a variable using a scoreboard for a game.
+Can you show an if statement choosing a coat when it rains?
+What does a function return in a program that doubles seven?
+Why do some programming languages start counting list positions at zero?
+Show the difference between sorting a list and filtering it.
+Why does searching a sorted list by halves work?
+How does a pixel grid become a picture?
+What changes if the same photo uses fewer colors?
+Why can a smaller photo file take less time to send?
+What does undo do inside a drawing program?
+What is the difference between a web browser and a search engine?
+Help me understand the difference between a file and a folder.
+
+# Practical
+How do I draw a straight margin the same distance from the edge of my page?
+Show how to read a clock when the minute hand points at nine and the hour hand is near three.
+How can I pack six small boxes into two rows of three?
+How can I find north on a printed map using its compass rose?
+What do map contour lines close together mean?
+Explain how a map legend helps me find a bus stop.
+Show how to double a recipe that needs three cups of rice for four people.
+How much flour for six people if two cups feed three people?
+Explain how to read the bottom of a liquid curve in a transparent measuring cylinder.
+How do I measure round an uneven object using string?
+What's the difference between a teaspoon and a tablespoon as units in a US recipe?
+Why should I zero a scale after placing an empty bowl on it?
+How can I keep two lines of writing aligned on a folded card?
+How do I organize three tasks by dependency rather than how long they take?
+How do I read a timetable if my stop is halfway down a column?
+
+# Language
+Teach me when to use their, there and they're with one short story.
+What's the difference between its and it's in a sentence about a cat?
+How does a comma change the meaning of Let's eat Grandma?
+What does a verb do in the sentence Ravi kicked the ball?
+Help a beginner turn the cat chased the mouse into a passive sentence.
+What does the prefix un do to the word happy?
+Give me a concrete difference between an adjective and an adverb.
+How can I tell a metaphor from a simile using the same two objects?
+Why does the word light have more than one meaning?
+Why are sea and see called homophones?
+Give me a polite way to disagree in an English meeting and explain why it works.
+How can I separate a claim from its supporting evidence?
+What's the difference between summarizing a paragraph and copying it?
+Can you show what a topic sentence does using a paragraph about bees?
+What makes two lines of poetry rhyme?
+
+# History and culture
+How did the wheel help people move goods in early cities?
+How did ancient Roman aqueducts move water without electric pumps?
+Why was papyrus useful for recording information?
+How did trade spread ideas as well as objects along the Silk Roads?
+Why were roads important to the Roman Empire?
+How did the printing of books change access to ideas in Europe?
+What did scribes do before books could be printed in large numbers?
+How could a historian learn about a city from an old street map?
+Why might two eyewitnesses give different accounts of one event?
+What can wear on an old coin tell us about its use?
+Why do museums record where an object was found?
+How did the steam engine change where factories could operate?
+Why did distant towns have different local clock readings before standard time?
+How did the invention of the telegraph change news travel?
+How do archaeologists use layers of soil to order events?
+
+# Art and music
+How can an artist suggest a round sphere with a pencil and shading?
+Why do two equally long lines in a perspective drawing look different?
+Show why railway sleepers look smaller in the distance.
+How do artists use overlap to suggest distance?
+How do I find the horizon in a street drawing?
+Explain how repeating a shape makes a pattern in fabric.
+How can negative space make the shape of a mug handle easier to draw?
+Why does dark text on pale paper look easier to read than pale grey text?
+Show me what four beats in a bar sounds like using spoken counts.
+What is the difference between rhythm and tempo?
+How does playing a tune faster change its tempo?
+What is the difference between melody and harmony?
+Why does a drum skin vibrate when struck?
+What makes the same song sound different on a whistle and a piano?
+Explain how a flipbook makes drawings appear to move.
+
+# Related topics
+Why do I need the sun behind me to see a rainbow?
+How can raindrops separate colored sunlight into an arc?
+Explain the colored bow in the sky after a rain shower.
+Why do I hear a rumble a few seconds after a lightning flash?
+How can the gap between thunder and lightning tell me about distance?
+What causes the noise from a thunderstorm?
+Why does my metal chair feel chilly next to my wooden one?
+Can a metal spoon and a wooden spoon be the same temperature and feel different?
+How does heat leave a warm hand touching a cool metal handle?
+What produces the holes inside a loaf of bread?
+Where does the gas in rising yeast dough come from?
+Why does gluten help trap bubbles during bread making?
+How does water leave a damp shirt without boiling?
+What happens to liquid molecules when a puddle dries?
+Why does a wet floor dry even in a cold room?
+How can a flute and a violin play the same pitch yet sound different?
+Explain timbre and overtones using two instruments.
+Why can I recognize which instrument is playing with my eyes closed?
+Why does my pencil seem to kink at the waterline?
+How do light rays coming from underwater make a pencil look bent?
+How does refraction affect the apparent depth of a pool?
+Why does a toy car slow down sooner on carpet than tile?
+What happens to energy when wheels roll across a soft rug?
+Why do soft floors make rolling a suitcase difficult?
+Why are lunar phases different from eclipses?
+Who is covering up the Moon when it is a crescent?
+How can sunlight make the Moon look different across a month?
+Why was the Nile such a good place for growing grain in ancient times?
+How did flooding bring fertile soil to Egyptian farms?
+What did early farmers gain from settling in the Nile valley?
+How could a printer use metal letters again for a new sheet?
+How did reusable letters make printing multiple pages easier?
+Why did a printer set up type once for many copies?
+Can a postcard from the past be a primary source for history?
+Explain how a history book differs from a postcard written at the time.
+What makes something a primary source for a historian?
+Why did trains in Britain make standard clocks necessary?
+Why could a railway timetable be confusing when each town used its own time?
+What is the connection between railway stations and Greenwich time?
+How did storytellers and scribes keep a tale alive?
+Before printed books how could a story travel across generations?
+How did making handwritten copies preserve a text?
+How do I sort spreadsheet names without mixing up their shifts?
+What should I select to keep spreadsheet rows together while sorting?
+Why did the wrong shift end up next to my name after sorting one column?
+How can two folds divide a sheet of paper into four equal sections?
+How do you fold equal panels for a four-part leaflet?
+Give me instructions to crease a page into four equal strips.
+How should I space bars on a chart of seedling counts?
+What makes a hand-drawn bar graph easy to compare?
+How do you pick a scale and draw the bars for a simple chart?
+How can I use a school ruler with the first few centimetres broken off?
+Why can I measure a line starting at a nonzero mark on my ruler?
+How do I find the length of a pen with no zero line on the ruler?
+
+# Clarification
+What does this mean?
+Explain it please.
+Tell me about that.
+Explain everything.
+Teach me something.
+Which one is best?
+Explain the second sentence of my essay.
+Why does my chart have a gap at the start?
+What does the blue shape in my photo represent?
+Tell me the exact answer to the question on my worksheet.
+What is the title of the book I am holding?
+Summarize my attached PDF for my classmates.
+What went wrong in the clip I just uploaded?
+Why is the last line of my code failing?
+Translate the words on this sign.
+How many pencils are inside the box on my desk?
+Convert the amount I wrote down to metres.
+Tell me whether the answer I gave is right.
+What will the temperature here be at noon tomorrow?
+Who won last night's game?
+Explain magnets with exactly two examples and exactly four examples.
+Show how a wheel works in at least six steps and at most two steps.
+Explain fractions with exactly five diagrams and no diagrams.
+Make a video about the ocean with exactly two scenes and exactly three scenes.
+Write an explanation of spelling with at least eight sentences and at most four sentences.
+Explain the Moon in exactly one paragraph and exactly three paragraphs.
+Give exactly four questions and at most two questions about shadows.
+Make a video about triangles with at least three illustrations and no illustrations.
+Explain the water cycle in at least seven slides and at most five slides.
+Give exactly one worked example and exactly three worked examples of addition.
+
+# Fraction comparisons
+Which is larger, 5/9 or 7/12?
+Which is smaller, 1/4 or 3/10?
+Compare 9/16 with 5/8.
+Compare 6/7 and 11/14.
+Which is larger, 5/8 or 9/10?
+Which is smaller, 4/9 or 1/3?
+Are 4/12 and 2/6 equivalent?
+Which is bigger, 2/7 or 5/14?
+Which is larger, 6/11 or 8/11?
+Compare 5/13 with 6/13.
+Which is smaller, 2/9 or 4/15?
+Are 8/10 and 12/15 equivalent?
+Which is larger, 1/6 or 4/9?
+Compare 4/7 and 5/8.
+Which is larger, 7/20 or 2/5?
+Which is smaller, 9/14 or 4/7?
+Compare three tenths with five sixths.
+Compare four fifths with seven tenths.
+Which is bigger, five sevenths or three quarters?
+Which is smaller, five twelfths or three eighths?
+Compare 2/15 with 3/20 using a common denominator.
+Are 4/16 and 5/20 equivalent?
+Which is larger, 11/18 or 2/3?
+Which is smaller, 7/15 or 3/5?
+Compare seven eighths and five twelfths.
+Are 6/8 and 12/16 equivalent?
+Which is larger, 7/10 or 4/5?
+Compare 8/15 and 7/12.
+Which is smaller, 5/11 or 1/3?
+Which is bigger, 12/17 or 14/17?
+Compare 3/8 with 7/16.
+Which is smaller, 11/20 or 3/5?
+Which is larger, 9/10 or 13/15?
+Compare 3/13 with 1/4.
+Which is smaller, 1/12 or 1/9?
+Are 6/18 and 5/15 equivalent?
