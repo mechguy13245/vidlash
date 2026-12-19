@@ -11,6 +11,7 @@ import { sampleLesson } from "../../lib/lessons/samples";
 import { EXAMPLES } from "../../lib/lessons/types";
 
 async function build() {
+  delete process.env.VIDLASH_LESSON_VOICE;
   const pack = process.env.VIDLASH_NARRATION_DIR;
   if (!pack) throw Error("Set VIDLASH_NARRATION_DIR to a complete local narration pack.");
   const lessons = EXAMPLES.map((_, i) => sampleLesson(i, 30));
@@ -67,6 +68,7 @@ async function build() {
             DYLD_LIBRARY_PATH: dirname(ffmpeg),
             LD_LIBRARY_PATH: dirname(ffmpeg),
             PATH: process.env.PATH,
+            NODE_ENV: process.env.NODE_ENV,
           },
         },
       );
