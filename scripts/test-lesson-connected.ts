@@ -8,6 +8,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { RenderInternals } from "@remotion/renderer";
+import { APIError, StreamError } from "@vercel/sandbox";
 import { verifyLessonDecode } from "./lesson-sandbox-runner";
 import { createArtifactService, type ArtifactBlobStore } from "../lib/lessons/artifacts";
 import { createLessonRenderer, type LessonSandboxClient } from "../lib/lessons/render-connected";
@@ -204,7 +205,7 @@ test("cleanup deletes partial unpublished attempts without touching other owners
 function rendererFixture() {
   const state = {
     status: "running", exitCode: null as number | null, progress: null as Buffer | null,
-    stopped: 0, stopFailure: false, delayedStop: false, getFailure: null as { code: string } | null,
+    stopped: 0, stopFailure: false, delayedStop: false, getFailure: null as Error | null,
     creation: null as Record<string, unknown> | null, dispatch: null as Record<string, unknown> | null,
   };
   const sandbox = {
@@ -256,15 +257,46 @@ test("stop is idempotent for missing/stopped sandboxes but must not acknowledge 
   await renderer.stopLessonRender(handle);
   await renderer.stopLessonRender(handle);
   assert.equal(state.stopped, 1);
-  state.getFailure = { code: "sandbox_not_found" };
+  state.getFailure = new StreamError("sandbox_not_found", "", "sbx_unit");
   await renderer.stopLessonRender(handle);
   assert.equal((await renderer.pollLessonRender(attemptId, handle)).state, "failed");
-  state.getFailure = { code: "unauthorized" };
+  state.getFailure = new APIError(new Response(null, { status: 404 }), {
+    json: { error: { code: "sandbox_not_found" } },
+  });
+  await renderer.stopLessonRender(handle);
+  assert.equal((await renderer.pollLessonRender(attemptId, handle)).state, "failed");
+  const missingSandbox = new Response(null, { status: 404 });
+  Object.defineProperty(missingSandbox, "url", { value: "https://api.vercel.com/api/v1/sandboxes/sbx_unit" });
+  state.getFailure = new APIError(missingSandbox, {
+    sandboxId: "sbx_unit", json: { error: { code: "not_found" } },
+  });
+  await renderer.stopLessonRender(handle);
+  assert.equal((await renderer.pollLessonRender(attemptId, handle)).state, "failed");
+  const missingCommand = new Response(null, { status: 404 });
+  Object.defineProperty(missingCommand, "url", { value: "https://api.vercel.com/api/v1/sandboxes/sbx_unit/cmd/cmd_unit" });
+  state.getFailure = new APIError(missingCommand, {
+    sandboxId: "sbx_unit", json: { error: { code: "not_found" } },
+  });
+  await assert.rejects(renderer.stopLessonRender(handle), /Could not confirm/);
+  state.getFailure = new APIError(new Response(null, { status: 403 }), {
+    json: { error: { code: "unauthorized" } },
+  });
+  await assert.rejects(renderer.stopLessonRender(handle), /Could not confirm/);
+  state.getFailure = new APIError(new Response(null, { status: 404 }), {
+    json: { error: { code: "unknown_route" } },
+  });
   await assert.rejects(renderer.stopLessonRender(handle), /Could not confirm/);
   state.getFailure = null;
   state.status = "running";
   state.delayedStop = true;
-  await assert.rejects(renderer.stopLessonRender(handle), /Could not confirm/);
+  const settled = setTimeout(() => { state.status = "stopped"; }, 20);
+  try { await renderer.stopLessonRender(handle); }
+  finally { clearTimeout(settled); }
+  assert.equal(state.status, "stopped");
+  state.status = "running";
+  const interrupted = setTimeout(() => { state.getFailure = new Error("transport"); }, 20);
+  try { await assert.rejects(renderer.stopLessonRender(handle), /Could not confirm/); }
+  finally { clearTimeout(interrupted); }
 });
 
 test("request and result protocol rejects cross-attempt artifacts, missing parents and invalid timelines", () => {

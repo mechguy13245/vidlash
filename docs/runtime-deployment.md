@@ -2,7 +2,7 @@
 
 The connected Creator and teaching Studio run on Vercel with durable lesson state in Supabase Postgres, private artifacts in Vercel Blob, and Inngest orchestration. A prepared Sandbox snapshot contains the existing teaching renderer, FFmpeg/FFprobe, Sharp, fonts and system speech. The offline application retains its SQLite library, private local files and local worker.
 
-This guide describes the implementation and the release evidence recorded on 19 December 2026. The cloud teaching snapshot passed its media acceptance checks. Full hosted application acceptance and publication are recorded separately below.
+This guide describes the implementation and the release evidence recorded on 19 December 2026. The cloud teaching snapshot passed its media acceptance checks. Full hosted application acceptance and publication are recorded separately below. The source release reached `main`, but Vercel rejected its deployment on 19 December with "Deployment rate limited — retry in 24 hours." The owner chose to keep the free plan and wait for the coordinated 20 December release window; the full Creator/Studio release is not yet live.
 
 ## Runtime responsibilities
 
@@ -77,6 +77,10 @@ Record the returned snapshot identifier in `VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID` 
 
 Each render Sandbox has a bounded lifetime of 25 minutes. Inngest stores its handle and polls in short steps. A lost response during launch leaves a durable reservation; cleanup retains that attempt for up to the 35-minute uncertainty window before assuming an unknown Sandbox has expired.
 
+Shutdown confirmation polls within one 30-second deadline because the provider may acknowledge a stop before the VM reaches its terminal state. A cleanup invocation processes at most two attempts so its stop and storage deadlines fit inside the 300-second function limit. Confirmed missing-Sandbox responses are recognized separately from permission, command/file and transport failures.
+
+Exports validate the complete owned source before debiting. They retain at most a 512 KiB working buffer; larger media uses a private temporary descriptor and streams in 64 KiB chunks. On the production Linux runtime the temporary file is unlinked immediately, and completion, cancellation or errors close its descriptor. The export cap is 256 MiB. This preserves failure-before-debit checks without retaining an entire master in application memory.
+
 ## Deploy and verify
 
 Run the appropriate local checks from the final source revision:
@@ -119,12 +123,16 @@ Offline libraries remain local and are not automatically assigned to an account.
 | Paid-period migration | Applied separately; column-level runtime grants and the restricted-role audit passed. No customer payment was collected. |
 | Private Blob access | Authorized put, get and delete checks passed. |
 | Sandbox authentication | Passed with the project OIDC credential. |
-| Hosted Anthropic completion | Passed. This does not independently verify arbitrary generated claims. |
+| Hosted Anthropic completion | Passed, including a nonprepared FIFO queue lesson with five generated scenes. This does not independently verify arbitrary generated claims. |
 | Production Auth | The Auth coordinator reported Google and actually delivered email flows, reload persistence, independent sessions and local sign-out in both directions passed. Test sessions were signed out; existing accounts and Gmail content were preserved. |
 | Crawler publication | Production `main` commit `583a1b1` was already verified with the hosted Googlebot HTTP suite. |
+| Local Vercel production build | Passed. Generated lesson, export and Inngest functions have `maxDuration: 300` and response streaming enabled; all 78 generated function configurations satisfy the Hobby duration bound. |
+| Cloud renderer/private Blob integration | Passed for a five-scene, 30.3-second custom lesson and its Classic revision: private GET/HEAD/Range, unauthorized denial, four full master/preview decodes, identical AAC/VTT/transcript/timing and changed caption video. Both Sandboxes stopped and both owned prefixes were deleted. Largest master was 3,231,583 bytes, so this does not establish large hosted export acceptance. |
 | Teaching snapshot | Passed English/Spanish speech, complete video decode, watermarked preview rendering and exact revision narration reuse. Configured for production and preview. |
-| Full connected release commit and deployment | Pending final release SHA and confirmed production deployment time. |
+| Full connected release commit and deployment | Merged and pushed to `main`. Deployment of `c70e93f` was rejected by the team daily quota; no full-release deployment was created. Owner chose the free plan and the coordinated 20 December retry. |
 | Production Inngest synchronization | Pending verification for the full connected release. |
 | Hosted Creator and teaching Studio acceptance | Pending recorded results against the full connected release. |
+
+Use the [coordinated release continuation](release-continuation-2026-12-20.md) for publication and acceptance after the quota reset.
 
 The local UX and media evidence remains in the [verification record](research/ux-fixes-verification.md). Custom art coverage, independent verification of arbitrary claims, physical-phone and screen-reader behavior, and actual learner comprehension remain separate limits; passing infrastructure tests does not resolve them.

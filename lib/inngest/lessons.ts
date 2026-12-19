@@ -21,8 +21,11 @@ async function whileLeased<T>(attemptId: string, work: () => Promise<T>) {
   finally { clearInterval(timer); }
 }
 
-export async function cleanLessonAttempts(limit = 10) {
-  for (let i = 0; i < limit; i++) {
+export async function cleanLessonAttempts(limit = 2) {
+  // Each item can spend 30 seconds stopping its Sandbox and 45 seconds on
+  // storage. Bound the batch within the route's 300-second deployment limit;
+  // remaining claims are picked up by the next durable maintenance invocation.
+  for (let i = 0; i < Math.min(limit, 2); i++) {
     const task = await jobs.claimCleanup();
     if (!task) break;
     try {

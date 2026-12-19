@@ -1,5 +1,6 @@
 import "server-only";
-import { Sandbox } from "@vercel/sandbox";
+import { APIError, Sandbox, StreamError } from "@vercel/sandbox";
+import { setTimeout as delay } from "node:timers/promises";
 import type { SandboxHandle } from "./connected-types";
 import {
   LESSON_SANDBOX_TIMEOUT, LESSON_WORKER_DIRECTORY, LESSON_WORK_DIRECTORY, LESSON_PROGRESS_FILE,
@@ -17,9 +18,25 @@ export function lessonRendererAvailable() {
   return process.env.VIDLASH_OFFLINE !== "1" && !!process.env.VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID && !!process.env.BLOB_READ_WRITE_TOKEN;
 }
 
-function absent(error: unknown) {
-  const code = error && typeof error === "object" && "code" in error ? error.code : null;
-  return code === "sandbox_not_found" || code === "sandbox_stopped";
+function absent(error: unknown, sandboxId: string) {
+  if (error instanceof StreamError)
+    return error.code === "sandbox_not_found" || error.code === "sandbox_stopped";
+  if (!(error instanceof APIError)) return false;
+  // A provider error body is distinct from a streaming error in Sandbox 1.6.
+  // Only explicit lifecycle results confirm safe cleanup; auth and transport
+  // failures must keep the draining slot reserved for a later retry.
+  const body = error.json as { error?: { code?: unknown } } | undefined;
+  const code = body?.error?.code;
+  if (error.response.status === 404 && code === "not_found" && error.sandboxId === sandboxId) {
+    // The live API uses this generic code for a missing Sandbox lookup. A
+    // missing command/file or an unknown endpoint is not proof it has stopped.
+    try {
+      return new URL(error.response.url).pathname === "/api/v1/sandboxes/" + sandboxId ||
+        new URL(error.response.url).pathname === "/v1/sandboxes/" + sandboxId;
+    } catch { return false; }
+  }
+  return (error.response.status === 404 && code === "sandbox_not_found") ||
+    ((error.response.status === 404 || error.response.status === 410) && code === "sandbox_stopped");
 }
 
 function validateHandle(handle: SandboxHandle) {
@@ -90,7 +107,7 @@ export function createLessonRenderer(client: LessonSandboxClient) {
       }
       return { state: "failed", message: "The video renderer stopped before publishing its result." };
     } catch (error) {
-      if (absent(error)) return { state: "failed", message: "The video renderer has expired." };
+      if (absent(error, handle.sandboxId)) return { state: "failed", message: "The video renderer has expired." };
       // Transport failures remain retryable by Inngest. Never expose provider diagnostics.
       throw new Error("Could not read video render progress.");
     }
@@ -103,11 +120,15 @@ export function createLessonRenderer(client: LessonSandboxClient) {
       const sandbox = await client.get({ sandboxId: handle.sandboxId, signal });
       if (["stopped", "failed", "aborted"].includes(sandbox.status)) return;
       await sandbox.stop({ signal });
-      const stopped = await client.get({ sandboxId: handle.sandboxId, signal });
-      if (!["stopped", "failed", "aborted"].includes(stopped.status))
-        throw new Error("The video renderer is still stopping.");
+      for (;;) {
+        const stopped = await client.get({ sandboxId: handle.sandboxId, signal });
+        if (["stopped", "failed", "aborted"].includes(stopped.status)) return;
+        // The stop endpoint acknowledges before the VM reaches a terminal
+        // state. Share one bounded deadline across acknowledgement and polls.
+        await delay(500, undefined, { signal });
+      }
     } catch (error) {
-      if (!absent(error)) throw new Error("Could not confirm that the video renderer stopped.");
+      if (!absent(error, handle.sandboxId)) throw new Error("Could not confirm that the video renderer stopped.");
     }
   }
   return { startLessonRender, pollLessonRender, stopLessonRender };
