@@ -120,11 +120,11 @@ const padding = 7;
 const normalize = (text: string) => text.trim().replace(/\s+/g, " ");
 const macVoice = () => process.platform === "darwin" && !process.env.VIDLASH_ESPEAK_PATH;
 
-function profile(wpm: number, nativeRate?: number): Profile {
+function profile(wpm: number, nativeRate?: number, spanish = false): Profile {
   if (!macVoice()) {
     return {
       command: process.env.VIDLASH_ESPEAK_PATH || "espeak-ng",
-      settings: ["-v", "en-us", "-s", String(Math.min(185, Math.max(135, wpm)))],
+      settings: ["-v", spanish ? "es" : "en-us", "-s", String(Math.min(185, Math.max(135, wpm)))],
       output: "-w",
     };
   }
@@ -132,7 +132,7 @@ function profile(wpm: number, nativeRate?: number): Profile {
   const speed = nativeRate ?? (wpm < 139 ? 50 : wpm < 151 ? 65 : wpm < 164 ? 100 : wpm < 178 ? 140 : 165);
   return {
     command: "/usr/bin/say",
-    settings: ["-v", "Samantha", "-r", String(speed), "--data-format=LEI16@24000"],
+    settings: ["-v", spanish ? "Paulina" : "Samantha", "-r", String(speed), "--data-format=LEI16@24000"],
     output: "-o",
   };
 }
@@ -159,11 +159,21 @@ function estimateRate(text: string, words: number, seconds: number, sceneCount: 
   return nativeRates.reduce((best, candidate) => error(candidate[1]) < error(best[1]) ? candidate : best)[0];
 }
 
+// Pick one language for the recording, including short lines without
+// distinctive words. Keep the language in the voice cache key via settings.
+export function spanishNarration(text: string) {
+  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const hints = new Set(words.filter(word => /^(?:qué|cómo|por|cuando|dónde|esta|este|del|una|el|la|las|los|con|que|para|es|como|en|su|más|se|no)$/u.test(word)));
+  const articles = [...hints].filter(word => /^(?:el|la|las|los|del)$/.test(word));
+  return hints.size >= 4 || /[¿¡]/.test(text) || (words.length <= 15 && articles.length >= 2);
+}
+
 async function recordingProfile(lines: string[], target: number, timed: boolean, parentDir?: string) {
   const text = lines.join(" ");
   const words = text.split(" ").length;
   const wpm = Math.round(words * 60 / target);
-  const preferred = profile(wpm, timed && macVoice() ? estimateRate(text, words, target, lines.length) : undefined);
+  const spanish = spanishNarration(text);
+  const preferred = profile(wpm, timed && macVoice() ? estimateRate(text, words, target, lines.length) : undefined, spanish);
   if (!parentDir) return preferred;
 
   // A small edit can otherwise cross a rate boundary and invalidate every
@@ -172,8 +182,8 @@ async function recordingProfile(lines: string[], target: number, timed: boolean,
   const keys = new Set(await readdir(path.join(/*turbopackIgnore: true*/ parentDir, ".voice")).catch(() => []));
   if (!keys.size) return preferred;
   const profiles = macVoice()
-    ? [...nativeRates.map(([rate]) => profile(wpm, rate)), profile(wpm, 65)]
-    : Array.from({ length: 51 }, (_, index) => profile(135 + index));
+    ? [...nativeRates.map(([rate]) => profile(wpm, rate, spanish)), profile(wpm, 65, spanish)]
+    : Array.from({ length: 51 }, (_, index) => profile(135 + index, undefined, spanish));
   for (const candidate of profiles) {
     const matches = lines.filter(line => keys.has(waveKey(candidate, line))).length;
     if (matches >= lines.length / 2) return candidate;
@@ -203,7 +213,7 @@ async function synthesize(text: string, dir: string, index: number, voice: Profi
         env: { NODE_ENV: process.env.NODE_ENV, PATH: process.env.PATH, HOME: process.env.HOME, LANG: "en_US.UTF-8" },
       });
     } catch {
-      throw new Error(macVoice() ? "The local Samantha voice is unavailable." : "Install espeak-ng or set VIDLASH_ESPEAK_PATH to the speech executable.");
+      throw new Error(macVoice() ? "The selected local voice is unavailable." : "Install espeak-ng or set VIDLASH_ESPEAK_PATH to the speech executable.");
     }
     wave = await readFile(wav);
   }

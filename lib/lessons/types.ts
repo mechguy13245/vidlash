@@ -32,8 +32,10 @@ export type LessonJob = {
   duration: 30 | 60;
   captionStyle?: CaptionStyle;
   captionOnly?: true;
+  visualOnly?: true;
   parentId?: string;
   status: "queued" | "running" | "done" | "failed";
+  queuePosition?: number;
   stage: string;
   progress: number;
   sceneStarts?: number[];

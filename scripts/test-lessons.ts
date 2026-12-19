@@ -57,11 +57,17 @@ async function cleanupSuite(root: string, db: DatabaseSync) {
   const video = request();
   enqueue(owner, video);
   enqueue(other, video);
+  assert.equal(listJobs(owner)[0].queuePosition, 1);
+  assert.equal(listJobs(other)[0].queuePosition, 2);
+  assert.equal(listJobs(other).length, 1);
   let lateUpdate: Parameters<Render>[2] | undefined;
   await work(async (...args) => {
+    assert.equal(listJobs(owner)[0].queuePosition, undefined);
+    assert.equal(listJobs(other)[0].queuePosition, 2);
     lateUpdate = args[2];
     await render(...args);
   });
+  assert.equal(listJobs(other)[0].queuePosition, 1);
   await work(render);
   await assert.rejects(lateUpdate!("Too late", 90), /lease expired/);
   const directory = artifactDirectory(owner, video.id);
@@ -404,9 +410,13 @@ async function suite(root: string) {
     assert.equal(getJob(alice, captions.id).status, "done");
     await deleteJob(alice, captions.id);
     const missing = enqueue(alice, request({ ...captions, id: randomUUID(), parentId: original.id }));
+    await assert.rejects(deleteJob(alice, original.id), status(409));
+    await work(async (...args) => {
+      await assert.rejects(deleteJob(alice, original.id), status(409));
+      await render(...args);
+    });
     await deleteJob(alice, original.id);
-    await work(render);
-    assert.equal(getJob(alice, missing.id).status, "failed");
+    assert.equal(getJob(alice, missing.id).status, "done");
     await deleteJob(alice, missing.id);
     assert.equal(existsSync(parentDir), false);
     assert.throws(() => getJob(alice, original.id), status(404));

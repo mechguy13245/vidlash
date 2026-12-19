@@ -20,7 +20,7 @@ export function POST(request: Request) {
       const field = parsed.error.issues[0]?.path[0];
       throw new LessonError(
         field === "prompt"
-          ? "Use 3 to 1,000 characters for your question or title."
+          ? "Use 2 to 1,000 characters for your question or title."
           : field === "notes"
             ? "Enter a script of up to 2,000 characters."
             : "Invalid lesson request.",

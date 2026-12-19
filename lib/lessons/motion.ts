@@ -1,3 +1,4 @@
+import { cardinal } from "./subtraction";
 import { refraction } from "./motion-refraction";
 import { atlas } from "./motion-atlas";
 import { analogueClock } from "./motion-clock";
@@ -23,7 +24,7 @@ export function motionShot(
 ): MotionShot | undefined {
   // Freeform script text is never parsed as a drawing command.
   const scene = lesson.scenes[index];
-  if (!scene) return;
+  if (!scene || /^(pizza|glass|boat|moon)\|/.test(scene.visual)) return;
   const light = refraction(lesson, index, cues, length);
   if (light) return light;
   if (!/^(?:shadow|numberline|perspective|choice|flow|core|compare)\|/.test(scene.visual)) return;
@@ -43,6 +44,18 @@ export function motionShot(
 // extra layers, so do not infer a label-to-layer correspondence from its topic.
 export function timedSteps(visual: string, cues: Cue[], defaults: number[], length: number) {
   const [kind, ...labels] = visual.split("|");
+  if (kind === "pizza" && labels[2] === "count") {
+    const count = Number(labels[0]) - Number(labels[1]);
+    if (!count || defaults.length !== count + 2) return defaults;
+    const starts = [0];
+    for (const cue of cues) {
+      if (cue.text.toLowerCase().replace(/[^a-z]/g, "") === cardinal[starts.length])
+        starts.push(cue.start);
+      if (starts.length === count + 1 && cue.end < length)
+        return [...starts, cue.end];
+    }
+    return defaults;
+  }
   if (kind !== "flow" || labels.length !== defaults.length || length < labels.length * 6) return defaults;
   const starts = [0];
   for (let i = 1; i < labels.length; i++) {

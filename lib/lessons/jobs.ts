@@ -116,11 +116,23 @@ export function setFeedback(owner: string, id: string, feedback: LessonFeedback 
 }
 
 export function listJobs(owner: string) {
-  return (
-    db()
-      .prepare("SELECT job FROM lessons WHERE owner=? AND created>? AND state!='holding' ORDER BY created DESC, rowid DESC")
-      .all(owner, Date.now() - lifetime) as { job: string }[]
-  ).map(read);
+  const cutoff = Date.now() - lifetime;
+  // Mirror the worker's FIFO order, including same-millisecond submissions.
+  // Only a count crosses library boundaries. Never store a stale position.
+  const rows = db().prepare(`
+    SELECT l.job, CASE WHEN l.state='queued' THEN 1 + (
+      SELECT count(*) FROM lessons ahead
+      WHERE ahead.created>? AND ahead.state IN ('queued','running')
+        AND (ahead.created, ahead.rowid) < (l.created, l.rowid)
+    ) END AS position FROM lessons l
+    WHERE l.owner=? AND l.created>? AND l.state!='holding'
+    ORDER BY l.created DESC, l.rowid DESC
+  `).all(cutoff, owner, cutoff);
+  return rows.map((row) => {
+    const job = read({ job: row.job });
+    if (typeof row.position === "number") job.queuePosition = row.position;
+    return job;
+  });
 }
 
 // A worker can only claim a queued row. Hold the validated start until the
@@ -183,6 +195,12 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson, c
     // A caption-only version is a new export of the exact same lesson.
     // Preserve every visual, source and recording, even after a writer change.
     const lesson = body.captionOnly ? parent : prepared ?? prepareLesson(body, parent);
+    // Only server-prepared edits can copy a prior soundtrack. Verify every
+    // line, including scene boundaries, before authorizing stream copy.
+    const visualOnly = !!(parent && lesson && !body.captionOnly && !body.notes &&
+      lesson.scenes.length === parent.scenes.length &&
+      lesson.scenes.every((scene, i) => scene.narration === parent.scenes[i].narration) &&
+      lesson.scenes.some((scene, i) => scene.visual !== parent.scenes[i].visual));
     const created = Date.now();
     db()
       .prepare("DELETE FROM starts WHERE created < ?")
@@ -202,9 +220,10 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson, c
     const job: LessonJob = {
       id,
       prompt,
-      duration: body.captionOnly && priorJob ? priorJob.duration : duration,
+      duration: (body.captionOnly || visualOnly) && priorJob ? priorJob.duration : duration,
       captionStyle: normalizeCaptionStyle(body.captionStyle ?? priorJob?.captionStyle),
       captionOnly: body.captionOnly,
+      visualOnly: visualOnly || undefined,
       parentId,
       lesson,
       status: "queued",
@@ -300,6 +319,11 @@ export async function deleteJob(owner: string, id: string, { cancel = false } = 
     const row = entry(owner, id);
     if (!row) throw new LessonError("Video not found.", 404);
     if (row.state === "holding") throw new LessonError("This idea is still starting.", 409);
+    if (row.state === "done" && db().prepare(`
+      SELECT 1 FROM lessons WHERE owner=? AND state IN ('holding','queued','running')
+        AND json_extract(job,'$.parentId')=?
+        AND (json_extract(job,'$.captionOnly') OR json_extract(job,'$.visualOnly')) LIMIT 1
+    `).get(owner, id)) throw new LessonError(lessonIssues.inUse, 409);
     if (row.state === "queued") queueRefund(row.charge);
     if (cancel && row.state !== "queued" && row.state !== "running") {
       throw new LessonError("This video has already finished. Refresh to see its result.", 409);
@@ -405,7 +429,7 @@ export type Render = (
   duration: 30 | 60,
   parentDir?: string,
   captionStyle?: CaptionStyle,
-  captionOnly?: boolean,
+  reuseNarration?: boolean,
 ) => Promise<void | { sceneStarts: number[]; seconds: number }>;
 export async function work(render: Render, onProgress?: (job: LessonJob) => Promise<void> | void) {
   const task = claim();
@@ -449,9 +473,9 @@ export async function work(render: Render, onProgress?: (job: LessonJob) => Prom
     checkLease();
     const parent = job.parentId ? entry(row.owner, job.parentId) : undefined;
     const parentDir = parent?.state === "done" && parent.token ? jobDirectory(parent.token) : undefined;
-    if (job.captionOnly && !parentDir) throw new LessonError(lessonIssues.original);
+    if ((job.captionOnly || job.visualOnly) && !parentDir) throw new LessonError(lessonIssues.original);
     const timeline = await render(
-      job.lesson, dir, update, job.duration, parentDir, normalizeCaptionStyle(job.captionStyle), job.captionOnly,
+      job.lesson, dir, update, job.duration, parentDir, normalizeCaptionStyle(job.captionStyle), job.captionOnly || job.visualOnly,
     );
     for (const file of ["video.mp4", "captions.vtt", "poster.jpg"]) {
       if (!(await stat(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, file))).size)

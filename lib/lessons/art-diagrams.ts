@@ -6,6 +6,7 @@ import { orbitDiagram } from "./art-orbit";
 import { fractionDiagram } from "./art-fractions";
 import { recipeDiagram } from "./art-recipe";
 import { echoDiagram } from "./art-echo";
+import { teachingDiagram } from "./art-teaching";
 import { parallelogramDiagram } from "./art-parallelogram";
 import {
   arrow,
@@ -32,10 +33,37 @@ import {
 const colors = [gold, cyan, coral, mint, lilac];
 
 /** Icons are drawn locally. No model-supplied path data, element names, URLs or CSS. */
-function symbol(text: string, i: number, x: number, y: number, scale = 1, color = colors[i % colors.length], callout = false) {
+function symbol(text: string, i: number, x: number, y: number, scale = 1, color = colors[i % colors.length], standalone = false) {
   const mark = (d: string) => line(d, ink, 8);
   let body = "";
-  if (/\b(cups?|mugs?|measuring jugs?)\b/i.test(text)) {
+  if (/\b(bicycles?|bikes?)\b/i.test(text)) {
+    body = circle(-36, 22, 21, "none", ink, 7) + circle(36, 22, 21, "none", ink, 7) +
+      mark("M-36 22L-16 -13H26L0 22H-36M0 22L-22 -25M-31 -25H-13M36 22L20 -36H36");
+  } else if (/\bsearch(?:es|ing)?\b/i.test(text)) {
+    body = circle(-11, -11, 34, "none", ink, 10) + mark("M14 14L46 46");
+  } else if (/\b(?:dogs?|pupp(?:y|ies))\b/i.test(text)) {
+    const toy = /\btoys?\b/i.test(text);
+    body = path("M-27 -39Q-60 -49 -64 0T-35 11ZM27 -39Q60 -49 64 0T35 11Z", ink) +
+      path("M-32 -32Q0 -53 32 -32L42 12Q45 42 0 45Q-45 42 -42 12Z", color, ink, 7) +
+      path("M-13 9Q0 -1 13 9Q13 21 0 23Q-13 21 -13 9", ink) +
+      circle(-18, -7, 6, ink) + circle(18, -7, 6, ink) +
+      line("M0 19V25Q-10 33 -17 26M0 25Q10 33 17 26", ink, 5);
+    if (toy) body += line("M0 -36V-9M-6 -29H6M-6 -19H6", ink, 4) +
+      path("M-22 39L0 46L22 39V58L0 50L-22 58Z", ink);
+  } else if (/\brecognize objects\b/i.test(text)) {
+    body = mark("M-49 -25V-49H-25M49 -25V-49H25M-49 25V49H-25M49 25V49H25") +
+      circle(0, 0, 24, ink);
+  } else if (/\blearned patterns\b/i.test(text)) {
+    body = repeat(3, k => {
+      const y = (k - 1) * 41;
+      return line(`M-41 -24L0 ${y}L41 0M0 ${y}L-41 24`, ink, 5) + circle(0, y, 11, ink);
+    }) + circle(-41, -24, 12, ink) + circle(-41, 24, 12, ink) + circle(41, 0, 12, ink);
+  } else if (/\bpredictions?\b/i.test(text)) {
+    body = path("M-46 -45H3L53 5L5 53L-46 2Z", ink) + circle(-22, -21, 10, color);
+  } else if (/\b(?:photos?|photographs?|images?|pictures?)\b/i.test(text)) {
+    body = rect(-51, -41, 102, 82, 6, "none", ink, 8) + circle(19, -18, 10, ink) +
+      mark("M-47 18L-21 -13L5 16L20 7L48 33");
+  } else if (/\b(cups?|mugs?|measuring jugs?)\b/i.test(text)) {
     body = mark("M-43 -33H25V17Q25 42 -9 42T-43 17ZM27 -20H46Q58 11 27 14M-41 -12H-20M-41 9H-27");
   } else if (/\b(recipes?|ingredients?|food|cooking|cooks?|meals?|servings?|baking|flour|kitchen)\b/i.test(text)) {
     body = path("M-56 -4H56Q46 43 1 43Q-47 43 -56 -4Z", ink) + mark("M-28 45H28M15 -9L42 -48M-33 -22Q-40 -30 -32 -43M-9 -22Q-16 -30 -8 -43");
@@ -119,9 +147,9 @@ function symbol(text: string, i: number, x: number, y: number, scale = 1, color 
     body = circle(0, -24, 23, ink) + path("M-45 44Q-43 10 0 10Q43 10 45 44Z", ink);
   } else if (/\b(atoms?|molecules?|carbon|oxygen|gases|electrons?|reactions?|proteins?|hydrogen|sugar\w*|acid\w*|cells?)\b/i.test(text)) {
     body = mark("M-32 27L7 -27L36 28Z") + circle(-32, 27, 19, ink) + circle(7, -27, 21, ink) + circle(36, 28, 15, ink);
-  } else if (callout) {
-    // A quotation mark is more useful than repeating the scene number.
-    body = [-22, 22].map((x) => group(mark("M-6 28Q-16 8 -10 -10Q-6 -23 10 -29") + circle(2, 17, 17, ink), x)).join("");
+  } else if (standalone) {
+    body = mark("M-16 23Q-16 14 -25 4A33 33 0 1 1 25 4Q16 14 16 23ZM-14 38H14M-7 51H7") +
+      mark("M0 17V-4M-11 -14L0 -4L11 -14");
   } else {
     body = label(String(i + 1).padStart(2, "0"), 0, 0, 118, 79, ink);
   }
@@ -273,22 +301,6 @@ function shadow(close: boolean, dinosaur = false) {
   return [lamp, blocker];
 }
 
-const sentences = new Intl.Segmenter("en", { granularity: "sentence" });
-
-function passage(text: string, heading: string) {
-  // Prefer a complete statement to an introductory aside. For a long
-  // sentence, try its first clause before falling back to a word boundary.
-  const candidates = Array.from(sentences.segment(text), (s) => {
-    const sentence = s.segment.trim();
-    return sentence.length <= 94 ? sentence : sentence.split(/[;—]/, 1)[0].trim();
-  }).filter((s) => s.length >= 8 && s.length <= 94).sort((a, b) => b.length - a.length);
-  const quote =
-    candidates.find((s) => s.replace(/[.!?]+$/, "") !== heading) ??
-    candidates[0] ??
-    (text.length <= 94 ? text : text.slice(0, 91).replace(/\s+\S*$/, "") + "…");
-  return excerpt(quote, 866, white);
-}
-
 function excerpt(quote: string, y: number, color: string) {
   if (quote.length <= 48) return label(quote, 540, y, 888, 68, color, true);
 
@@ -329,18 +341,16 @@ function writing(scene: LessonScene, context: string) {
   }
 
   const terms = examples.every((s) => !s.includes(" "));
-  const caption = terms && text.length <= 94;
   const step = terms ? 192 : 304;
   const cards = examples.map((example, i) => {
-    const y = (caption ? 400 : 540) + (i - (examples.length - 1) / 2) * step;
+    const y = 540 + (i - (examples.length - 1) / 2) * step;
     if (terms) return pill(matches[i], 540, y, Math.min(960, 256 + 58 * example.length), gold, 84);
     return rect(60, y - 134, 960, 268, 24, white) + rect(60, y - 134, 14, 268, 7, gold) + excerpt(example, y, ink);
   });
-  if (caption) cards.push(excerpt(text, 866, white));
   return quiz ? [cards.join("")] : cards;
 }
 
-/** Unstructured notes contain no verified edges. Highlight one verbatim passage instead. */
+/** Leave the spoken words in the captions. Unstructured notes cannot establish a diagram. */
 function fallback(scene: LessonScene, index: number, context: string) {
   const examples = writing(scene, context);
   if (examples) return examples;
@@ -352,13 +362,15 @@ function fallback(scene: LessonScene, index: number, context: string) {
   const inOrbit = orbitDiagram(text);
   if (inOrbit) return inOrbit;
   const color = colors[index % colors.length];
-  const callout = rect(460, 722, 160, 8, 4, color) + passage(text, scene.heading);
   if (/\b(shadows?|lamps?|flashlights?)\b/i.test(text) && /\b(hands?|walls?|blocks?|rays?)\b/i.test(text)) {
     const close = /toward(?:s)? (?:the )?(?:lamp|light)|wider fan|shadow (?:grows|gets bigger)/i.test(text);
-    return [...shadow(close), callout];
+    return shadow(close).map(layer => group(layer, 0, 146));
   }
-  const orbit = opacity(0.55, circle(540, 405, 297, "none", outline, 4) + circle(540, 405, 248, "none", outline, 4));
-  return [orbit + symbol(text, index, 540, 405, 2.36, color, true) + sparkle(305, 195, 40, color) + sparkle(810, 541, 40, cyan), callout];
+  const orbit = opacity(0.55, circle(540, 540, 336, "none", outline, 4) + circle(540, 540, 277, "none", outline, 4));
+  return [
+    orbit + symbol(text, index, 540, 540, 2.72, color, true),
+    sparkle(287, 316, 45, color) + sparkle(841, 682, 45, cyan),
+  ];
 }
 
 export function diagram(scene: LessonScene, index = 0, context = "") {
@@ -366,6 +378,8 @@ export function diagram(scene: LessonScene, index = 0, context = "") {
   if (geometry) return geometry;
   const [kind, ...parts] = scene.visual.split("|").map((s) => s.trim());
   if (parts.every((p) => p.length > 0 && p.length <= 38)) {
+    const teaching = teachingDiagram(kind, parts);
+    if (teaching) return teaching;
     const demo = demonstration(kind, parts);
     if (demo?.kind === "choice") return choices(demo.options);
     if (demo?.kind === "contrast") return signs(demo.word);

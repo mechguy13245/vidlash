@@ -1,4 +1,5 @@
 import "server-only";
+import { illustrated } from "./illustrated";
 import { science } from "./science";
 import { practical } from "./practical";
 import { history } from "./history";
@@ -7,7 +8,7 @@ import type { Lesson } from "../types";
 import { questionKey } from "../types";
 
 export const collection = [
-  { subject: "Science", lessons: science },
+  { subject: "Science", lessons: [...science, ...illustrated] },
   { subject: "History", lessons: history },
   { subject: "Practical skills", lessons: practical },
 ];

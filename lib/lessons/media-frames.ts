@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { artSteps, sceneArt } from "./art";
 import { ink, label, rect, svg, white } from "./art-tools";
 import { FPS, type Voice } from "./media-speech";
-import { createCaptionRenderer } from "./captions";
+import { captionPages, createCaptionRenderer } from "./captions";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "./caption-styles";
 import { motionShot, timedSteps, type MotionShot } from "./motion";
 import type { Lesson } from "./types";
@@ -105,7 +105,7 @@ async function illustration(lesson: Lesson, index: number, voice: Timing, shot?:
   );
   const starts = timedSteps(
     lesson.scenes[index].visual,
-    voice.cues,
+    lesson.scenes[index].visual.startsWith("pizza|") ? captionPages(voice, "classic").flatMap(page => page.tokens) : voice.cues,
     revealFrames(voice.frames, pictures.length, index === 0),
     voice.frames,
   );

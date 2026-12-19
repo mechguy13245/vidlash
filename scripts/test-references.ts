@@ -60,7 +60,8 @@ for (const { subject, lessons } of collection) {
         assert(
           (kind === "flow" && parts.length >= 2 && parts.length <= 4) ||
             (kind === "core" && parts.length >= 3 && parts.length <= 4) ||
-            (kind === "compare" && parts.length === 4),
+            (kind === "compare" && parts.length === 4) ||
+            /^(moon|boat|glass)\|(es|en)\|[a-z]+$/.test(scene.visual),
           scene.visual,
         );
         assert(artSteps(lesson, i) > 0);

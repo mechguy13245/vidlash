@@ -3,10 +3,13 @@
 export const lessonIssues = {
   unavailable: "Custom questions are unavailable. Pick an example or paste a script.",
   writing: "Couldn't write the script. Try a shorter question or paste a script.",
-  plainText: "Use English words with spaces. Remove long links or speech commands.",
+  plainText: "Use plain text with spaces. Remove long links or speech commands.",
   paragraphs: "Use up to 20 short paragraphs, each with words to read aloud.",
   conflict: "The counts conflict. Choose one number for each part.",
   scene: "Pick a scene listed under Scenes and captions.",
+  drawing: "I can’t draw that change. Try a different picture or edit the script.",
+  sameDrawing: "That drawing is already in the scene. Choose a different change.",
+  inconsistent: "The numbers or explanation didn’t check out. Try a simpler question or paste a script.",
   shortest: "This is the shortest length. Edit the script to trim it further.",
   sameLength: "This video is already at that length. Edit the script to adjust it.",
   topic: "Add a subject, like “Why does bread rise?”",
@@ -19,6 +22,7 @@ export const lessonIssues = {
   limit: "You have three videos in progress. Wait for one to finish.",
   hourly: "You’ve reached the hourly limit. Try again later.",
   busy: "Too many videos are in progress. Try again in a few minutes.",
+  inUse: "Another version is using this audio. Wait for it to finish or cancel it before deleting the original.",
   original: "Wait for the original video to finish before editing.",
   newVersion: "This request belongs to another version. Start a new video.",
 } as const;
@@ -58,13 +62,13 @@ export function lengthIssue(value: string, max: number, field: string) {
 }
 
 export function topicIssue(value: string) {
-  if (value && value.trim().length < 3) return "Enter at least 3 characters.";
+  if (value && value.trim().length < 2) return "Enter at least 2 characters.";
   return lengthIssue(value, 1000, "topic");
 }
 
 export function titleIssue(value: string, optional = false) {
   const length = value.trim().length;
   if (length === 0 && optional) return "";
-  if (length < 3) return optional ? "Use 3 or more characters for the title or leave it blank." : "Use 3 or more characters for the title.";
+  if (length < 2) return optional ? "Use 2 or more characters for the title or leave it blank." : "Use 2 or more characters for the title.";
   return lengthIssue(value, 100, "title");
 }

@@ -309,13 +309,13 @@ export async function renderLesson(
   duration?: 30 | 60,
   parentDir?: string,
   captionStyle: CaptionStyle = DEFAULT_CAPTION_STYLE,
-  captionOnly = false,
+  reuseNarration = false,
 ) {
   const count = lesson.scenes.length;
   if (count < 1 || count > 20 || !path.isAbsolute(dir)) throw new Error("Invalid lesson render request.");
   const temp = await mkdtemp(path.join(dir, ".render-"));
   try {
-    await onStage(captionOnly ? "Updating captions" : "Recording narration", 30);
+    await onStage(reuseNarration ? "Preparing illustrations" : "Recording narration", 30);
     const target =
       duration ??
       (lesson.scenes
@@ -324,7 +324,7 @@ export async function renderLesson(
         .split(/\s+/).length > 100
         ? 60
         : 30);
-    const { voices, rate } = captionOnly
+    const { voices, rate } = reuseNarration
       ? await reuse(lesson, temp, parentDir)
       : await record(lesson, temp, target, parentDir);
     const images = frames(
@@ -342,7 +342,7 @@ export async function renderLesson(
       temp,
       rate,
       images,
-      captionOnly && parentDir ? path.join(/*turbopackIgnore: true*/ parentDir, "video.mp4") : undefined,
+      reuseNarration && parentDir ? path.join(/*turbopackIgnore: true*/ parentDir, "video.mp4") : undefined,
     );
     await onStage("Checking playback", 97);
     const probe = await probeLesson(path.join(temp, "video.mp4"));

@@ -11,13 +11,16 @@ import { z } from "zod";
 import type { Lesson, LessonScene } from "./types";
 import { referenceLesson, referenceRevision } from "./references";
 import { findReading, preparedVersion, readingContext } from "./references/search";
+import { consistencyIssue } from "./consistency";
+import { drawingChange, illustratedRequest, moonCorrection, scriptArt } from "./illustration";
+import { cardinal, pizzaProblem, subtractionLesson } from "./subtraction";
 import { compareFractions } from "./fractions";
 import { sampleIndex, sampleLesson, sampleRevision } from "./samples";
 
 export const RequestBody = z
   .object({
     id: z.string().uuid(),
-    prompt: z.string().trim().min(3, "Enter a question or title.").max(1000),
+    prompt: z.string().trim().min(2, "Enter a question or title.").max(1000),
     duration: z.union([z.literal(30), z.literal(60)]).default(30),
     captionStyle: z.enum(CAPTION_STYLES).optional(),
     captionOnly: z.literal(true).optional(),
@@ -194,6 +197,7 @@ function fromScript(title: string, notes: string, parent?: Lesson): Lesson {
   if (!groups.length || groups.length > 20 || groups.some((s) => !/[a-zA-Z0-9]/.test(s))) {
     throw new LessonError(lessonIssues.paragraphs);
   }
+  const drawings = scriptArt(groups);
   const headings = new Map(parent?.scenes.map((scene) => [scene.narration, scene]));
   // A spelling change in one paragraph shouldn't discard every other diagram.
   return {
@@ -202,10 +206,11 @@ function fromScript(title: string, notes: string, parent?: Lesson): Lesson {
     mode: "notes",
     scenes: groups.map((narration, i) => {
       const original = headings.get(narration);
-      if (original) return original;
+      const drawing = drawings?.[i];
+      if (original && !original.visual.startsWith("pizza|")) return original;
+      if (drawing) return { ...drawing, narration };
       const first = narration.split(/[.!?]/, 1)[0].trim();
-      const heading =
-        i === 0 ? title : first.length <= 44 ? first : "Part " + (i + 1) + " of " + groups.length;
+      const heading = i === 0 ? title : shortTitle(first || narration, 44);
       return { heading: shortTitle(heading, 70), narration, visual: "" };
     }),
   };
@@ -215,21 +220,6 @@ function fromScript(title: string, notes: string, parent?: Lesson): Lesson {
 // Restrict this to presentation elements. Counts within a math word problem
 // or historical explanation may legitimately differ.
 function conflictingFormat(prompt: string) {
-  const cardinal = [
-    "zero",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-  ];
   const constraints = new Map<string, [number, number]>();
   const pattern =
     /\b(?:(exactly|at least|at most|in)\s+(\d{1,3}|[a-z]+)|(?:use|include|with|give|show|and)\s+(no))\s+(?:(?:different|distinct|separate|unique)\s+)?((?:(?:numbered|worked|visual|labeled|labelled)\s+)?(?:example|diagram|step|illustration|slide|scene|word|sentence|paragraph|question|chapter))s?\b/gi;
@@ -285,6 +275,15 @@ export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson |
     ) {
       throw new LessonError(lessonIssues.shortest);
     }
+    const correction = target === null && moonCorrection(parent, request.prompt, request.duration);
+    if (correction) {
+      if (JSON.stringify(correction.scenes) === JSON.stringify(parent.scenes)) throw new LessonError(lessonIssues.sameDrawing);
+      return correction;
+    }
+    const art = drawingChange(parent, request.prompt, target);
+    if (art === "unsupported") throw new LessonError(lessonIssues.drawing);
+    if (art === "same") throw new LessonError(lessonIssues.sameDrawing);
+    if (art) return art;
     const reference = referenceRevision(parent, request.prompt);
     if (reference) {
       if (JSON.stringify(reference.scenes) === JSON.stringify(parent.scenes))
@@ -309,6 +308,12 @@ export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson |
     throw new LessonError(lessonIssues.topic);
   }
   if (!parent && needsMaterial(request.prompt)) throw new LessonError(lessonIssues.material);
+  if (!parent) {
+    const problem = pizzaProblem(request.prompt);
+    if (problem) return subtractionLesson(problem, request.duration);
+    const illustrated = illustratedRequest(request.prompt, request.duration);
+    if (illustrated) return illustrated;
+  }
   if (!canGenerate()) {
     throw new LessonError(
       parent
@@ -353,7 +358,7 @@ function sceneNumber(instruction: string) {
     : null;
 }
 
-const shortsDirection = `Open in one breath with a concrete puzzle or the accurate correction to a myth. Skip introductions and repeated instructions. Use one example. Keep its numbers and operation consistent across the hook, labels and solution. Adding an item differs from replacing one. Give every necessary fact, including the starting count, BEFORE asking a prediction. Offer a choice only if exactly one answer is correct. Two contributing causes are not alternatives. Show a change while explaining it. End with one valid change and its consequence. Recheck that the new example works, including any code.
+const shortsDirection = `Open in one breath with a concrete puzzle or the accurate correction to a myth. Skip introductions and repeated instructions. Use one example. Keep its numbers and operation consistent across the hook, labels and solution. Adding an item differs from replacing one. Give every necessary fact, including the starting count, BEFORE asking a prediction. Offer a choice only if exactly one answer is correct. Two contributing causes are not alternatives. Show a change while explaining it. End with the answer to the original question. Never add a new step or example to a supplied calculation.
 Match the format. Before an experiment, ask what will happen. Ask a concrete question in the same scene as the two choices. Reveal the answer later. Keep titles, labels and diagrams neutral until then. Cut filler like 'Make your guess', 'Pick one now' and 'The answer comes next'. In a story, follow a person or object through a specific change without making up historical details. For a demonstration, show what stays fixed, what changes and the result. End on the payoff, or on a fresh practice question if requested.
 Use drawings for hazards like train tracks. Label invented examples. Never infer personal data. Resolve minor ambiguities using the question. Spell out fractions. Distinguish costs from prices and mass from weight. Qualify claims and labels. State the necessary geometry before predicting motion, cutting a shape or tracing light. In refraction, a ray perpendicular to the surface passes straight through. Show the full sequence of any change, including reversals. Label precisely what the evidence measures, dates or proves.`;
 
@@ -451,7 +456,7 @@ async function replaceScene(parent: Lesson, index: number, instruction: string):
     ]);
     try {
       const updated = diagramScene(decoded(answer));
-      if (editorialIssue(updated.narration)) continue;
+      if (editorialIssue(updated.narration) || consistencyIssue(content, updated.narration, { ...parent, scenes: [updated] })) continue;
       if (updated.narration === original.narration) continue;
       return {
         title: parent.title,
@@ -573,7 +578,9 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
   const length = short
     ? "five scenes of two short sentences each"
     : "six scenes of two or three spoken sentences each";
-  let feedback = "";
+  const facts = parent ? instructions : request.prompt;
+  const unsafeFallback = consistencyIssue(facts, explanation);
+  let feedback = unsafeFallback ?? "";
   let draft: Lesson | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await stage?.("Refining the narration", 20);
@@ -602,22 +609,12 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
       const lesson = { ...parseLesson(raw), sources: reading ? [...reading.sources] : [] };
       const text = lesson.scenes.map((s) => s.narration).join(" ");
       if (isClarification(text)) throw clarification();
-      const issue = editorialIssue(text);
+      const issue = editorialIssue(text) ?? consistencyIssue(facts, text, lesson);
       if (issue) {
         feedback = issue;
         continue;
       }
       const words = wordCount(text);
-      const invented =
-        /\b\d+(?:\.\d+)?\s*(?:cm|meters?|metres?|centimeters?|kilometers?|feet|seconds?|minutes?|hours?|percent|%)\b/gi;
-      if (
-        [...text.matchAll(invented)].some(
-          (m) => !(parent ? instructions : request.prompt).toLowerCase().includes(m[0].toLowerCase()),
-        )
-      ) {
-        feedback = "Remove unsupported quantities. Use only the facts in the supplied explanation.";
-        continue;
-      }
       if (words >= (short ? 54 : 107) && words <= (short ? 90 : 175)) {
         const improvement = !parent && storyboardFeedback(request.prompt, lesson);
         if (!improvement) return lesson;
@@ -643,14 +640,14 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
       attempt === 0 &&
       !localEndpoint() &&
       !reading &&
-      explanation &&
+      explanation && !unsafeFallback &&
       usableNarration(explanation, short) &&
       wordCount(explanation) >= (short ? 55 : 110)
     )
       break;
   }
   if (
-    explanation &&
+    explanation && !unsafeFallback &&
     usableNarration(explanation, short) &&
     (!draft ||
       (!reading && !draft.scenes.some((scene) => scene.visual) && wordCount(explanation) > wordCount(draft.scenes.map((s) => s.narration).join(" "))))
@@ -668,5 +665,6 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
       };
   }
   if (draft) return draft;
+  if (unsafeFallback) throw new LessonError(lessonIssues.inconsistent);
   throw new LessonError(lessonIssues.writing);
 }

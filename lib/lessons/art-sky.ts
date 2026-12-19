@@ -21,7 +21,7 @@ import {
 
 const spectrum = ["#ff6a5b", "#ff9743", "#ffe76d", "#86eca0", "#56d4f7", "#7096ff", "#c59aff"];
 
-function sun(x: number, y: number, scale = 1) {
+export function sun(x: number, y: number, scale = 1) {
   return group(
     circle(0, 0, 267, "url(#glow)") +
       repeat(16, (i) => group(line("M0 -117V-144", gold, 11), 0, 0, 1, 22.5 * i)) +
@@ -33,7 +33,7 @@ function sun(x: number, y: number, scale = 1) {
   );
 }
 
-function cloud(x: number, y: number, scale: number, storm = false) {
+export function cloud(x: number, y: number, scale: number, storm = false) {
   const shape = "M-155 62A63 63 0 0 1 -144 -64A84 84 0 0 1 13 -102A92 92 0 0 1 151 -49A56 56 0 0 1 158 62Z";
   return group(
     path(shape, storm ? "#5981ae" : "#a0daed") +
@@ -56,7 +56,7 @@ function rain(x: number, y: number, w: number, h: number, count: number) {
   });
 }
 
-function hills() {
+export function hills() {
   return (
     path("M0 794Q157 570 351 710T681 812Q860 640 1080 627V1080H0Z", "#30678b") +
     path("M0 692Q154 747 368 870Q611 941 795 816Q935 746 1080 772V1080H0Z", "#195072") +
@@ -70,7 +70,7 @@ function hills() {
 }
 
 /** Profile of an observer looking to the right, with the sun behind them. */
-function observer(x: number, y: number, scale: number) {
+export function observer(x: number, y: number, scale: number) {
   return group(
     line("M-15 -126L-20 -9H-46M10 -131L25 -9H43", ink, 31) +
       path("M-50 -107Q-79 -198 -31 -235Q50 -245 39 -117L50 -98Z", gold, ink, 6) +

@@ -6,7 +6,7 @@ import { collection, referenceLesson } from "./index";
 // Keep matching local. Index only the public teaching materials. Two or
 // more distinctive terms must favor one document over the alternatives.
 const stop = new Set(
-  "that this what from these those with into about without where which when does than more have each look example lesson video begin explain work tell their both while they them why make gives could might would your simple same one every need will some such many after before first also much very most different because there another were take using language show understand imagine even through only then like uses them called picture change happens often second third four five three eight seven smaller larger higher make makes work help keep open best common much longer other never very half local become cause take move turn look easier".split(
+  "that this what from these those with into about without where which when does than more have each look example lesson video begin explain work tell their both while they them why make gives could might would your simple same one every need will some such many after before first also much very most different because there another were take using language show understand imagine even through only then like uses them called picture change happens often second third four five three eight seven smaller larger higher make makes work help keep open best common much longer other never very half local become cause take move turn turns look easier".split(
     " ",
   ),
 );
