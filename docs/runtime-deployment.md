@@ -2,7 +2,7 @@
 
 The connected Creator and teaching Studio run on Vercel with durable lesson state in Supabase Postgres, private artifacts in Vercel Blob, and Inngest orchestration. A prepared Sandbox snapshot contains the existing teaching renderer, FFmpeg/FFprobe, Sharp, fonts and system speech. The offline application retains its SQLite library, private local files and local worker.
 
-This guide describes the implementation and the release evidence recorded on 19 December 2026. Snapshot preparation and full hosted acceptance were still pending when this record was written; the implementation is not a claim that the full release is deployed.
+This guide describes the implementation and the release evidence recorded on 19 December 2026. The cloud teaching snapshot passed its media acceptance checks. Full hosted application acceptance and publication are recorded separately below.
 
 ## Runtime responsibilities
 
@@ -71,7 +71,7 @@ With authorized Sandbox credentials already supplied to the command, explicitly 
 node --conditions=react-server --import tsx scripts/prepare-lesson-sandbox.ts --create
 ```
 
-The preparation script verifies the bundle digest, installs the pinned worker dependencies, builds the pinned `espeak-ng` release, installs teaching fonts, and runs the worker's runtime checks. The checks exercise English and Spanish speech, complete video playback and exact audio reuse for a revision. It creates a snapshot only after those checks pass. Preparation logs are in the private ignored `build/lesson-sandbox/prepare.log`.
+The preparation script verifies the bundle digest, installs the pinned worker dependencies, builds the pinned `espeak-ng` release, installs teaching fonts, and runs the worker's runtime checks. The checks exercise English and Spanish speech, complete video playback and exact audio reuse for a revision. It creates the production snapshot only after those checks pass. A failed media check may preserve a credential-free prepared runtime for 24 hours; its ignored `prepared-runtime.json` explicitly marks it as not production ready. `--create --from-snapshot <snapshotId>` reuses matching dependencies while uploading the current worker and rerunning every media check. Preparation logs are in the private ignored `build/lesson-sandbox/prepare.log`.
 
 Record the returned snapshot identifier in `VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID` through private deployment configuration, and retain its matching worker digest in the private release record. Rebuild and prepare a new snapshot whenever its renderer, speech installer, worker protocol or dependencies change. A normal application build does not refresh the snapshot. Snapshot preparation must contain no user library or render artifacts.
 
@@ -116,12 +116,13 @@ Offline libraries remain local and are not automatically assigned to an account.
 | Check | Recorded result |
 | --- | --- |
 | Scoped lesson migration and restricted-role audit | Applied and passed at 12:27 UTC; the runtime connection check also passed. |
+| Paid-period migration | Applied separately; column-level runtime grants and the restricted-role audit passed. No customer payment was collected. |
 | Private Blob access | Authorized put, get and delete checks passed. |
-| Sandbox authentication | Passed. This does not establish that the teaching snapshot is ready. |
+| Sandbox authentication | Passed with the project OIDC credential. |
 | Hosted Anthropic completion | Passed. This does not independently verify arbitrary generated claims. |
 | Production Auth | The Auth coordinator reported Google and actually delivered email flows, reload persistence, independent sessions and local sign-out in both directions passed. Test sessions were signed out; existing accounts and Gmail content were preserved. |
 | Crawler publication | Production `main` commit `583a1b1` was already verified with the hosted Googlebot HTTP suite. |
-| Teaching snapshot | Preparation in progress; completion and acceptance pending. |
+| Teaching snapshot | Passed English/Spanish speech, complete video decode, watermarked preview rendering and exact revision narration reuse. Configured for production and preview. |
 | Full connected release commit and deployment | Pending final release SHA and confirmed production deployment time. |
 | Production Inngest synchronization | Pending verification for the full connected release. |
 | Hosted Creator and teaching Studio acceptance | Pending recorded results against the full connected release. |

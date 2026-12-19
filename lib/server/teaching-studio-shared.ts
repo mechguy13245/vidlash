@@ -110,4 +110,3 @@ export async function preview(input: AssetsRunInput, title: string): Promise<Ass
   }
   return { scenes };
 }
-
