@@ -240,6 +240,9 @@ export function humanTopicIssue(
     return "Do not use pain, jealousy or control as proof of love. Explain care, respect and boundaries without making suffering a requirement.";
   if (has("detachment") && says(/\b(?:means?|requires?)\s+(?:that you |you |us to )?(?:stop(?:ping)? caring|feel(?:ing)? nothing|abandon(?:ing)? (?:your |a )?(?:spouse|child|dependents?)|neglect(?:ing)? (?:your |a )?(?:spouse|child|dependents?))\b/))
     return "State the intended reflective meaning of detachment while keeping care and responsibility. Do not prescribe numbness, neglect or abandoning a dependent.";
+  if (has("detachment") && !/\bnon[- ]?attachment\b/i.test(fields.join(" ")) &&
+    says(/\b(?:researchers? (?:define|defines|defined) (?:this|detachment)|in psychology.{0,24}(?:specifically|always) (?:means|refers))\b/))
+    return "Do not turn the reviewed nonattachment scale into a universal psychological definition of detachment. Name nonattachment when discussing that research, or explain one everyday use without that research attribution.";
   if (has("stoicism") && (says(/\b(?:never|must not|should not|cannot)\s+(?:feel|show|experience)\s+(?:any\s+)?(?:grief|sadness|emotions?)\b/) ||
     says(/\b(?:control|choose)\s+(?:your\s+)?(?:mood|feelings?|emotions?)\s+(?:directly|completely|at will)\b/)))
     return "Distinguish Stoic practice and ethical action from suppressing all feeling or directly controlling mood. Recognize initial reactions, support and limits on outcomes.";

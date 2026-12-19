@@ -51,6 +51,7 @@ async function main() {
   assert.deepEqual(lesson.sources, [contract.sources[0].url]);
   assert.deepEqual(good.calls.map(call => call.classify), [false, true]);
   assert(good.calls.every(call => call.content.includes(sourceId)));
+  assert(!good.calls[1].content.includes('"sources":[]'), "the reviewer selects citations rather than rejecting a deliberately uncited draft");
   assert(!good.calls[0].content.includes("Explain the actual mechanism"));
 
   const repaired = await exercise([raw, fail, raw, pass]);
