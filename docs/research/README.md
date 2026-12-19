@@ -4,6 +4,7 @@
 
 ## December 19 product sprint
 
+- [First-use walkthrough](creator-walkthrough.md) records 28 issues from making, correcting and downloading lessons before the [credit and export update](../credits-and-plans.md).
 - [Sprint results and launch criteria](quality-sprint.md) include first-use tests, corrected lessons, export checks and study limits.
 - [Draft evaluation](draft-evaluation.md) covers the 300 questions and reproducible scoring. The [fact check](lesson-fact-check.md) pairs 18 reviewed drafts with questions to test understanding.
 - [Cleanup and recovery](cleanup-reliability.md) describes worker failure tests. [Shared Supabase boundaries](../shared-supabase.md) records the separate grants and remaining Auth dependencies.
