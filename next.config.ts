@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async headers() {
+    return ["/api/:path*", "/auth/:path*", "/account/:path*", "/login", "/signup", "/error", "/studio"].map(source => ({
+      source,
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    }));
+  },
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
   serverExternalPackages: ["@mastra/*", "@remotion/renderer", "@remotion/vercel", "@vercel/sandbox"],
