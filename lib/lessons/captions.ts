@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { escapeText, ink, rect } from "./art-tools";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
 import { FPS, type Cue, type Voice } from "./media-speech";
+import { joinCaptionClauses } from "./caption-phrases";
 
 export {
   CAPTION_STYLES as captionStyles,
@@ -55,7 +56,7 @@ function words({ start, end, text }: Cue, { pcm, rate }: Recording): Caption[] {
 }
 
 export function captionPages(voice: Recording, style: CaptionStyle) {
-  return voice.cues.flatMap(cue => {
+  const pages = voice.cues.flatMap(cue => {
     const { pages } = createTikTokStyleCaptions({
       captions: words(cue, voice),
       combineTokensWithinMilliseconds: style === "classic" ? Infinity : style === "marker" ? 1350 : 1100,
@@ -87,6 +88,15 @@ export function captionPages(voice: Recording, style: CaptionStyle) {
       tokens: tokens.map(t => ({ text: t.text.trim(), start: toFrame(t.fromMs), end: toFrame(t.toMs) })),
     }));
   });
+  // Keep negation and short qualifications with the statement they govern,
+  // including legacy sidecars whose cue boundary split the clause. Preserve
+  // every original word timestamp; only the visible page grouping changes.
+  return joinCaptionClauses(pages, page => page.tokens.map(token => token.text).join(" "))
+    .map(group => ({
+      start: group[0].start,
+      end: group.at(-1)!.end,
+      tokens: group.flatMap(page => page.tokens),
+    }));
 }
 
 type Page = ReturnType<typeof captionPages>[number];
@@ -153,14 +163,30 @@ async function layout(page: Page, style: CaptionStyle) {
       lines = await Promise.all([parts.slice(0, cut), parts.slice(cut)].map(async part => [await measure(part.join(""), 0, style)]));
     }
   }
-  const rows = lines.map(line => {
-    const top = Math.min(...line.map(w => w.top));
-    const height = Math.max(...line.map(w => w.bottom)) - top + padY * 2;
-    return { line, height, baseline: padY - top, width: width(line) };
-  });
-  const height = rows.reduce((n, row) => n + row.height, 0) + (rows.length - 1) * 8;
-  const scale = Math.min(1, SAFE_HEIGHT / height, SAFE_WIDTH / Math.max(...rows.map(r => r.width)));
-  return { rows, height, scale };
+  const arrange = (lines: WordBox[][]) => {
+    const rows = lines.map(line => {
+      const top = Math.min(...line.map(w => w.top));
+      const height = Math.max(...line.map(w => w.bottom)) - top + padY * 2;
+      return { line, height, baseline: padY - top, width: width(line) };
+    });
+    const height = rows.reduce((n, row) => n + row.height, 0) + (rows.length - 1) * 8;
+    const scale = Math.min(1, SAFE_HEIGHT / height, SAFE_WIDTH / Math.max(...rows.map(r => r.width)));
+    return { rows, height, scale };
+  };
+  const original = arrange(lines);
+  let best = original;
+  // A retained qualification can need more room than a short pop fragment.
+  // Use at most three rows, inside the same safe band, only when that makes
+  // the actual glyphs materially larger. Short captions keep their layout.
+  if (boxes.length >= 6 && boxes.length <= 24 && original.scale < 0.8) {
+    for (let first = 1; first < boxes.length - 1; first++) {
+      for (let second = first + 1; second < boxes.length; second++) {
+        const candidate = arrange([boxes.slice(0, first), boxes.slice(first, second), boxes.slice(second)]);
+        if (candidate.scale > best.scale) best = candidate;
+      }
+    }
+  }
+  return best.scale >= original.scale * 1.12 ? best : original;
 }
 
 function draw(geometry: Awaited<ReturnType<typeof layout>>, style: CaptionStyle, active: number, step: number) {

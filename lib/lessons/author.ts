@@ -64,7 +64,13 @@ export function localModel() {
   );
 }
 export function canGenerate() {
+  if (requiresBedrock()) return hostedWriterAvailable();
   return hostedWriterAvailable() || !!localModel();
+}
+
+function requiresBedrock() {
+  return process.env.VIDLASH_LESSON_PROVIDER?.trim() === "bedrock" &&
+    process.env.VIDLASH_AI_LIVE === "1" && process.env.VIDLASH_OFFLINE !== "1" && process.env.VIDLASH_AI_MOCK !== "1";
 }
 
 // Self-hosted installations can point at a local OpenAI-compatible server.
@@ -83,7 +89,7 @@ function localEndpoint() {
 
 type Message = { role: "system" | "user"; content: string };
 async function complete(messages: Message[], classify = false, review = false) {
-  if (hostedWriterAvailable()) {
+  if (hostedWriterAvailable() || requiresBedrock()) {
     try {
       return await completeHostedLesson(messages, classify);
     } catch {

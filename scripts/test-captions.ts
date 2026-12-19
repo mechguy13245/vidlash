@@ -3,7 +3,7 @@ import { strict as assert } from "node:assert";
 import { captionPages, captionStyles, createCaptionRenderer, defaultCaptionStyle } from "../lib/lessons/captions";
 import { normalizeCaptionStyle } from "../lib/lessons/caption-styles";
 import { escapeText } from "../lib/lessons/art-tools";
-import { FPS } from "../lib/lessons/media-speech";
+import { captionPhrases, FPS } from "../lib/lessons/media-speech";
 
 const voice = {
   frames: 142,
@@ -52,6 +52,49 @@ const cues = [{ start: 0, end: 60, text: "Up go" }];
 assert.equal(captionPages({ cues, pcm, rate: 24000 }, "pop")[0].tokens[1].start, 14);
 assert.equal(captionPages({ cues }, "pop")[0].tokens[1].start, 30);
 
+// A caption page must not turn a short negative or uncertain statement into
+// an affirmative fragment. Include pre-existing VTT boundaries, not only new
+// phrase groups, and preserve every spoken word and its original clock.
+const qualified = [
+  { parts: ["and it does not", "prevent pain."], kept: "not prevent pain." },
+  { parts: ["and neither suffering nor jealousy", "proves how much someone loves."], kept: "neither suffering nor jealousy proves how much someone loves." },
+  { parts: ["This cannot", "guarantee a return."], kept: "cannot guarantee a return." },
+  { parts: ["The outcome may", "change with the weather."], kept: "may change with the weather." },
+  { parts: ["That won’t", "prevent all mistakes."], kept: "won’t prevent all mistakes." },
+  { parts: ["Detachment doesn't", "remove every feeling."], kept: "doesn't remove every feeling." },
+  { parts: ["No evidence", "proves that claim."], kept: "No evidence proves that claim." },
+];
+for (const { parts, kept } of qualified) {
+  const narration = parts.join(" ");
+  const source = { cues: parts.map((text, i) => ({ start: i * 60, end: (i + 1) * 60, text })) };
+  const before = structuredClone(source);
+  let timestamps: unknown;
+  for (const style of captionStyles) {
+    const pages = captionPages(source, style);
+    assert(pages.some(page => page.tokens.map(token => token.text).join(" ").includes(kept)),
+      `${style} split the qualification in ${narration}`);
+    const tokens = pages.flatMap(page => page.tokens);
+    assert.equal(tokens.map(token => token.text).join(" "), narration);
+    assert.equal(pages[0].start, 0);
+    assert.equal(pages.at(-1)!.end, 120);
+    if (timestamps) assert.deepEqual(tokens, timestamps, "Style grouping changed word timing");
+    timestamps = tokens;
+  }
+  assert.deepEqual(source, before);
+  assert(captionPhrases(narration).some(phrase => phrase.includes(kept)), `VTT split the qualification in ${narration}`);
+  assert.equal(captionPhrases(narration).join(" "), narration);
+}
+
+const twoSentences = "It does not prevent pain. Care can still matter.";
+const phraseSentences = captionPhrases(twoSentences);
+assert.equal(phraseSentences.join(" "), twoSentences);
+assert(phraseSentences.some(phrase => phrase.endsWith("pain.")), "Do not merge separate statements");
+const longClause = "Never " + Array.from({ length: 80 }, () => "assume").join(" ") + ".";
+const bounded = captionPhrases(longClause);
+assert(bounded.length > 1, "Do not shrink an entire long clause onto one caption page");
+assert.equal(bounded.join(" "), longClause);
+assert(bounded.every(phrase => phrase.split(/\s+/).length <= 7));
+
 const background = "#1d1438";
 const rgb = Buffer.from(background.slice(1), "hex");
 const accents = { pop: 0xceff58, marker: 0x7132cf, classic: 0x070b14 };
@@ -76,7 +119,8 @@ function bounds(pixels: Buffer, accent: number) {
   }
   assert(count > 0, "Style accent is absent");
   assert(left >= 94 && right <= 929 && top >= 26 && bottom <= 221, JSON.stringify({ left, right, top, bottom }));
-  return { center: sum / count, emptyRows: bottom - top + 1 - rows.size, emptyColumns: right - left + 1 - columns.size };
+  return { center: sum / count, height: bottom - top + 1,
+    emptyRows: bottom - top + 1 - rows.size, emptyColumns: right - left + 1 - columns.size };
 }
 
 async function check() {
@@ -98,6 +142,14 @@ async function check() {
       const page = bounds(await renderWide(1), accent);
       if (text.startsWith("W")) assert(page.emptyRows >= 2, "Two lines should have a clear gap");
     }
+    for (const { parts, kept } of qualified) {
+      const renderQualified = createCaptionRenderer({ cues: parts.map((text, i) => ({
+        start: i * 60, end: (i + 1) * 60, text,
+      })) }, style, background);
+      const page = bounds(await renderQualified(90), accent);
+      if (kept.startsWith("neither")) assert(page.height >= 100,
+        "Use the safe caption height instead of shrinking the qualified clause into two small rows");
+    }
   }
   assert.deepEqual(voice, original);
 for(const style of captionStyles){
@@ -105,7 +157,7 @@ for(const style of captionStyles){
   assert(split.every(p=>(p.end-p.start)>=.8*FPS));
   assert.equal(split.flatMap(p=>p.tokens).map(t=>t.text).join(" "),"Hold the corner of the map");
 }
-  console.log("PASS Remotion page timing, pause handling, style accents, safe bounds and escaped captions");
+  console.log("PASS Remotion page timing, pause handling, qualified clauses, style accents, safe bounds and escaped captions");
 }
 
 check().catch(error => { console.error(error); process.exitCode = 1; });

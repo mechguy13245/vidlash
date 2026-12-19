@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { Lesson } from "./types";
 import { elevenNarration, elevenVoice, hasElevenLabs } from "../media/tts";
+import { joinCaptionClauses } from "./caption-phrases";
 
 const run = promisify(execFile);
 export const FPS = 30;
@@ -37,7 +38,7 @@ export function readWave(data: Buffer) {
 
 // Keep short clauses intact. Balance the end of the sentence so the final
 // word never flashes by in a caption of its own.
-function phrases(text: string) {
+export function captionPhrases(text: string) {
   const words = text.split(/\s+/);
   // Minimize awkward breaks, including a stranded last word and a
   // preposition separated from the noun at the beginning of the next cue.
@@ -58,7 +59,7 @@ function phrases(text: string) {
   }
   const pages: string[] = [];
   for (let i = 0; i < words.length; i = next[i]) pages.push(words.slice(i, next[i]).join(" "));
-  return pages;
+  return joinCaptionClauses(pages, page => page).map(group => group.join(" "));
 }
 
 function weight(text: string) {
@@ -69,7 +70,7 @@ function weight(text: string) {
 /** Use the measured length of each spoken scene. Find nearby low-energy
  * gaps for phrase changes so a pause delays the next caption. */
 function align(text: string, pcm: Buffer, rate: number, frames: number): Cue[] {
-  const pages = phrases(text);
+  const pages = captionPhrases(text);
   const weights = pages.map(weight);
   const total = weights.reduce((a, b) => a + b, 0);
   const frameBytes = rate / FPS * 2;

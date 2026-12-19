@@ -56,7 +56,7 @@
     "test:auth": "tsx --test test/auth.test.ts",
     "lesson:bundle": "node scripts/bundle-lesson-sandbox.mjs",
     "test:hosted-writer": "node --conditions=react-server --import tsx scripts/test-hosted-writer.ts",
-    "test:human-topics": "node --conditions=react-server --import tsx scripts/test-human-topics.ts && node --conditions=react-server --import tsx scripts/test-human-author.ts && node --conditions=react-server --import tsx scripts/test-writer-diagnostics.ts && node --conditions=react-server --import tsx scripts/test-lesson-feedback.ts",
+    "test:human-topics": "node --conditions=react-server --import tsx scripts/test-human-topics.ts && node --conditions=react-server --import tsx scripts/test-human-author.ts && node --conditions=react-server --import tsx scripts/test-writer-diagnostics.ts && node --conditions=react-server --import tsx scripts/test-lesson-feedback.ts && node --conditions=react-server --import tsx scripts/test-human-evaluation-provider.ts",
     "test:lesson-connected": "node --conditions=react-server --import tsx --test scripts/test-lesson-connected.ts",
     "test:lesson-postgres": "node --conditions=react-server --import tsx scripts/test-lesson-postgres.ts",
     "test:teaching-studio": "node --conditions=react-server --import tsx scripts/test-teaching-studio.ts",
@@ -65,6 +65,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
+    "@aws-sdk/client-bedrock-runtime": "3.1194.0",
     "@fontsource/archivo-black": "^5.3.0",
     "@mastra/core": "^1.87.0",
     "@mastra/observability": "1.25.3",
