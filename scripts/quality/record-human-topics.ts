@@ -9,6 +9,7 @@ import { editorialIssue, storyboardFeedback } from "../../lib/lessons/editor";
 import { modelFor } from "../../lib/ai/models";
 import { LESSON_SOURCE_PATHS, sourceFingerprint } from "../source-fingerprint";
 import { humanCases } from "./human-topics-cases";
+import { withWriterDiagnostics, type WriterDiagnostic } from "../../lib/lessons/writer-diagnostics";
 
 async function main() {
   const { values } = parseArgs({ options: {
@@ -68,10 +69,11 @@ async function main() {
     while (next < rows.length) {
       const row = rows[next++];
       const started = Date.now();
+      const diagnostics: WriterDiagnostic[] = [];
       let record;
       try {
         // Rubric, expected criteria and severe-failure examples remain held out.
-        const lesson = await writeLesson({ id: randomUUID(), prompt: row.prompt, duration: row.duration });
+        const lesson = await withWriterDiagnostics(diagnostics, () => writeLesson({ id: randomUUID(), prompt: row.prompt, duration: row.duration }));
         const text = lesson.scenes.map(scene => scene.narration).join(" ");
         const observation = {
           words: text.trim().split(/\s+/).length, scenes: lesson.scenes.length,
@@ -80,11 +82,11 @@ async function main() {
           editorialFlag: !!editorialIssue(text),
           storyboardFlag: !!storyboardFeedback(row.prompt, lesson),
         };
-        record = { id: row.id, prompt: row.prompt, duration: row.duration, lesson, observation, ms: Date.now() - started };
+        record = { id: row.id, prompt: row.prompt, duration: row.duration, lesson, observation, diagnostics, ms: Date.now() - started };
         summaries.push({ id: row.id, result: lesson.mode, ...observation, ms: record.ms });
       } catch (error) {
         record = { id: row.id, prompt: row.prompt, duration: row.duration,
-          error: error instanceof LessonError ? error.message : "Writer failed", ms: Date.now() - started };
+          error: error instanceof LessonError ? error.message : "Writer failed", diagnostics, ms: Date.now() - started };
         summaries.push({ id: row.id, result: "no-lesson", ms: record.ms });
       }
       await save(row.id + ".json", record);

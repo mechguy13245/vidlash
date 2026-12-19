@@ -17,6 +17,9 @@ import { cardinal, pizzaProblem, subtractionLesson } from "./subtraction";
 import { compareFractions } from "./fractions";
 import { sampleIndex, sampleLesson, sampleRevision } from "./samples";
 import { completeHostedLesson, hostedWriterAvailable } from "./hosted-writer";
+import { humanTopicContract } from "./human-topics";
+import { HumanAuthorError, writeHumanLesson } from "./human-author";
+import { recordWriterDiagnostic, withWriterFailureDiagnostics, withWriterStage } from "./writer-diagnostics";
 
 export const RequestBody = z
   .object({
@@ -79,7 +82,7 @@ function localEndpoint() {
 }
 
 type Message = { role: "system" | "user"; content: string };
-async function complete(messages: Message[], classify = false) {
+async function complete(messages: Message[], classify = false, review = false) {
   if (hostedWriterAvailable()) {
     try {
       return await completeHostedLesson(messages, classify);
@@ -89,7 +92,9 @@ async function complete(messages: Message[], classify = false) {
   }
   const url = localEndpoint();
   if (url) {
-    const response = await fetch(url, {
+    const started = performance.now();
+    try {
+      const response = await fetch(url, {
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(120_000),
@@ -104,21 +109,30 @@ async function complete(messages: Message[], classify = false) {
         stream: false,
       }),
     });
-    if (!response.ok)
+      if (!response.ok) {
+        recordWriterDiagnostic({ stage: classify ? "classification" : "completion", provider: "local", outcome: "http_error", status: response.status, durationMs: performance.now() - started });
+        throw new LessonError(lessonIssues.writing, 503);
+      }
+      const text = String((await response.json()).choices?.[0]?.message?.content ?? "");
+      recordWriterDiagnostic({ stage: classify ? "classification" : "completion", provider: "local", outcome: text ? "success" : "empty_response", status: response.status, durationMs: performance.now() - started });
+      return text;
+    } catch (error) {
+      if (!(error instanceof LessonError)) recordWriterDiagnostic({ stage: classify ? "classification" : "completion", provider: "local", outcome: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "connection_error", durationMs: performance.now() - started });
       throw new LessonError(lessonIssues.writing, 503);
-    return String((await response.json()).choices?.[0]?.message?.content ?? "");
+    }
   }
   const model = localModel();
   if (!model)
     throw new LessonError(lessonIssues.unavailable);
   return new Promise<string>((resolve, reject) => {
+    const started = performance.now();
     const child = execFile(
       python,
       [
         "-I",
         path.join(process.cwd(), "scripts", "lesson-model.py"),
         model,
-        ...(classify ? ["--classify"] : []),
+        ...(review ? ["--review"] : classify ? ["--classify"] : []),
       ],
       {
         timeout: 150_000,
@@ -133,6 +147,7 @@ async function complete(messages: Message[], classify = false) {
         },
       },
       (error, stdout) => {
+        recordWriterDiagnostic({ stage: classify ? "classification" : "completion", provider: "local", outcome: error ? error.killed ? "timeout" : "unknown_error" : stdout.trim() ? "success" : "empty_response", durationMs: performance.now() - started });
         if (error)
           reject(
             new LessonError(
@@ -248,11 +263,17 @@ function conflictingFormat(prompt: string) {
 
 // This input accepts text only. Catch references to unavailable content
 // before retrieving a related example whose details could be mistaken for it.
-function needsMaterial(prompt: string) {
+function needsMaterial(prompt: string, existingLesson = false) {
   if (/[:=]\s*\S|\n\s*\S|["“‘][^"”’]+["”’]|'[^']+'/u.test(prompt)) return false;
   const text = prompt.toLowerCase().replace(/\s+/g, " ").trim();
-  if (/\b(?:attached|uploaded|enclosed) (?:file|image|chart|graph|photo|pdf|document|video|clip|worksheet|screenshot)\b|\b(?:i|we)(?:'ve| have)? (?:just )?(?:attached|uploaded|forgot to (?:attach|upload))\b/.test(text))
+  if (/\b(?:attached|uploaded|enclosed) (?:file|image|chart|graph|photo|pdf|document|video|clip|worksheet|spreadsheet|budget|book|chapter|passage|screenshot)\b|\b(?:i|we)(?:'ve| have)? (?:just )?(?:attached|uploaded|forgot to (?:attach|upload))\b/.test(text))
     return true;
+  if (/\b(?:quote|read|summari[sz]e|interpret|translate|analy[sz]e)\b/.test(text) &&
+      /\b(?:my|our|this|that) (?:book|chapter|passage|diary|journal|letter)\b|\b(?:book|passage|chapter) (?:on my shelf|in my (?:book|notebook))\b/.test(text)) return true;
+  if (/\b(?:use|read|interpret|analy[sz]e|summari[sz]e)\b/.test(text) && /\b(?:my|our) (?:spreadsheet|budget|document|diary|journal|letter)\b/.test(text)) return true;
+  // An existing lesson supplies its own scene, narration and drawing context,
+  // but never an explicitly requested external file or private document.
+  if (existingLesson) return false;
   if (/\b(?:for example|suppose|imagine|showing|containing|where|when|if|with|as follows)\b|\d/.test(text)) return false;
   const material = /\b(?:my|this|our) (?:chart|graph|table|spreadsheet|code|essay|pdf|photo|diagram|image|picture|document|worksheet|screenshot|sign|report)\b/;
   if (!material.test(text)) return false;
@@ -271,6 +292,7 @@ export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson |
   validateText(request.prompt);
   if (conflictingFormat(request.prompt))
     throw new LessonError(lessonIssues.conflict);
+  if (needsMaterial(request.prompt, !!parent)) throw new LessonError(lessonIssues.material);
   if (parent) {
     const target = sceneNumber(request.prompt);
     if (target !== null && !parent.scenes[target])
@@ -317,7 +339,6 @@ export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson |
   ) {
     throw new LessonError(lessonIssues.topic);
   }
-  if (!parent && needsMaterial(request.prompt)) throw new LessonError(lessonIssues.material);
   if (!parent) {
     const problem = pizzaProblem(request.prompt);
     if (problem) return subtractionLesson(problem, request.duration);
@@ -525,10 +546,35 @@ export async function writeLesson(
   parent?: Lesson,
   stage?: (stage: string, progress: number) => Promise<void>,
 ): Promise<Lesson> {
+  return withWriterFailureDiagnostics(() => authorLesson(request, parent, stage));
+}
+
+async function authorLesson(
+  request: LessonRequest,
+  parent?: Lesson,
+  stage?: (stage: string, progress: number) => Promise<void>,
+): Promise<Lesson> {
   const fast = prepareLesson(request, parent);
   if (fast) return fast;
   const short = request.duration === 30;
   const target = parent ? sceneNumber(request.prompt) : null;
+  const human = humanTopicContract(parent
+    ? [request.prompt, parent.title, ...parent.scenes.map(scene => scene.narration)].join("\n")
+    : request.prompt);
+  if (human) {
+    try {
+      return await writeHumanLesson({
+        prompt: request.prompt, duration: request.duration, contract: human, parent,
+        target: target ?? undefined,
+        complete: (messages, review) => complete(messages, review, review),
+        parseLesson, parseScene: diagramScene, stage,
+      });
+    } catch (error) {
+      if (error instanceof HumanAuthorError)
+        throw new LessonError(error.reason === "clarification" ? lessonIssues.clarify : lessonIssues.inconsistent);
+      throw error;
+    }
+  }
   if (target !== null && parent) return replaceScene(parent, target, request.prompt);
 
   const budget = short ? "65 to 75" : "125 to 145";
@@ -552,7 +598,7 @@ export async function writeLesson(
     // Establish the explanation independently of diagram syntax. This is
     // a planning step, not evidence of independent source verification.
     explanation = (
-      await complete([
+      await withWriterStage("explanation", () => complete([
         {
           role: "system",
           content: `You are a careful teacher. Write a complete spoken explanation in English, about ${budget} words.
@@ -562,7 +608,7 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
         },
 
         { role: "user", content: request.prompt },
-      ])
+      ]))
     ).trim();
     explanation = cleanSpoken(explanation);
     if (!explanation || isClarification(explanation) || editorialIssue(explanation)) throw clarification();
@@ -594,7 +640,7 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
   let draft: Lesson | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await stage?.("Refining the narration", 20);
-    const raw = await complete([
+    const raw = await withWriterStage("storyboard", () => complete([
       { role: "system", content: background ? writer + "\n" + background : writer },
       {
         role: "user",
@@ -609,7 +655,7 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
           " words total across all narration. Avoid made-up measurements. " +
           feedback,
       },
-    ]).catch((error) => {
+    ])).catch((error) => {
       // A failed optional repair must not lose a valid draft.
       if (!draft) throw error;
       return "";
@@ -621,6 +667,7 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
       if (isClarification(text)) throw clarification();
       const issue = editorialIssue(text) ?? consistencyIssue(facts, text, lesson);
       if (issue) {
+        recordWriterDiagnostic({ stage: "storyboard", provider: "pipeline", outcome: "consistency_rejected" });
         feedback = issue;
         continue;
       }
@@ -641,8 +688,10 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
         (words < (short ? 54 : 107)
           ? "Expand it with a concrete example and explain why it works."
           : "Condense it to the target length.");
+      recordWriterDiagnostic({ stage: "storyboard", provider: "pipeline", outcome: "length_rejected" });
     } catch (e) {
       if (e instanceof LessonError && e.message === lessonIssues.clarify) throw e;
+      recordWriterDiagnostic({ stage: "parsing", provider: "pipeline", outcome: "invalid_schema" });
       feedback =
         "Return one valid JSON object containing a title and an array of scenes. Close the scenes array before the final brace.";
     }
@@ -668,12 +717,14 @@ Focus on the question. Explain the actual mechanism and one specific everyday ex
     );
     const title = draft?.title || shortTitle(topic.replace(/^./, (letter) => letter.toUpperCase()), 70);
     const lesson = fromScript(title, explanation);
-    if (lesson.scenes.length >= 2 && lesson.scenes.length <= 8)
+    if (lesson.scenes.length >= 2 && lesson.scenes.length <= 8) {
+      recordWriterDiagnostic({ stage: "fallback", provider: "pipeline", outcome: "fallback" });
       return {
         ...lesson,
         mode: "generated",
         sources: initialReading ? [...initialReading.sources] : [],
       };
+    }
   }
   if (draft) return draft;
   if (unsafeFallback) throw new LessonError(lessonIssues.inconsistent);

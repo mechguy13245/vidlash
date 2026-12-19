@@ -295,6 +295,7 @@
 .result { padding: 28px 0 0; }
 .breadcrumb { margin: 0 0 20px; }
 .columns { display: grid; grid-template-columns: minmax(270px, 38%) minmax(0, 1fr); gap: clamp(26px, 5vw, 60px); align-items: start; }
+.playerArea { min-width: 0; }
 .player { aspect-ratio: 9 / 16; border-radius: 20px; overflow: hidden; background-color: var(--navy); box-shadow: 0 8px 22px #22190314; }
 .player video { display: block; width: 100%; height: 100%; }
 .player > div { display: grid; align-content: center; justify-items: center; height: 100%; gap: 15px; text-align: center; padding: 20px; }
@@ -342,6 +343,14 @@
 .transcript h2 { font-size: 15px; margin-bottom: 5px; letter-spacing: -.02em; }
 .transcript p, .transcript a { overflow-wrap: anywhere; }
 .transcript a { margin-bottom: 15px; }
+.viewPreference { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 12px; }
+.viewPreference label { font-size: 14px; font-weight: 600; }
+.viewPreference select { min-height: 44px; max-width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--white); font: inherit; }
+.viewPreference select:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.viewPreference select:disabled { opacity: .62; }
+.shell .viewPreference p { width: 100%; font-size: 13px; margin: 0; }
+.transcript[data-text-size="large"] { --reader-size: 1.25rem; --reader-heading-size: 1.125rem; }
+.transcript[data-text-size="largest"] { --reader-size: 1.5rem; --reader-heading-size: 1.375rem; }
 
 @media (max-width: 850px) {
   .nav { width: calc(100% - 50px); min-height: 68px; }
@@ -371,7 +380,8 @@
   .result { padding-top: 12px; }
   .breadcrumb { margin-bottom: 12px; }
   .details { padding: 0; width: 100%; }
-  .player { width: min(100%, 300px, 34svh); align-self: center; border-radius: 15px; }
+  .playerArea { width: min(100%, 300px, 34svh); align-self: center; }
+  .player { border-radius: 15px; }
   .details .actions { margin: 17px 0 24px; }
   .eyebrow { margin-bottom: 8px; }
   .library { padding-top: 36px; }
@@ -463,7 +473,8 @@
 .waiting .center { padding-top: clamp(38px, 10svh, 110px); gap: 15px; }
 .waiting .original { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .waiting .transcript { border-bottom: 1px solid var(--line); margin-top: 28px; }
-.transcript [data-scene] p { color: var(--ink); font-size: 16px; line-height: 1.6; }
+.transcript [data-scene] p { color: var(--ink); font-size: var(--reader-size, 1rem); line-height: 1.6; }
+.transcript .sceneTools h2 { font-size: var(--reader-heading-size, .9375rem); }
 .transcript .sceneTools { min-height: 40px; }
 .waiting .transcript .caution { font-size: 14px; margin: 10px 0; }
 .waiting button[aria-haspopup="dialog"] { border-color: transparent; font-size: 14px; color: var(--muted); }

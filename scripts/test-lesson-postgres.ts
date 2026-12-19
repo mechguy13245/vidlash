@@ -11,7 +11,7 @@ import {
   REQUIRED_LESSON_ARTIFACTS, lessonArtifactPrefix, validateArtifactManifest,
   type ArtifactManifest, type ClaimedLesson,
 } from "../lib/lessons/connected-types";
-import type { Lesson } from "../lib/lessons/types";
+import { FEEDBACK, type Lesson, type LessonFeedback } from "../lib/lessons/types";
 
 process.env.VIDLASH_OFFLINE = "1";
 process.env.VIDLASH_LESSON_MODEL = "off";
@@ -145,8 +145,20 @@ async function main() {
   assert(!JSON.stringify(await store.getJob("alice", request.id)).includes("vidlash/lessons/"));
   assert.equal((await store.ownedArtifacts("alice", request.id)).manifest["video.mp4"].size, 100);
   await assert.rejects(store.ownedArtifacts("mallory", request.id), status(404));
-  await store.setFeedback("alice", request.id, "helpful");
-  assert.equal((await store.getJob("alice", request.id)).feedback, "helpful");
+  for (const feedback of FEEDBACK) {
+    assert.equal(await store.setFeedback("alice", request.id, feedback), feedback);
+    // Replaying a selection is harmless; values survive fresh store instances.
+    assert.equal(await store.setFeedback("alice", request.id, feedback), feedback);
+    assert.equal((await new PostgresLessonStore(() => database).getJob("alice", request.id)).feedback, feedback);
+    await assert.rejects(store.setFeedback("mallory", request.id, feedback), status(404));
+    await assert.rejects(store.setFeedback("bob", request.id, feedback), status(409));
+    assert.equal((await store.getJob("alice", request.id)).feedback, feedback);
+    assert.equal((await store.getJob("bob", request.id)).feedback, undefined);
+  }
+  await assert.rejects(store.setFeedback("alice", request.id, "private free text" as LessonFeedback), status(400));
+  assert.equal((await store.getJob("alice", request.id)).feedback, "misleading-visuals");
+  await assert.rejects(store.setFeedback("mallory", request.id, null), status(404));
+  await store.setFeedback("alice", request.id, null);
   await store.setFeedback("alice", request.id, null);
   assert.equal((await store.getJob("alice", request.id)).feedback, undefined);
 

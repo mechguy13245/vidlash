@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Component, createRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -101,32 +101,61 @@ function VideoPlayer({
   player: RefObject<HTMLVideoElement | null>;
 }) {
   const [failed, setFailed] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const speedId = useId();
+  const speeds = [0.75, 1, 1.25, 1.5, 2];
   const path = `/api/lessons/${id}`;
+  useImperativeHandle<HTMLVideoElement | null, HTMLVideoElement | null>(player, () => videoRef.current);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultPlaybackRate = playbackRate;
+    video.playbackRate = playbackRate;
+    video.preservesPitch = true;
+  }, [failed, playbackRate]);
   return (
-    <div className={styles.player}>
-      {failed ? (
-        <div role="alert">
-          <p>Video won’t play.</p>
-          <button className={styles.secondary} onClick={() => setFailed(false)}>
-            Retry playback
-          </button>
-        </div>
-      ) : (
-        /* Captions are part of the MP4. A second native track would overlay
-           them when the viewer has automatic subtitles enabled. */
-        <video
-          ref={player}
-          controls
-          controlsList="nodownload"
-          playsInline
-          preload="metadata"
-          aria-label={title}
-          aria-details="video-transcript"
-          onError={() => setFailed(true)}
-          poster={`${path}/poster.jpg`}
-          src={`${path}/video.mp4`}
-        />
-      )}
+    <div className={styles.playerArea}>
+      <div className={styles.player}>
+        {failed ? (
+          <div role="alert">
+            <p>Video won’t play.</p>
+            <button type="button" className={styles.secondary} onClick={() => setFailed(false)}>
+              Retry playback
+            </button>
+          </div>
+        ) : (
+          /* Captions are part of the MP4. A second native track would overlay
+             them when the viewer has automatic subtitles enabled. */
+          <video
+            ref={videoRef}
+            controls
+            controlsList="nodownload"
+            playsInline
+            preload="metadata"
+            aria-label={title}
+            aria-details="video-transcript"
+            onError={() => setFailed(true)}
+            onRateChange={(event) => setPlaybackRate(event.currentTarget.playbackRate)}
+            poster={`${path}/poster.jpg`}
+            src={`${path}/video.mp4`}
+          />
+        )}
+      </div>
+      <div className={styles.viewPreference}>
+        <label htmlFor={speedId}>Playback speed</label>
+        <select
+          id={speedId}
+          value={playbackRate}
+          disabled={failed}
+          aria-describedby={`${speedId}-help`}
+          onChange={(event) => setPlaybackRate(Number(event.target.value))}
+        >
+          {!speeds.includes(playbackRate) && <option value={playbackRate}>{playbackRate}×</option>}
+          {speeds.map((speed) => <option key={speed} value={speed}>{speed === 1 ? "1× (normal)" : `${speed}×`}</option>)}
+        </select>
+        <p id={`${speedId}-help`}>Changes playback speed only.</p>
+      </div>
     </div>
   );
 }
@@ -226,12 +255,14 @@ function StopRender({ pending, cancel }: Pick<Props, "pending" | "cancel">) {
 }
 
 type ReaderProps = { ready: boolean; children: ReactNode };
+type ReaderState = { textSize: "standard" | "large" | "largest" };
 type ReadingPosition = { element: Element; top: number } | null;
 
 // Keep the same native disclosure, focus and visible paragraph when the player
 // arrives above it. Capture the position before React changes the layout.
-class Reader extends Component<ReaderProps, object, ReadingPosition> {
+class Reader extends Component<ReaderProps, ReaderState, ReadingPosition> {
   private panel = createRef<HTMLDetailsElement>();
+  state: ReaderState = { textSize: "standard" };
 
   getSnapshotBeforeUpdate(previous: ReaderProps): ReadingPosition {
     const panel = this.panel.current;
@@ -243,7 +274,7 @@ class Reader extends Component<ReaderProps, object, ReadingPosition> {
     return null;
   }
 
-  componentDidUpdate(_previous: ReaderProps, _state: object, position?: ReadingPosition) {
+  componentDidUpdate(_previous: ReaderProps, _state: ReaderState, position?: ReadingPosition) {
     if (position) {
       window.scrollBy({ top: position.element.getBoundingClientRect().top - position.top, behavior: "instant" });
     }
@@ -251,11 +282,28 @@ class Reader extends Component<ReaderProps, object, ReadingPosition> {
 
   render() {
     return (
-      <details ref={this.panel} className={styles.transcript} id="video-transcript">
+      <details ref={this.panel} className={styles.transcript} id="video-transcript" data-text-size={this.state.textSize}>
         <summary>
           {this.props.ready ? "Scenes and captions" : "Read while you wait"}
           <ChevronDown size={17} aria-hidden="true" />
         </summary>
+        <div className={styles.viewPreference}>
+          <label htmlFor="transcript-text-size">Transcript text size</label>
+          <select
+            id="transcript-text-size"
+            value={this.state.textSize}
+            aria-describedby="transcript-size-help"
+            onChange={(event) => {
+              const textSize = event.target.value;
+              if (textSize === "standard" || textSize === "large" || textSize === "largest") this.setState({ textSize });
+            }}
+          >
+            <option value="standard">Standard</option>
+            <option value="large">Large</option>
+            <option value="largest">Largest</option>
+          </select>
+          <p id="transcript-size-help">Adjusts the transcript below.</p>
+        </div>
         {this.props.children}
       </details>
     );

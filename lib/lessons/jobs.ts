@@ -11,7 +11,7 @@ import { mkdir, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { type LessonRequest, LessonError, prepareLesson, writeLesson } from "./author";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
-import type { Lesson, LessonJob, LessonFeedback } from "./types";
+import { FEEDBACK, type Lesson, type LessonJob, type LessonFeedback } from "./types";
 
 // This directory holds private data created after installation. Keep all
 // runtime paths out of static Next.js dependency tracing, including startup.
@@ -105,6 +105,8 @@ export function getJob(owner: string, id: string) {
 // Store at most one voluntary response on the owned job. It shares the
 // deletion, expiry and access rules of the video and contains no free text.
 export function setFeedback(owner: string, id: string, feedback: LessonFeedback | null) {
+  if (feedback !== null && !FEEDBACK.includes(feedback))
+    throw new LessonError("Choose a feedback option or clear the rating.", 400);
   return exclusive(() => {
     const job = getJob(owner, id);
     if (job.status !== "done") throw new LessonError("Only finished videos can receive feedback.", 409);

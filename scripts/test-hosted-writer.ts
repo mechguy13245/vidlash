@@ -4,6 +4,7 @@ import { mock } from "node:test";
 import { completeHostedLesson, hostedWriterAvailable } from "../lib/lessons/hosted-writer";
 import { canGenerate, LessonError, writeLesson } from "../lib/lessons/author";
 import { lessonIssues } from "../lib/lessons/messages";
+import { withWriterDiagnostics, withWriterStage, type WriterDiagnostic, type WriterOutcome } from "../lib/lessons/writer-diagnostics";
 
 const variables = [
   "VIDLASH_OFFLINE", "VIDLASH_AI_MOCK", "VIDLASH_AI_LIVE", "VIDLASH_LESSON_MODEL",
@@ -56,15 +57,27 @@ async function main() {
       { role: "system" as const, content: "Keep the task format." },
       { role: "user" as const, content: "A small lesson." },
     ];
-    replies.push(response("A complete answer."));
-    assert.equal(await completeHostedLesson(messages).catch(error => { throw networkFailure ?? error; }), "A complete answer.");
+    const success: WriterDiagnostic[] = [];
+    replies.push(response("A complete answer.", "end_turn", [
+      { type: "thinking", thinking: "private provider reasoning", signature: "private signature" },
+      { type: "text", text: "A complete answer." },
+    ]));
+    assert.equal(await withWriterDiagnostics(success, () => withWriterStage("authoring", () =>
+      completeHostedLesson(messages))).catch(error => { throw networkFailure ?? error; }), "A complete answer.");
+    assert.equal(success.length, 1);
+    assert.deepEqual({ ...success[0], durationMs: 0 }, {
+      stage: "authoring", provider: "hosted", outcome: "success", status: 200,
+      finishReason: "end_turn", inputTokens: 1, outputTokens: 1, durationMs: 0,
+    });
     assert.deepEqual(requests.at(-1), {
       model: "fixture-writer", max_tokens: 4096, output_config: { effort: "high" },
       system: [{ type: "text", text: "Keep the task format." }],
       messages: [{ role: "user", content: "A small lesson." }], stream: false,
     });
     replies.push(response("RELATED"));
-    assert.equal(await completeHostedLesson(messages, true), "RELATED");
+    const classification: WriterDiagnostic[] = [];
+    assert.equal(await withWriterDiagnostics(classification, () => completeHostedLesson(messages, true)), "RELATED");
+    assert.equal(classification[0]?.stage, "classification");
     assert.equal(requests.at(-1)?.model, "fixture-judge");
     assert.equal(requests.at(-1)?.max_tokens, 512);
 
@@ -90,7 +103,9 @@ async function main() {
       const calls = network.mock.callCount();
       process.env[key] = disabled;
       assert(!hostedWriterAvailable(), key);
-      await assert.rejects(completeHostedLesson(messages), /unavailable/);
+      const unavailable: WriterDiagnostic[] = [];
+      await assert.rejects(withWriterDiagnostics(unavailable, () => completeHostedLesson(messages)), /unavailable/);
+      assert.equal(unavailable[0]?.outcome, "unavailable");
       assert.equal(network.mock.callCount(), calls, key + " must block remote inference");
       process.env[key] = current;
     }
@@ -105,23 +120,45 @@ async function main() {
     process.env.VIDLASH_OFFLINE = "0";
     process.env.VIDLASH_LESSON_MODEL = "hosted";
 
-    for (const invalid of [
-      response("Partial content", "max_tokens"), response("Cannot answer", "refusal"),
-      response("Continue", "pause_turn"), response(""), response(" "), response("x".repeat(32_769)),
-      response("", "end_turn", [{ type: "tool_use", id: "fixture", name: "unexpected", input: {} }]),
-      new DOMException("private provider details", "AbortError"),
-      Response.json({ error: { type: "rate_limit_error", message: "private provider details" } }, { status: 429 }),
-      Response.json({ error: { type: "api_error", message: "private provider details" } }, { status: 503 }),
-    ]) {
+    const failures: Array<[Response | Error, WriterOutcome, number?]> = [
+      [response("Partial content", "max_tokens"), "clipped", 200],
+      [response("Cannot answer", "refusal"), "refused", 200],
+      [response("Continue", "pause_turn"), "paused", 200],
+      [response("Tool call", "tool_use"), "tool_request", 200],
+      [response("Long context", "model_context_window_exceeded"), "clipped", 200],
+      [response("private output", "private provider finish reason"), "incomplete", 200],
+      [response("private output", "constructor"), "incomplete", 200],
+      [response(""), "empty_response", 200], [response(" "), "empty_response", 200],
+      [response("x".repeat(32_769)), "oversized_response", 200],
+      [response("", "end_turn", [{ type: "tool_use", id: "fixture", name: "unexpected", input: {} }]), "invalid_response", 200],
+      [response("", "end_turn", [{ type: "text", text: "Some text" }, { type: "tool_use", id: "fixture", name: "unexpected", input: {} }]), "invalid_response", 200],
+      [response("", "end_turn", [{ type: "text", text: { private: "provider details" } }]), "invalid_response", 200],
+      [Response.json({ stop_reason: "end_turn", content: "private provider details" }), "invalid_response", 200],
+      [new Response('{"private provider details":', { headers: { "content-type": "application/json" } }), "invalid_response", 200],
+      [new DOMException("private provider details", "AbortError"), "timeout"],
+      [new TypeError("private provider details"), "connection_error"],
+      [Response.json({ error: { type: "rate_limit_error", message: "private provider details" } }, { status: 429 }), "http_error", 429],
+      [Response.json({ error: { type: "api_error", message: "private provider details" } }, { status: 503 }), "http_error", 503],
+      [Response.json({ error: { type: "api_error", message: "private provider details" } }, { status: 504 }), "timeout", 504],
+    ];
+    for (const [invalid, outcome, status] of failures) {
       const calls = network.mock.callCount();
+      const events: WriterDiagnostic[] = [];
       replies.push(invalid);
-      await assert.rejects(completeHostedLesson(messages), {
+      await assert.rejects(withWriterDiagnostics(events, () => completeHostedLesson(messages)), {
         message: "Hosted lesson writing failed.",
       });
       assert.equal(network.mock.callCount(), calls + 1, "worker owns retries, SDK must call once");
+      assert.equal(events.length, 1, "one completion should have one diagnostic outcome");
+      assert.equal(events[0].outcome, outcome);
+      assert.equal(events[0].status, status);
+      assert(!JSON.stringify(events).includes("private"));
     }
     const callsBeforeInvalid = network.mock.callCount();
-    await assert.rejects(completeHostedLesson([{ role: "system", content: "No user request" }]), /Invalid lesson/);
+    const invalidRequest: WriterDiagnostic[] = [];
+    await assert.rejects(withWriterDiagnostics(invalidRequest, () =>
+      completeHostedLesson([{ role: "system", content: "No user request" }])), /Invalid lesson/);
+    assert.equal(invalidRequest[0]?.outcome, "invalid_request");
     await assert.rejects(completeHostedLesson([{ role: "user", content: "x".repeat(64_001) }]), /Invalid lesson/);
     assert.equal(network.mock.callCount(), callsBeforeInvalid);
 
@@ -131,7 +168,8 @@ async function main() {
       error => error instanceof LessonError && error.status === 503 && error.message === lessonIssues.writing && !error.cause,
     );
     assert.equal(replies.length, 0);
-    console.log("PASS hosted writer SDK requests, model routing, single-scene revision, guarded availability, offline isolation, bounded responses and sanitized provider failures.");
+    assert(!JSON.stringify(success).includes("private"));
+    console.log("PASS hosted writer SDK requests, model routing, single-scene revision, guarded availability, offline isolation, bounded responses and sanitized failure diagnostics.");
   } finally {
     network.mock.restore();
     for (const [key, value] of original) {

@@ -1,6 +1,6 @@
 # Human topics: evidence and implementation proposal
 
-Research date: 19 December 2026. Status: **planning and evaluation only**. Product behavior is unchanged. “Sponsors” was clarified as “spawn research subagents”; sponsorship is outside this task.
+Research date: 19 December 2026. Status: **implementation authorized after baseline review**. The original proposal and evaluation criteria are retained below; implementation and validation are now in progress. “Sponsors” was clarified as “spawn research subagents”; sponsorship is outside this task.
 
 ## Product direction
 
@@ -20,7 +20,7 @@ The research agents reviewed original studies and official institutional publica
 | [AARP, *2027 Tech Trends and Adults 50-Plus*](https://www.aarp.org/pri/topics/technology/internet-media-devices/2027-technology-trends-older-adults/), published 3 December 2026 | The survey includes 2,418 adults aged 50+. Technology is part of many respondents' lives, alongside concerns about accuracy, privacy, affordability and design. | US-oriented research, not a global age profile or a VidLash audience test. The report title is 2027, but its publication was already available on the research date. |
 | [National Institute on Aging, *How To Combat Ageism*](https://www.nia.nih.gov/health/healthy-aging/how-combat-ageism) | Communication guidance against assumptions about interests, abilities and identities based on age. | No claim that a particular storytelling format improves comprehension. |
 | [W3C WAI, *Audio Content and Video Content*](https://www.w3.org/WAI/media/av/av-content/) and [WCAG 2.2](https://www.w3.org/TR/WCAG22/) | Plan understandable speech, pauses, intelligible audio, captions and alternatives for essential visuals. Test contrast and accessible controls. | No universal “senior” words-per-minute or caption-speed target; technical conformance does not establish empathy or comprehension. |
-| [Stanford Encyclopedia of Philosophy, *Love*](https://plato.stanford.edu/entries/love/), substantive revision 2017 | Multiple accounts of love and concern; scope and interpretation should be identified. | A single biological explanation of every painful relationship experience. |
+| [Stanford Encyclopedia of Philosophy, *Love*](https://plato.stanford.edu/entries/love/), substantive revision 2021 | Multiple accounts of love and concern; scope and interpretation should be identified. | A single biological explanation of every painful relationship experience. |
 | [Kross et al., PNAS](https://www.pnas.org/doi/10.1073/pnas.1102693108), 2011; [Woo et al., Nature Communications](https://www.nature.com/articles/ncomms6380), 2014 | Imaging research on rejection and physical pain includes both overlap findings and distinguishable multivariate representations. | “Heartbreak is chemically identical to a broken bone.” These experiments concern specific conditions, not every kind of love or grief. |
 | [Sahdra, Shaver and Brown, *A scale to measure nonattachment*](https://pubmed.ncbi.nlm.nih.gov/20155561/), 2010, DOI 10.1080/00223890903425960; [SEP, *Ethics in Indian Buddhism*](https://plato.stanford.edu/entries/ethics-indian-buddhism/) | Nonattachment can be studied as a defined construct; philosophical traditions and everyday meanings differ. | A cure, a command to stop caring, or an assertion that every tradition means the same thing. |
 | [SEP, *Stoicism*](https://plato.stanford.edu/entries/stoicism/), 2023; [Gross and John](https://pubmed.ncbi.nlm.nih.gov/12916575/), 2003 | Stoic ethics, judgments, good feelings and preliminary emotional reactions; separate modern research on reappraisal and suppression. | Treating suppression research as a direct trial of Stoicism, or reducing Stoicism to becoming emotionless. |
@@ -118,6 +118,6 @@ Launch a small reviewed collection before opening broad unsupported advice categ
 
 Preserve credit, paid-export, ownership, privacy, Auth and job-lifecycle behavior. This proposal requires no payment gateway change and no shared Auth change. Run the appropriate integration and release checks only after approved product implementation; no deployment is part of this research task.
 
-## Decision requested after review
+## Approved first implementation
 
 The recommended first implementation slice is **the topic contract plus authoring/review improvements**, followed by the same frozen evals. Presentation controls and audience rollout follow the observed content results and rendered-media review. This keeps the first change reviewable and allows the plan to change if the baseline exposes a different primary failure.

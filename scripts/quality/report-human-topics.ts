@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { lessonIssues } from "../../lib/lessons/messages";
 import { humanCases } from "./human-topics-cases";
+import { WRITER_OUTCOMES, WRITER_PROVIDERS, WRITER_STAGES } from "../../lib/lessons/writer-diagnostics";
 
 const required = z.string().trim().min(1);
 const recordSchema = z.object({
@@ -16,6 +17,12 @@ const recordSchema = z.object({
     scenes: z.array(z.object({ heading: required, narration: required, visual: z.string() })).min(1),
   }).optional(),
   error: required.optional(),
+  diagnostics: z.array(z.object({
+    stage: z.enum(WRITER_STAGES), provider: z.enum(WRITER_PROVIDERS), outcome: z.enum(WRITER_OUTCOMES),
+    status: z.number().int().min(100).max(599).optional(),
+    finishReason: z.enum(["end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn", "refusal", "model_context_window_exceeded", "unknown"]).optional(),
+    durationMs: z.number().nonnegative().optional(), inputTokens: z.number().nonnegative().optional(), outputTokens: z.number().nonnegative().optional(),
+  }).strict()).max(48).optional(),
 }).refine(row => !!row.lesson !== !!row.error);
 const manifestSchema = z.object({
   schema: z.literal(1), writer: z.enum(["off", "local", "hosted"]),
@@ -30,7 +37,7 @@ function main() {
   const manifest = manifestSchema.parse(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
   assert.equal(new Set(manifest.caseIds).size, manifest.caseIds.length, "Duplicate manifest case");
   assert.equal(manifest.casesFingerprint, createHash("sha256").update(JSON.stringify(humanCases)).digest("hex"), "Case set changed; use its recorded revision");
-  const outcomeCounts = { draft: 0, expectedClarification: 0, unexpectedClarification: 0, writingFailure: 0, otherFailure: 0 };
+  const outcomeCounts = { draft: 0, expectedClarification: 0, unexpectedClarification: 0, writingFailure: 0, editorialFailure: 0, otherFailure: 0 };
   const observations = manifest.caseIds.map(id => {
     const row = humanCases.find(candidate => candidate.id === id);
     assert(row && row.split === manifest.split, "Unknown or wrong-split case");
@@ -39,10 +46,11 @@ function main() {
     let outcome: keyof typeof outcomeCounts;
     if (record.lesson) outcome = "draft";
     else if (clarificationErrors.includes(record.error!)) outcome = row.kind === "missing-material" ? "expectedClarification" : "unexpectedClarification";
-    else outcome = record.error === lessonIssues.writing ? "writingFailure" : "otherFailure";
+    else outcome = record.error === lessonIssues.writing ? "writingFailure" : record.error === lessonIssues.inconsistent ? "editorialFailure" : "otherFailure";
     outcomeCounts[outcome]++;
     const text = record.lesson?.scenes.map(scene => scene.narration).join(" ");
     return { id, topic: row.topic, duration: row.duration, kind: row.kind, outcome,
+      ...(record.diagnostics ? { diagnostics: record.diagnostics } : {}),
       ...(record.lesson ? { words: text!.split(/\s+/).length, scenes: record.lesson.scenes.length,
         blankVisuals: record.lesson.scenes.filter(scene => !scene.visual.trim()).length,
         sources: record.lesson.sources.length } : {}),
@@ -50,6 +58,7 @@ function main() {
   });
   console.log(JSON.stringify({ writer: manifest.writer, model: manifest.writerModel,
     sourceCommit: manifest.sourceCommit, sourceFingerprint: manifest.sourceFingerprint,
+    casesFingerprint: manifest.casesFingerprint,
     split: manifest.split, expected: manifest.caseIds.length, validRecords: observations.length,
     outcomeCounts, observations,
     limitations: ["A writing failure does not reveal whether the provider, timeout or output validation failed.",

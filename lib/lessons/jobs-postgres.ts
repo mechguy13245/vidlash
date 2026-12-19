@@ -6,7 +6,7 @@ import { getDatabase } from "../db";
 import { LessonError, prepareLesson, type LessonRequest } from "./author";
 import { normalizeCaptionStyle } from "./caption-styles";
 import { lessonIssues, lessonMessage } from "./messages";
-import type { Lesson, LessonFeedback, LessonJob } from "./types";
+import { FEEDBACK, type Lesson, type LessonFeedback, type LessonJob } from "./types";
 import {
   lessonArtifactPrefix, validateArtifactManifest,
   type ArtifactManifest, type ClaimedLesson, type CleanupTask, type LessonTimeline, type SandboxHandle,
@@ -75,7 +75,7 @@ export class PostgresLessonStore {
   }
 
   async setFeedback(owner: string, id: string, feedback: LessonFeedback | null) {
-    if (feedback !== null && !["helpful", "unclear", "inaccurate"].includes(feedback))
+    if (feedback !== null && !FEEDBACK.includes(feedback))
       throw new LessonError("Choose a feedback option or clear the rating.", 400);
     return this.locked(async tx => {
       const row = await this.entry(tx, owner, id);

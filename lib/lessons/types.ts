@@ -23,7 +23,7 @@ export type Lesson = {
   matched?: boolean;
   mode: "sample" | "generated" | "notes" | "calculated" | "reference";
 };
-export const FEEDBACK = ["helpful", "unclear", "inaccurate"] as const;
+export const FEEDBACK = ["helpful", "unclear", "inaccurate", "emotionally-inappropriate", "misleading-visuals"] as const;
 export type LessonFeedback = (typeof FEEDBACK)[number];
 export type LessonJob = {
   feedback?: LessonFeedback;
