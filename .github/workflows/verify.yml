@@ -1,0 +1,40 @@
+name: Offline verification
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VIDLASH_OFFLINE: "1"
+      VIDLASH_AI_LIVE: "0"
+      VIDLASH_MEDIA_LIVE: "0"
+      VIDLASH_AI_MOCK: "1"
+      VIDLASH_LESSON_MODEL: "off"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.23.4"
+          cache: npm
+      - name: Install local speech and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng fonts-dejavu-core
+      - run: npm ci
+      - run: npm run verify
+      - name: Decode an original script and check its captions
+        run: npm run try:video:offline -- --script
