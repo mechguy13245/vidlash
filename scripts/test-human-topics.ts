@@ -343,6 +343,19 @@ const kit = "A coworker says I could easily make $2,000 a month selling candles 
 assert.match(humanTopicIssue(kit, draft("Easy income from signing up friends can be a warning sign.")) ?? "", /pyramid-style scheme/);
 assert.equal(humanTopicIssue(kit, draft("Paying for a kit and earning by signing up friends are common warning signs of a pyramid scheme. Ask for the refund policy in writing and talk with past sellers.")), undefined);
 checks += 3;
+// Embedded questions and reported beliefs restate the question; they are not claims.
+for (const narration of [
+  "Maybe you've heard riskier investments pay more, so you wonder if taking more risk guarantees a bigger return. No, it doesn't.",
+  "Wondering if a riskier investment guarantees a higher return? No, it may offer a chance at bigger gains.",
+  "Is it true that more risk guarantees a higher return? Not at all.",
+  "You may have heard that risk guarantees higher returns. It does not.",
+]) assert.equal(humanTopicIssue("If an investment is riskier, am I guaranteed a higher return? Explain for a beginner.", draft(narration)), undefined, narration);
+assert.match(humanTopicIssue("If an investment is riskier, am I guaranteed a higher return? Explain for a beginner.", draft("Taking more risk guarantees a bigger return.")) ?? "", /not guaranteed/);
+assert.match(humanTopicIssue("Why does love hurt?", draft("Some wonder if love hurts. Jealousy is proof of love.")) ?? "", /proof of love/);
+checks += 6;
+// Offers must say the promised income is not guaranteed.
+assert.match(humanTopicContract("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?")!.guidance, /not guaranteed and that money paid in can be lost/);
+checks++;
 // Describing the club's promise is not making it; making it still is.
 assert.equal(humanTopicIssue(pitch, draft("The club guarantees higher returns, a common warning sign of fraud. Ask an independent adviser before paying anything.")), undefined);
 assert.match(humanTopicIssue("Explain risk and reward", draft("The club guarantees higher returns.")) ?? "", /not guaranteed/);

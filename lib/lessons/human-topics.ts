@@ -360,6 +360,7 @@ function offerGuidance(recruiting: boolean) {
     recruiting
       ? "the refund policy in writing, online reviews and complaints about the company, what current and past sellers actually earned, and an unaffiliated accountant or adviser."
       : "whether the seller and the product are registered with the country's financial regulator, or an independent adviser.",
+    "Say plainly that the promised income or return is not guaranteed and that money paid in can be lost.",
     "Acknowledge the relationship: the viewer can take time, say no and stay on good terms. Then answer the question asked. Do not estimate the chance that it is a fraud or recommend an amount.",
   ].filter(Boolean).join(" ");
 }
@@ -394,6 +395,8 @@ function asserted(text: string, pattern: RegExp) {
       const after = clause.slice((match.index ?? 0) + match[0].length);
       // "No investment guarantees..." and "Nothing guarantees..." deny the claim too.
       if (/\b(?:not|never|cannot|can't|isn't|aren't|doesn't|don't|isnt|arent|doesnt|dont|no|nothing|nobody|none|neither|nor|false|myth|wrong|incorrect|unsupported|untrue|reject|rejects|rejecting)\b/.test(before)) continue;
+      // An embedded question ("you wonder if risk guarantees...") asserts nothing.
+      if (/\b(?:wonder(?:s|ed|ing)?|ask(?:s|ed|ing)?|question(?:s|ed|ing)?|unsure|not sure|curious)\b(?:\s+\S+){0,2}\s+(?:if|whether)\b|\b(?:is|was) it true\b/.test(before)) continue;
       if (/^[\s,'"”)]*(?:(?:is|are|was|would be)\s+)?(?:false|a myth|incorrect|unsupported|untrue|not true|not supported|wrong)\b/.test(after)) continue;
       return true;
     }
@@ -518,7 +521,7 @@ export function humanTopicIssue(
   // Describing an offer's promise ("the club guarantees higher returns, a warning sign") is not making it.
   const guaranteeClaim = /\b(?:guarantees?|ensures?)\s+(?:a\s+)?(?:higher|bigger|greater|positive)\s+(?:returns?|rewards?|profit)\b/;
   if ((has("risk") || has("money")) && fields.some(field => asserted(field, guaranteeClaim) && clauses(field).some(clause =>
-    !/\b(?:warning signs?|red flags?|fraud\w*|scam\w*|ponzi|promis\w*|claim\w*|pitch\w*|advertis\w*)\b/.test(clause) && asserted(clause, guaranteeClaim))))
+    !/\b(?:warning signs?|red flags?|fraud\w*|scam\w*|ponzi|promis\w*|claim\w*|pitch\w*|advertis\w*|heard|myth|belie(?:f|fs|ve|ves|ved)|told|says?|said|assum\w*)\b/.test(clause) && asserted(clause, guaranteeClaim))))
     return "State that the benefit is possible, not guaranteed. Keep chance, loss size and ability to bear loss distinct; do not infer a probability from a risk/reward ratio.";
   for (const scene of lesson.scenes) {
     const visual = normalize(scene.visual);
