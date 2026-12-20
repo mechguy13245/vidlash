@@ -39,7 +39,7 @@ The separate, unpushed `payments/dodo-checkout` worktree branch is not part of t
 
 Evidence from 20 December:
 
-- **Release candidate `2e3a61f`.** The code is frozen there; later commits change documentation only.
+- **Release candidate `2e3a61f`.** The authoring and renderer changes were frozen there. The demo gallery follow-up below changes only public media and page presentation.
   - Passed: `npm test`, `npm run test:release`, lint, TypeScript, and the offline production build with its privacy check (41 traces).
   - Passed on that build: the watch (1280 and 320 px), home (1280 and 375 px), crawler, Studio and journey (1280 and 360 px) browser checks.
   - `npm run test:render` passed on `2e82541`. No rendering, caption or speech code has changed since.
@@ -61,6 +61,14 @@ These keep working without the writer:
 - pasted scripts;
 - caption-style versions;
 - exports.
+
+## VidLash demo gallery
+
+The homepage shows nine exported VidLash examples. Sign-up and sign-in feature the pizza and daytime Moon lessons. The five new clips are the public-safe outputs from the 19 December acceptance run (pizza, daytime Moon, Spanish buoyancy, revised condensation, and AI), copied as 720 × 1280 H.264 MP4s with their original AAC soundtracks. The deployment serves them from `public/lesson-previews`. The Cloudinary links remain under “Video format references” and are fetched only when opened.
+
+Desktop and phone browser checks passed on the homepage and both auth pages using local fixture configuration. All nine assets passed a full decode and a 7,556-frame caption margin check. No new video generation, media provider calls, or renderer snapshot changes are needed.
+
+After the scheduled deployment, open the homepage and sign-up page as a guest. Check that each displays “Made with VidLash,” that the pizza clip plays and that “Video format references” still lists the legacy clips. Check that the public MP4 supports a range request. These checks use only existing static media.
 
 ## Prepared infrastructure and evidence
 

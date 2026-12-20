@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
 import { savePendingTopic } from "@/lib/pending-topic";
+import { authPreviews } from "@/lib/lesson-previews";
+import ExamplePreview from "@/components/lessons/example-preview";
+import VideoFormatReferences from "./video-format-references";
 import { authMessage } from "@/lib/auth-messages";
 
 export type AuthMode = "signin" | "signup";
@@ -24,8 +27,16 @@ export default function AuthSectionTwo({
 
   return (
     <section className="min-h-screen bg-[#faf7f2] p-3 text-[#211a17] antialiased [font-synthesis:none]">
-      <div className="mx-auto flex min-h-[calc(100svh-1.5rem)] max-w-lg items-center px-3 py-8">
+      <div className="mx-auto grid min-h-[calc(100svh-1.5rem)] max-w-lg items-center gap-12 px-3 py-8 md:max-w-5xl md:grid-cols-2 md:gap-10 md:px-8">
         <AuthForm mode={mode} message={authMessage(message)} topic={topic} />
+        <section aria-labelledby="auth-examples" className="mx-auto w-full max-w-[380px] border-t border-black/10 pt-6 md:border-t-0 md:pt-0">
+          <h2 id="auth-examples" className="mb-4 text-lg font-semibold normal-case tracking-tight [font-family:inherit]">Made with VidLash</h2>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            {authPreviews.map((example) => <ExamplePreview key={example.id} example={example} />)}
+          </div>
+          <Link href="/#examples" className="mt-4 inline-block text-sm font-semibold underline underline-offset-4">See more VidLash videos</Link>
+          <VideoFormatReferences />
+        </section>
       </div>
     </section>
   );

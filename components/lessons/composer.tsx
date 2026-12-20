@@ -8,6 +8,8 @@ import {
 import { showPlans } from "@/components/billing/use-billing";
 import { IDEA_COST, formatCreditUSD } from "@/lib/billing/pricing";
 import { lengthIssue, titleIssue } from "@/lib/lessons/messages";
+import { featuredPreviews, morePreviews } from "@/lib/lesson-previews";
+import VideoFormatReferences from "@/components/ui/video-format-references";
 import { EXAMPLES, questionKey, type Catalog } from "@/lib/lessons/types";
 import type { Draft, Submit } from "./lesson-studio";
 import { captionName } from "./lesson-info";
@@ -38,7 +40,9 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
   const isReference = catalog.some((group) =>
     group.questions.some((q) => questionKey(q) === questionKey(draft.prompt)),
   );
-  const isExample = EXAMPLES.some((example) => questionKey(example) === questionKey(draft.prompt));
+  const isExample = [...featuredPreviews, ...morePreviews].some(
+    ({ question }) => questionKey(question) === questionKey(draft.prompt),
+  );
   const spanish = !useNotes && /¿|\b(?:in spanish|en español)\b/i.test(draft.prompt);
   const prompt =
     useNotes && !draft.prompt.trim()
@@ -242,23 +246,33 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
           <span role="status">
             {issue || (useNotes
               ? "Length follows your script."
-              : isReference || isExample
+              : isReference
                 ? "Includes reading links."
-                : generation === false
-                  ? "For custom topics, try your own script."
-                  : "Custom answers are checked by automated review and link sources when available.")}
+                : isExample
+                  ? "Uses the example lesson."
+                  : generation === false
+                    ? "For custom topics, try your own script."
+                    : "Custom answers are checked by automated review and link sources when available.")}
           </span>
         </div>
       </div>
 
       {!useNotes && (
-        <section className={styles.samples} aria-labelledby="samples-title">
-          <h2 id="samples-title">Watch an example for free</h2>
+        <section id="examples" className={styles.samples} aria-labelledby="samples-title">
+          <h2 id="samples-title">Made with VidLash</h2>
           <div className={styles.sampleGrid}>
-            {EXAMPLES.map((example, index) => (
-              <ExamplePreview key={example} index={index} disabled={pending} onChoose={chooseQuestion} />
+            {featuredPreviews.map((example) => (
+              <ExamplePreview key={example.id} example={example} disabled={pending} onChoose={chooseQuestion} />
             ))}
           </div>
+          <details className={ui.morePreviews}>
+            <summary>More VidLash videos</summary>
+            <div className={styles.sampleGrid}>
+              {morePreviews.map((example) => (
+                <ExamplePreview key={example.id} example={example} disabled={pending} onChoose={chooseQuestion} />
+              ))}
+            </div>
+          </details>
           <details className={styles.catalog}>
             <summary>
               {catalog.reduce((sum, group) => sum + group.questions.length, 0)} more topics with sources
@@ -283,6 +297,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
               ))}
             </div>
           </details>
+          <VideoFormatReferences />
         </section>
       )}
     </div>

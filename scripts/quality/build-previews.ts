@@ -72,8 +72,19 @@ async function build() {
           },
         },
       );
+      await promisify(execFile)(
+        ffmpeg,
+        [
+          "-v", "error", "-nostdin", "-ss", "1.4", "-i", join(temp, i + ".mp4"),
+          "-frames:v", "1", "-vf", "scale=360:640:flags=lanczos",
+          "-c:v", "mjpeg", "-q:v", "4", "-update", "1", join(temp, i + ".jpg"),
+        ],
+        { env: { ...process.env, DYLD_LIBRARY_PATH: dirname(ffmpeg), LD_LIBRARY_PATH: dirname(ffmpeg) } },
+      );
     }
-    for (const i of lessons.keys()) await rename(join(temp, i + ".mp4"), join(dest, i + ".mp4"));
+    for (const i of lessons.keys()) {
+      for (const ext of [".mp4", ".jpg"]) await rename(join(temp, i + ext), join(dest, i + ext));
+    }
   } finally {
     await rm(temp, { recursive: true, force: true });
   }

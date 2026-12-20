@@ -60,51 +60,60 @@
  * a 316 px heading band, the square illustration uncropped, then captions.
  * Sizes are in container widths so every column width keeps the proportions.
  */
+.sample {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 14px;
+}
+.sampleTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+.sample:is(:hover, :focus-visible) .sampleTitle { color: var(--red, #c31f39); }
+.sample:focus-visible { outline: 3px solid var(--red, #c31f39); outline-offset: 4px; }
+.sample:disabled { cursor: default; }
 .poster {
   position: relative;
   display: block;
+  width: 100%;
   aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--navy, #10223b);
   container-type: inline-size;
 }
-.frameHeading {
-  position: absolute;
-  inset: 0 0 auto;
-  display: grid;
-  place-items: center;
-  height: 29.26cqw;
-  padding: 3cqw 7cqw 0;
-  color: #fff5dd;
-  font-size: 7.2cqw;
-  font-weight: 650;
-  line-height: 1.1;
-  letter-spacing: -.01em;
-  text-align: center;
+.poster img {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.frameArt {
-  position: absolute;
-  top: 29.26cqw;
-  left: 0;
-  display: grid;
-  place-items: center;
-  width: 100cqw;
-  height: 100cqw;
-  overflow: hidden;
+.morePreviews, .formatReferences {
+  border-top: 1px solid var(--line, #dfdbd2);
+  margin-top: 20px;
 }
-.frameArt img { object-fit: cover; }
-.frameCaption {
-  position: absolute;
-  top: 129.26cqw;
-  inset-inline: 5cqw;
-  padding-top: 7cqw;
-  color: white;
-  font: 400 5.6cqw/1.4 "Archivo Black", "Arial Black", sans-serif;
-  letter-spacing: .03em;
-  text-align: center;
-  text-transform: uppercase;
-  text-shadow: 0 .1em #070b14;
+.morePreviews summary, .formatReferences summary {
+  width: fit-content;
+  cursor: pointer;
+  padding-block: 12px;
+  font-weight: 600;
 }
-.frameCaption > span { display: block; }
-.frameCaption mark { background: none; color: #ceff58; }
+.morePreviews[open] summary { margin-bottom: 10px; }
+.formatReferences { color: var(--muted, #665c56); font-size: 14px; }
+.formatReferences ul {
+  padding: 0 0 0 16px;
+  margin: 0;
+  list-style: disc;
+}
+.formatReferences li + li { margin-top: 8px; }
+.formatReferences a { text-decoration: underline; text-underline-offset: 3px; }
 .play {
   position: absolute;
   bottom: 4cqw;
@@ -114,11 +123,11 @@
   width: clamp(28px, 16cqw, 36px);
   height: clamp(28px, 16cqw, 36px);
   border-radius: 50%;
-  background: var(--white);
-  color: var(--navy);
+  background: var(--white, #fffefc);
+  color: var(--navy, #10223b);
 }
 .play svg { margin-left: 2px; }
-button:is(:hover, :focus-visible) .play { background: var(--red); color: white; }
+button:is(:hover, :focus-visible) .play { background: var(--red, #c31f39); color: white; }
 
 .preview {
   margin: auto;
@@ -127,8 +136,8 @@ button:is(:hover, :focus-visible) .play { background: var(--red); color: white; 
   padding: 14px;
   border: 0;
   border-radius: 20px;
-  color: var(--ink);
-  background: var(--white);
+  color: var(--ink, #241e1c);
+  background: var(--white, #fffefc);
 }
 .preview::backdrop { background: #110f0dd1; }
 .preview header {
@@ -139,13 +148,33 @@ button:is(:hover, :focus-visible) .play { background: var(--red); color: white; 
   margin: 0 0 12px 4px;
 }
 .preview header h2 { font-size: 18px; line-height: 1.2; margin: 0; }
-.preview header button { flex-shrink: 0; }
+.closePreview {
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 12px;
+}
+.closePreview:hover { background: #f3efe7; }
+.previewAction {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: var(--red, #c31f39);
+  color: white;
+  font-weight: 600;
+}
+.preview button:focus-visible { outline: 2px solid #c31f39; outline-offset: 2px; }
 .preview video:not([hidden]) {
   display: block;
   width: 100%;
   aspect-ratio: 9 / 16;
   max-height: max(200px, 100dvh - 190px);
-  background: var(--navy);
+  background: var(--navy, #10223b);
   border-radius: 13px;
 }
 .preview > button { width: 100%; margin-top: 14px; }
