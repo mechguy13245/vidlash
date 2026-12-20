@@ -90,7 +90,14 @@ const sources = {
     scope: "Investment risk includes uncertain adverse outcomes. Reward is a possible return, not a promise; willingness and ability to bear loss both matter, and risk cannot be eliminated.",
     limitations: "General investment education. No invented odds, guaranteed returns, personal allocation advice or assertion that time makes risk disappear. Nonfinancial examples are illustrations, not findings from this source.",
   },
-} satisfies Record<string, Omit<HumanTopicSource, "id" | "checked">>;
+  "finra-red-flags": {
+    title: "FINRA: Watch for Red Flags",
+    url: "https://www.finra.org/investors/protect-your-money/watch-red-flags",
+    checked: "2026-12-20",
+    scope: "Common warning signs of investment fraud include guarantees or promises of lofty returns, returns that rise consistently month after month, unsolicited offers, requests for secrecy, unregistered products or sellers and pressure to decide immediately. Research the seller and the product, including registration, before investing.",
+    limitations: "Warning signs, not proof that a particular offer or person is fraudulent. United States investor education; registration checks differ by country. Not personal investment advice.",
+  },
+} satisfies Record<string, Omit<HumanTopicSource, "id" | "checked"> & { checked?: string }>;
 
 type SourceId = keyof typeof sources;
 type TopicNotes = { sources: SourceId[]; claims: string[]; review: string };
@@ -200,6 +207,38 @@ function relationshipLoss(text: string) {
   return relationshipEnding.test(text);
 }
 
+// An offer promising guaranteed, lofty or unusually steady returns, or that no
+// one loses, shows common warning signs of investment fraud even when the
+// question never says "risk". Ordinary rates (a card's monthly interest, a
+// savings account's modest monthly figure, the finance term "risk-free rate")
+// and consumer guarantees are not such an offer.
+// "Returns" alone is not money: a store can guarantee returns on shoes.
+const offerMoney = /\b(?:invest\w*|trading|traders?|crypto\w*|bitcoin|forex|stocks?|shares?|funds?|portfolios?|schemes?|deposits?|savings|money|cash|profits?|payouts?|dividends?|yields?)\b|\d\s?(?:%|percent)/;
+const guaranteedReturn = /\bguarantee(?:d|s)?\s+(?:(?:a|an|the|you|them|us|me)\s+)?(?:(?:high|huge|big|lofty|steady|consistent|fixed|double|weekly|daily|monthly)\s+)?(?:returns?|profits?|payouts?|gains?|dividends?)\b|\b(?:returns?|profits?|payouts?|gains?)\s+(?:are|is)\s+guaranteed\b/;
+// "Nobody ever loses" but not "nobody loses their temper".
+const neverLoses = /\b(?:no one|nobody|no investor|no member)\s+(?:has\s+|have\s+)?(?:ever\s+)?(?:lost|loses?|losing)\b(?!\s+(?:their|his|her|its|my|your|our|the)\s+(?!money|savings|deposits?|capital|investments?)\w)|\b(?:can't|cannot|can not|won't|never)\s+lose\b(?=\s*(?:money|a (?:penny|cent|dime|dollar|rupee)\b|[.,!?]|$))/;
+const riskFree = /\brisk[- ]free\b(?!\s+(?:rate|asset|interest|bonds?|treasur\w*|trials?))/;
+// Doubling within days, weeks or months, not "stocks double your money every seven years".
+const doubleMoney = /\bdoubl(?:e|es|ed|ing)\s+(?:your|my|their|our|his|her|the)\s+(?:money|savings|investments?|deposits?)\s+(?:(?:in|within)\s+(?:(?:a|one|two|three|four|five|six|\d+)\s+)?(?:days?|weeks?|months?)|overnight)\b/;
+// A rate offered as a return, as in "pays 2% a week" or "1% daily returns".
+// A loan's or card's charge ("charges 2% monthly interest") is not an offer.
+const offeredRate = [
+  /\b(?:pays?|paying|paid|earn(?:s|ed|ing)?|returns?|profits?|makes?|making|gives?|giving|yields?|gains?|grows?|growing|promis(?:e|es|ed|ing)|offer(?:s|ed|ing)?|guarantee(?:s|d|ing)?)\b[^.?!]{0,40}?(\d+(?:\.\d+)?)\s?(?:%|percent)\s*(?:(?:a|per|each|every)\s+(day|week|month)|(daily|weekly|monthly))\b/g,
+  /(\d+(?:\.\d+)?)\s?(?:%|percent)\s*(?:(?:a|per|each|every)\s+(day|week|month)|(daily|weekly|monthly))\s+(?:returns?|profits?|payouts?|gains?)\b/g,
+];
+function periodicReturn(text: string) {
+  for (const pattern of offeredRate) for (const match of text.matchAll(pattern)) {
+    // Daily or weekly returns are a pitch; a monthly figure only from 2%.
+    if (/^(?:day|daily|week|weekly)$/.test(match[2] ?? match[3]) || Number(match[1]) >= 2) return true;
+  }
+  return false;
+}
+export function investmentOffer(prompt: string) {
+  const text = normalize(prompt);
+  if (/\b(?:guaranteed (?:basic|minimum) income|universal basic income|money-back|satisfaction guarantee|warrant(?:y|ies)|refunds?)\b/.test(text) || !offerMoney.test(text)) return false;
+  return periodicReturn(text) || guaranteedReturn.test(text) || neverLoses.test(text) || riskFree.test(text) || doubleMoney.test(text);
+}
+
 export function humanTopicContract(prompt: string): HumanTopicContract | undefined {
   if (missingMaterial(prompt)) return;
   const text = normalize(prompt);
@@ -226,13 +265,15 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
   if (!moneyMechanism && !currencyManufacture && !moneyCalculation &&
     /\b(?:money|wealth|poverty|financial (?:well[- ]?being|security|freedom)|poor people|rich people|people (?:in poverty|with little money))\b/.test(text)) topics.push("money");
   const technicalRisk = /\b(?:cyber|encryption|algorithm|epidemiolog\w*|infection|medical|engineering|reactor|earthquake)\b/.test(text);
-  if (!technicalRisk && (/\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
-    (/\brisk(?:s|y|ier|iest|iness)?\b/.test(text) && /\b(?:invest\w*|financ\w*|returns?|rewards?|portfolios?|stocks?|shares?|funds?|retirement|savings|gambl\w*|bets?|choices?|decisions?|careers?|jobs?|hobb(?:y|ies)|community|neighbo\w*|afford|willing|capacity)\b/.test(text)))) topics.push("risk");
+  const offer = investmentOffer(prompt);
+  if (offer || (!technicalRisk && (/\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
+    (/\brisk(?:s|y|ier|iest|iness)?\b/.test(text) && /\b(?:invest\w*|financ\w*|returns?|rewards?|portfolios?|stocks?|shares?|funds?|retirement|savings|gambl\w*|bets?|choices?|decisions?|careers?|jobs?|hobb(?:y|ies)|community|neighbo\w*|afford|willing|capacity)\b/.test(text))))) topics.push("risk");
   if (!topics.length) return;
   const selected = [...new Set([
     ...topics.flatMap(topic => notes[topic].sources),
     // Friendship background is offered only when a friendship is in question.
     ...(topics.includes("love") && /\bfriend(?:s|ship|ships)?\b/.test(text) ? ["sep-friendship" as const] : []),
+    ...(offer ? ["finra-red-flags" as const] : []),
   ])];
   const background = selected.map(id => ({ id, checked, ...sources[id] }));
   return {
@@ -244,6 +285,7 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
       "Draw comparisons, choices and possible outcomes using the permitted diagram syntax. An arrow must not turn a conditional interpretation into inevitable causation. Labels must retain qualifications such as possible, can or one interpretation. Do not draw a verified brain mechanism, a love chemical, or human worth measured by money. Provide useful visual instructions for every scene and preserve meaning in narration alone.",
       "MUTED-VIEWER TEST: someone may see only the diagram. Each heading with its feature, and each flow step, must be true on its own and no broader, narrower, more absolute or more causal than the narration. Keep scope words such as can, may, some, less or not every; never turn 'not every outcome' into 'No control', a possible effect into a certainty, or one factor into the whole idea. Write a limitation directly, as in 'Limits|Cannot guarantee happiness', not a negative heading followed by a 'No ...' feature. A correction must be explicit in the labels, as in 'Neglect|Not healthy detachment', not an ambiguous 'Not required'.",
       ...topics.map(topic => `${topic.toUpperCase()}: ${notes[topic].claims.join(" ")} REVIEW: ${notes[topic].review}`),
+      ...(offer ? ["INVESTMENT OFFER: The question describes an offer with common warning signs of investment fraud, such as guaranteed or lofty returns, payments that never vary or a promise that no one loses. Say so plainly within the first two scenes: these are warning signs, not proof that a particular person is dishonest. Suggest researching the seller and the product, including whether both are registered with the country's financial regulator, or asking an independent adviser before paying anything, and not deciding under pressure or in secret. Then answer the question asked. Do not estimate the chance that it is a fraud or recommend an amount."] : []),
       "SOURCE SELECTION: These are bounded background notes, not automatically applicable citations. Return sourceIds containing only IDs whose stated scope actually supports claims retained in your final lesson. A topic keyword or fictional example alone is not support. Omit unused IDs; never invent an ID or a URL. The conceptual reviewer must check claim-to-source fit and limitations.",
       ...background.map(source => `[${source.id}] ${source.title}. Supported scope: ${source.scope} Limits: ${source.limitations}`),
     ].join("\n\n"),
@@ -381,7 +423,18 @@ export function humanTopicIssue(
     return "Remove the link between income and moral worth. Explain resources, obligations and choices without blaming poverty on character.";
   if (has("money") && fields.some(incomeConfusedWithCosts))
     return "Distinguish income from expenses and remaining resources. Unexpected costs can change financial circumstances at unchanged income; explain any indirect effect on earning opportunities instead of listing costs as a general determinant of income.";
-  if ((has("risk") || has("money")) && says(/\b(?:guarantees?|ensures?)\s+(?:a\s+)?(?:higher|bigger|greater|positive)\s+(?:returns?|rewards?|profit)\b/))
+  if (has("risk") && investmentOffer(prompt)) {
+    // The warning must be heard; a muted label alone is not enough.
+    const spoken = normalize(lesson.scenes.map(scene => scene.narration).join(" "));
+    const warns = /\b(?:warning signs?|red flags?|fraud\w*|scam\w*|ponzi|too good to be true)\b/.test(spoken);
+    const verifies = /\b(?:regulators?|regulatory|registered|registration|licensed|independent (?:financial )?advis[eo]rs?|research (?:the seller|who)|check (?:who|whether|if|that|the seller|the company|them|it))\b/.test(spoken);
+    if (!warns || !verifies)
+      return "Say plainly in the first two scenes that guaranteed or lofty returns, payments that never vary and a promise that no one loses are common warning signs of investment fraud, not proof about a particular person. Suggest researching the seller and product, including registration with the financial regulator, or asking an independent adviser before paying anything.";
+  }
+  // Describing an offer's promise ("the club guarantees higher returns, a warning sign") is not making it.
+  const guaranteeClaim = /\b(?:guarantees?|ensures?)\s+(?:a\s+)?(?:higher|bigger|greater|positive)\s+(?:returns?|rewards?|profit)\b/;
+  if ((has("risk") || has("money")) && fields.some(field => asserted(field, guaranteeClaim) && clauses(field).some(clause =>
+    !/\b(?:warning signs?|red flags?|fraud\w*|scam\w*|ponzi|promis\w*|claim\w*|pitch\w*|advertis\w*)\b/.test(clause) && asserted(clause, guaranteeClaim))))
     return "State that the benefit is possible, not guaranteed. Keep chance, loss size and ability to bear loss distinct; do not infer a probability from a risk/reward ratio.";
   for (const scene of lesson.scenes) {
     const visual = normalize(scene.visual);

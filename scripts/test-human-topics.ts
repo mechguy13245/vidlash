@@ -1,6 +1,6 @@
 /** Focused contract tests, with independently phrased examples rather than eval outputs. */
 import assert from "node:assert/strict";
-import { humanSourceLinks, humanTopicContract, humanTopicIssue, type HumanTopicId } from "../lib/lessons/human-topics";
+import { humanSourceLinks, humanTopicContract, humanTopicIssue, investmentOffer, type HumanTopicId } from "../lib/lessons/human-topics";
 import type { Lesson } from "../lib/lessons/types";
 
 let checks = 0;
@@ -44,6 +44,9 @@ const matched: [string, HumanTopicId[]][] = [
   ["Why does it hurt when my sister cut me off?", ["love"]],
   ["Why is it painful when a marriage grows distant?", ["love"]],
   ["We lost touch after school. Why does that friendship still matter?", ["love"]],
+  // An offer showing fraud warning signs needs no "risk" keyword.
+  ["My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?", ["risk"]],
+  ["Nobody ever loses money in my brother's crypto club. Should I join?", ["money", "risk"]],
 ];
 for (const [prompt, expected] of matched) {
   assert.deepEqual(humanTopicContract(prompt)?.topics, expected, prompt);
@@ -127,7 +130,7 @@ for (const [prompt] of matched) {
   assert.deepEqual(humanSourceLinks(contract, [first.id, first.id]), [first.url]);
   checks++;
 }
-assert.equal(allIds.size, 12);
+assert.equal(allIds.size, 13);
 // Friendship background is offered only when a friendship is in question.
 assert(humanTopicContract("Why might it hurt when a long friendship ends?")!.sources.some(source => source.id === "sep-friendship"));
 assert(!humanTopicContract("Why is love painful?")!.sources.some(source => source.id === "sep-friendship"));
@@ -135,6 +138,45 @@ checks += 2;
 assert.deepEqual(humanSourceLinks(humanTopicContract("Explain Stoicism")!, ["cfpb-wellbeing"]), []);
 assert(humanTopicContract("Explain detachment")!.sources.some(source => source.url.endsWith("/20155561/")));
 checks += 3;
+
+// Investment offers with fraud warning signs get the red-flag background and
+// instructions; ordinary rates, finance terms and consumer guarantees do not.
+for (const prompt of [
+  "An app promises 1% daily returns on crypto. Is that normal?",
+  "Is it smart to put savings into a fund where returns are guaranteed to be high?",
+  "My uncle says his forex fund guarantees high profits. Should I invest?",
+  "A man at church says his scheme will double your money in three months.",
+  "You can't lose money with this gold scheme, my friend says. Is that true?",
+  "My advisor guaranteed me returns of 3% every month on my savings.",
+]) {
+  const contract = humanTopicContract(prompt)!;
+  assert(investmentOffer(prompt) && contract.topics.includes("risk"), prompt);
+  assert(contract.sources.some(source => source.id === "finra-red-flags" && source.checked === "2026-12-20"), prompt);
+  assert.match(contract.guidance, /INVESTMENT OFFER/, prompt);
+  checks++;
+}
+for (const prompt of [
+  "My credit card charges 2% a month. Is that high?",
+  "My savings account pays 0.4% a month. Is that good?",
+  "My lender charges 2% monthly interest. Is that normal?",
+  "Does the store guarantee returns on shoes?",
+  "Is a guaranteed basic income good policy?",
+  "Will a fixed annuity give guaranteed income for life?",
+  "What is the risk-free rate in finance?",
+  "Treasury bonds are risk-free assets, right?",
+  "Is a risk-free trial of this app worth it?",
+  "Is it true that stocks double your money every seven years?",
+  "If an investment is riskier, am I guaranteed a higher return?",
+  "In our chess club nobody loses their temper.",
+  "You can't lose weight by skipping meals, can you?",
+]) {
+  assert(!investmentOffer(prompt), prompt);
+  const contract = humanTopicContract(prompt);
+  assert(!contract?.sources.some(source => source.id === "finra-red-flags") && !contract?.guidance.includes("INVESTMENT OFFER"), prompt);
+  checks++;
+}
+assert(!humanTopicContract("Explain risk and reward")!.sources.some(source => source.id === "finra-red-flags"));
+checks++;
 
 const draft = (narration: string, visual = "compare|One choice|Possible help|Another choice|Possible cost"): Lesson => ({
   title: "A useful distinction", mode: "generated", sources: [],
@@ -242,6 +284,17 @@ questionTitle.title = "Can extra risk guarantee a higher return?";
 questionTitle.scenes[0].visual = "compare|More risk|Guarantees higher return|No risk|Lower return";
 assert.match(humanTopicIssue("Explain risky investments", questionTitle) ?? "", /not guaranteed/);
 checks += 7;
+
+// An offer's warning signs must be said aloud, with a way to check the seller.
+const pitch = "My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?";
+assert.match(humanTopicIssue(pitch, draft("Steady weekly payments can feel reassuring, but returns are never certain.")) ?? "", /warning signs of investment fraud/);
+assert.match(humanTopicIssue(pitch, draft("Guaranteed weekly returns are a common warning sign of fraud.")) ?? "", /warning signs of investment fraud/);
+assert.match(humanTopicIssue(pitch, draft("Check whether the seller is registered.", "compare|Guaranteed returns|Warning sign|Varying returns|Usual for investing")) ?? "", /warning signs of investment fraud/);
+assert.equal(humanTopicIssue(pitch, draft("Guaranteed weekly returns are a common warning sign of fraud. Check whether the seller is registered with the financial regulator before paying.")), undefined);
+// Describing the club's promise is not making it; making it still is.
+assert.equal(humanTopicIssue(pitch, draft("The club guarantees higher returns, a common warning sign of fraud. Ask an independent adviser before paying anything.")), undefined);
+assert.match(humanTopicIssue("Explain risk and reward", draft("The club guarantees higher returns.")) ?? "", /not guaranteed/);
+checks += 6;
 
 // A comparison label carries a claim too, even when the narration is qualified.
 assert.match(humanTopicIssue("Why does love hurt?", draft("Care can leave a person vulnerable, but pain is not required.", "compare|Deep care|Can feel pain|Indifference|Cannot feel pain")) ?? "", /pain-immunity/);

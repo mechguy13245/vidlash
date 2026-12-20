@@ -30,7 +30,9 @@ const manifestSchema = z.object({
   writerModel: z.unknown(), sourceCommit: required, sourceFingerprint: required,
   casesFingerprint: required, split: z.union([z.enum(["baseline", "holdout"]), z.string().regex(/^reserved-[2-9]$/)]), caseIds: z.array(required).min(1),
 });
-const clarificationErrors: string[] = [lessonIssues.topic, lessonIssues.material, lessonIssues.conflict, lessonIssues.clarify];
+// Runs recorded before 20 December 2026 saved the earlier material wording.
+const clarificationErrors: string[] = [lessonIssues.topic, lessonIssues.material, lessonIssues.conflict, lessonIssues.clarify,
+  "Paste the relevant text or describe what you see in your question."];
 
 function main() {
   const dir = process.argv[2];

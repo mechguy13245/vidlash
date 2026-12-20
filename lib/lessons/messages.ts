@@ -15,7 +15,7 @@ export const lessonIssues = {
   sameLength: "This video is already at that length. Edit the script to adjust it.",
   topic: "Add a subject, like “Why does bread rise?”",
   instructions: "Edit the script or ask for a shorter or longer version.",
-  material: "Paste the relevant text or describe what you see in your question.",
+  material: "VidLash can’t see attachments, images or voice notes. Paste the words or describe what you saw or heard in your question.",
   clarify: "Please give a specific topic and the details you want covered.",
   rewrite: "Couldn't make that change. Edit the script or rephrase your request.",
   interrupted: "Video creation stopped. Try again.",
