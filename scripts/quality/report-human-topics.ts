@@ -28,7 +28,7 @@ const recordSchema = z.object({
 const manifestSchema = z.object({
   schema: z.literal(1), writer: z.enum(["off", "local", "hosted"]),
   writerModel: z.unknown(), sourceCommit: required, sourceFingerprint: required,
-  casesFingerprint: required, split: z.enum(["baseline", "holdout", "reserved-2"]), caseIds: z.array(required).min(1),
+  casesFingerprint: required, split: z.union([z.enum(["baseline", "holdout"]), z.string().regex(/^reserved-[2-9]$/)]), caseIds: z.array(required).min(1),
 });
 const clarificationErrors: string[] = [lessonIssues.topic, lessonIssues.material, lessonIssues.conflict, lessonIssues.clarify];
 
@@ -39,7 +39,7 @@ function main() {
   assert.equal(new Set(manifest.caseIds).size, manifest.caseIds.length, "Duplicate manifest case");
   // A later reserved run is checked against its own frozen file (third argument).
   let caseSet: (HumanCase | ReservedCase)[] = humanCases;
-  if (manifest.split === "reserved-2") {
+  if (manifest.split.startsWith("reserved-")) {
     assert(process.argv[3], "Pass the reserved case file");
     const reserved = loadReservedCases(process.argv[3]);
     assert.equal(manifest.casesFingerprint, reserved.casesFingerprint, "Reserved case file changed");

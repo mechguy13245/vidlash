@@ -22,9 +22,9 @@ async function main() {
   } });
   if (!values.run || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(values.run)) throw Error("Use a new --run NAME.");
   if (!["off", "local", "hosted"].includes(values.writer)) throw Error("Choose --writer off, local or hosted.");
-  if (!["baseline", "holdout", "reserved-2"].includes(values.split)) throw Error("Choose a valid split.");
+  if (!["baseline", "holdout"].includes(values.split) && !/^reserved-[2-9]$/.test(values.split)) throw Error("Choose a valid split.");
   // A later reserved set lives in its own frozen file; the original set is unchanged.
-  if ((values.split === "reserved-2") !== !!values.cases) throw Error("Use --cases only with --split reserved-2.");
+  if (values.split.startsWith("reserved-") !== !!values.cases) throw Error("Use --cases only with a reserved-N split.");
   const reserved = values.cases ? loadReservedCases(values.cases) : undefined;
   const caseSet = reserved ? reserved.cases : humanCases;
   const concurrency = Number(values.concurrency);
