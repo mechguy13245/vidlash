@@ -114,11 +114,11 @@ export function waitHint(job: LessonJob) {
   return job.status === "queued" ? "Usually takes a minute or two once it starts." : "Usually takes a minute or two.";
 }
 
-export const REFUND_NOTE = "No credits were used for this attempt.";
+export const NO_CHARGE_NOTE = "No credits were used for this attempt.";
 
 // Only the store sets this flag, after it recorded the refund of the job's own charge.
 export function refundNote(job: LessonJob) {
-  return job.status === "failed" && job.refunded === true ? REFUND_NOTE : "";
+  return job.status === "failed" && job.refunded === true ? NO_CHARGE_NOTE : "";
 }
 
 // Jobs arrive newest first. Keep sibling edits together even if the original

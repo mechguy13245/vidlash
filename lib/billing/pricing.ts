@@ -1,7 +1,7 @@
 /** All prices are set on the server. A preview is included in the start price. */
 export const USD_PER_CREDIT = 0.10;
 export const IDEA_COST = 30;
-/** A caption-style-only version reuses the narration, timing and drawings. */
+/** A caption-style-only version reuses the narration and timing; frames are redrawn. */
 export const STYLE_COST = 5;
 export const EXPORT_COST = 20;
 export const TEXT_EXPORT_COST = 1;

@@ -270,7 +270,8 @@ function asserted(text: string, pattern: RegExp) {
       const before = clause.slice(0, match.index).split(/\s+/).slice(-12).join(" ")
         .replace(/\bnot (?:only|just)\b/g, "");
       const after = clause.slice((match.index ?? 0) + match[0].length);
-      if (/\b(?:not|never|cannot|can't|isn't|aren't|doesn't|don't|isnt|arent|doesnt|dont|false|myth|wrong|incorrect|unsupported|untrue|reject|rejects|rejecting)\b/.test(before)) continue;
+      // "No investment guarantees..." and "Nothing guarantees..." deny the claim too.
+      if (/\b(?:not|never|cannot|can't|isn't|aren't|doesn't|don't|isnt|arent|doesnt|dont|no|nothing|nobody|none|neither|nor|false|myth|wrong|incorrect|unsupported|untrue|reject|rejects|rejecting)\b/.test(before)) continue;
       if (/^[\s,'"”)]*(?:(?:is|are|was|would be)\s+)?(?:false|a myth|incorrect|unsupported|untrue|not true|not supported|wrong)\b/.test(after)) continue;
       return true;
     }

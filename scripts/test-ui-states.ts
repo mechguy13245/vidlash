@@ -14,7 +14,7 @@ import type { AssetsState, FinalVideo, Script } from "@/lib/canvas/types";
 import { recordVoices, FPS } from "@/lib/lessons/media-speech";
 import { elevenNarration } from "@/lib/media/tts";
 import type { Lesson, LessonJob } from "@/lib/lessons/types";
-import { REFUND_NOTE, progressText, refundNote, videoInfo, videoSteps, waitHint } from "@/components/lessons/lesson-info";
+import { NO_CHARGE_NOTE, progressText, refundNote, videoInfo, videoSteps, waitHint } from "@/components/lessons/lesson-info";
 
 // The wait screen lists only the work a video needs and follows both workers' stages.
 function waitingStates() {
@@ -79,8 +79,8 @@ function waitingStates() {
   assert.equal(videoInfo({ ...job, captionStyle: "classic" }), "Target 30 sec · Classic captions");
   assert(!videoInfo(job).includes(job.id.slice(0, 8)) && !videoInfo(job).includes("#"));
   // The failure view mentions returned credits only for a refund the store recorded.
-  assert.equal(refundNote({ ...job, status: "failed", refunded: true }), REFUND_NOTE);
-  assert.equal(REFUND_NOTE, "No credits were used for this attempt.");
+  assert.equal(refundNote({ ...job, status: "failed", refunded: true }), NO_CHARGE_NOTE);
+  assert.equal(NO_CHARGE_NOTE, "No credits were used for this attempt.");
   assert.equal(refundNote({ ...job, status: "failed" }), "");
   assert.equal(refundNote({ ...job, status: "failed", refunded: "true" as unknown as true }), "");
   assert.equal(refundNote({ ...job, refunded: true }), "");

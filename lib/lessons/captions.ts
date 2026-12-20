@@ -131,7 +131,7 @@ export function captionPages(voice: Recording, style: CaptionStyle) {
   if (style === "classic") return groups.map(tokens => ({ start: tokens[0].start, end: tokens.at(-1)!.end, tokens }));
   // A retained clause can outgrow one page. Continue it on the next page at
   // an open boundary rather than shrinking every word of it.
-  const blocked = protectedBoundaries(groups.flatMap(tokens => tokens.map(token => token.text)));
+  const blocked = protectedBoundaries(groups.flatMap(tokens => tokens.map(token => token.text)), { split: true });
   let offset = 0;
   return groups.flatMap(tokens => {
     const split = fit(tokens, offset, blocked, CAPACITY[style]);

@@ -8,7 +8,7 @@ import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, SlidersHori
 import Brand from "@/components/brand";
 import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
-import { IDEA_COST } from "@/lib/billing/pricing";
+import { IDEA_COST, startCost } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from "@/lib/lessons/caption-styles";
 import type { Catalog, LessonJob } from "@/lib/lessons/types";
 import { lessonIssues, lessonMessage } from "@/lib/lessons/messages";
@@ -339,7 +339,8 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
     // is still unavailable after reloading. Fresh drafts need the initial read.
     const replay = input === lastRequest.current;
     if (!privateDraftActive() || (!library && !replay) || busy.current) return;
-    if (!replay && getCredits) return getCredits();
+    // A caption-style-only version costs less than a new idea.
+    if (!replay && balance !== null && balance < startCost(input.captionOnly)) return openPlans();
     busy.current = true;
     setPending(true);
     if (!replay) setFailure(undefined);

@@ -73,8 +73,8 @@ try {
   const initial = await credits();
   assert(initial.sandbox && !initial.paid && initial.balance === 30);
   const pricing = page.locator("#vc-idea-pricing");
-  await pricing.getByText(/free plan covers the preview/).waitFor();
-  assert.match(await pricing.innerText(), /50 credits/);
+  await pricing.getByText(/30 credits include the script, voice, images and previews/).waitFor();
+  assert.match(await pricing.innerText(), /MP4 downloads need a paid plan/);
   await page.getByRole("button", { name: "Bread", exact: true }).click();
   await page.getByRole("button", { name: /^Write script/ }).click();
   await script.getByLabel("Scene 1 dialogue").waitFor();

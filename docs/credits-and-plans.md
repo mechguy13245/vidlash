@@ -9,7 +9,7 @@ Prices are a starting proposal. The $0.10 credit value comes from the previous p
 | Action | Credits | USD value |
 | --- | ---: | ---: |
 | Start a quick lesson or submit a new version that changes the script, scenes or drawings | 30 | $3.00 |
-| Change only the caption style of a finished video (narration, timing and drawings are reused) | 5 | $0.50 |
+| Change only the caption style of a finished video (narration and timing are reused) | 5 | $0.50 |
 | Write or regenerate an Advanced Studio script | 30 | $3.00 |
 | Prepare Studio assets, edit a scene or render a preview within an existing project | 0 | Included |
 | Export an MP4, including a deliberate repeat download | 20 | $2.00 |

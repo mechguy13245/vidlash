@@ -101,7 +101,7 @@ assert.deepEqual([1, 2, 3].map(at => protectedBoundaries(longClause.split(" ")).
 // A long qualified clause may continue on a new page only where the next page
 // cannot read as the claim itself: an instruction, a reversal or a quoted thought.
 const opensBefore = (text: string, tail: string) =>
-  !protectedBoundaries(text.split(" ")).has(text.split(" ").length - tail.split(" ").length);
+  !protectedBoundaries(text.split(" "), { split: true }).has(text.split(" ").length - tail.split(" ").length);
 for (const [text, tail] of [
   ["It does not prevent pain.", "not prevent pain."],
   ["It is not about blame.", "about blame."],
@@ -118,17 +118,32 @@ for (const [text, tail] of [
   ["It does not mean you failed, or the pain is permanent.", "or the pain is permanent."],
   ["Grief does not make you a failure.", "a failure."],
   ["You may find you cannot sleep.", "cannot sleep."],
-]) assert(!opensBefore(text, tail), `${text} must not continue at "${tail}"`);
-for (const [text, tail] of [
+  // A condition, time or place never leaves its negation or hedge behind.
+  ["You can stop the medication after two weeks.", "after two weeks."],
+  ["Do not use this medicine if you are pregnant.", "if you are pregnant."],
+  ["It does not prevent pain at all in winter months.", "at all in winter months."],
+  ["You can stop the medication, but only after two weeks.", "but only after two weeks."],
+  ["You may stop, and only then rest.", "and only then rest."],
   ["Lena may still worry, because detachment does not guarantee freedom from pain.", "from pain."],
   ["Lena may still worry, because detachment does not guarantee freedom from pain.", "does not guarantee freedom from pain."],
+  ["Care without trying to control every outcome.", "every outcome."],
+]) assert(!opensBefore(text, tail), `${text} must not continue at "${tail}"`);
+for (const [text, tail] of [
+  ["Lena may still worry, because detachment does not guarantee freedom from pain.", "because detachment does not guarantee freedom from pain."],
   ["It does not prevent pain, and it does not prove love.", "and it does not prove love."],
   ["Love doesn't make it fake, and control doesn't make it real.", "and control doesn't make it real."],
   ["A café can hurt, since a shared routine has changed.", "since a shared routine has changed."],
   ["She might give some, lend it, or decline this time.", "or decline this time."],
-  ["Care without trying to control every outcome.", "every outcome."],
   ["No, that is a common misreading.", "a common misreading."],
 ]) assert(opensBefore(text, tail), `${text} may continue at "${tail}"`);
+// Phrase grouping, the WebVTT file and Classic keep a short qualified clause whole.
+for (const text of ["You can stop the medication after two weeks.", "Do not use this medicine if you are pregnant.",
+  "It does not prevent pain, and it does not prove love."]) {
+  const words = text.split(" ");
+  assert(words.slice(1).every((_, i) => i === 0 || protectedBoundaries(words).has(i + 1) || i + 1 < 2), text);
+  assert.deepEqual(captionPhrases(text).join(" "), text);
+  assert.equal(captionPhrases(text).length, 1, `${text} stays one phrase`);
+}
 
 // Pop and Marker pages keep one glyph size where an open boundary allows it.
 // Grouping never changes a word or its clock, and coverage stays continuous.
@@ -147,13 +162,17 @@ for (const style of captionStyles) {
   assert.equal(pages.flatMap(page => page.tokens).map(token => token.text).join(" "), lena);
   assert.deepEqual(pages.flatMap(page => page.tokens), lenaPages("classic").flatMap(page => page.tokens));
   pages.forEach((page, i) => assert.equal(page.start, i ? pages[i - 1].end : 0));
-  const blocked = protectedBoundaries(lena.split(" "));
+  // Pop and Marker use the split rule; Classic keeps phrase grouping whole.
+  const blocked = protectedBoundaries(lena.split(" "), { split: style !== "classic" });
   let words = 0;
   for (const page of pages.slice(0, -1)) assert(!blocked.has(words += page.tokens.length), `${style} broke a qualification`);
 }
 assert.deepEqual(lenaPages("pop").map(page => page.tokens.map(token => token.text).join(" ")),
-  ["Lena may still worry,", "because detachment", "does not guarantee freedom", "from pain."]);
-assert(lenaPages("marker").every(page => page.tokens.map(token => token.text).join(" ").length <= 38));
+  ["Lena may still worry,", "because detachment does not guarantee freedom from pain."]);
+// Pop pages never separate a condition from the hedge that governs it.
+const medicine = "You can stop the medication after two weeks.";
+assert(captionPages(fitted(medicine), "pop").some(page =>
+  page.tokens.map(token => token.text).join(" ").includes("You can stop the medication after two weeks.")));
 // With no open boundary the qualification stays whole, even at a smaller size.
 const unbroken = "Stoicism does not require a good person to feel no grief or refuse help.";
 assert(captionPages(fitted(unbroken), "pop").some(page =>
@@ -225,7 +244,10 @@ for(const style of captionStyles){
   for (const style of ["pop", "marker"] as const) {
     for (const page of lenaPages(style)) {
       const { scale, rows } = await layout(page, style);
-      assert(scale >= 0.68 && rows.length <= 2, `${style} shrank "${page.tokens.map(t => t.text).join(" ")}" to ${scale}`);
+      const text = page.tokens.map(t => t.text).join(" ");
+      // A qualified clause with no safe break stays whole: smaller, still readable.
+      const whole = text.startsWith("because detachment does not");
+      assert(whole ? scale >= 0.55 && rows.length <= 3 : scale >= 0.68 && rows.length <= 2, `${style} shrank "${text}" to ${scale}`);
     }
   }
   console.log("PASS Remotion page timing, pause handling, qualified clauses, open and closed continuations, consistent Pop and Marker sizes, style accents, safe bounds and escaped captions");

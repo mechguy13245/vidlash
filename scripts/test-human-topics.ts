@@ -192,6 +192,8 @@ const corrections: [string, string][] = [
   ["Explain risk and reward", "Greater risk doesn't guarantee a higher return."],
   ["Explain risk and reward", "Saying that greater risk guarantees greater rewards is false."],
   ["Explain risk and reward", "Greater risk cannot guarantee greater rewards."],
+  ["Explain risk and reward", "No investment guarantees a higher return."],
+  ["Explain risk and reward", "Nothing guarantees a higher return, and neither choice is safe."],
   ["Why does love hurt?", "Indifference does not mean you cannot feel pain."],
   ["Why does love hurt?", "The claim that indifference makes someone immune to pain is false."],
   ["Explain detachment", "Detachment does not guarantee immunity to emotional pain."],

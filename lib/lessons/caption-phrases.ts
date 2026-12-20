@@ -6,55 +6,48 @@
 const negation = /^(?:no|not|never|neither|nor|without|cannot)$/;
 const hedge = /^(?:may|might|could|can)$/;
 const auxiliary = /^(?:do|does|did|is|are|was|were|am|be|been|being|has|have|had|will|would|shall|should|must)$/;
-// A page may start with an adjunct preposition, a subordinate clause or a
-// contrast. Each begins a phrase that cannot carry the clause's predicate.
-// "To" can begin an instruction ("to fix them"), "like" a quoted thought,
-// "as" and "than" a comparison, and "except" and "unless" reverse the
-// claim, so those boundaries stay closed. So do bare commas, which can
-// introduce a quoted thought ("the thought, | I always fail").
-const opener = /^(?:about|across|after|against|along|among|around|at|before|behind|beyond|between|by|despite|during|for|from|in|inside|into|near|of|on|onto|over|since|through|throughout|toward|towards|under|until|upon|with|within|because|although|though|while|whereas|when|whenever|if|but|yet)$/;
 // Under a hedge, ", and" or ", or" continues a list of possibilities. Under a
 // negation only ", and" with a new subject starts an independent clause: a
 // bare verb ("explain, | or apologize") or ", or" ("you failed, | or the pain
 // is permanent") stays in scope, and so does "that" ("and that nothing matters").
 const subject = /^(?:i|you|he|she|it|we|they|there|this|these|those|someone|people|the|a|an|my|your|his|her|its|our|their)$/;
-// A subordinate clause or contrast between a hedge and a later negation
-// gives that negation its own clause: "may worry, because it | does not".
-const clauseStart = /^(?:because|although|though|while|whereas|when|whenever|if|but|yet|since|until|after|before)$/;
-const binding = /^(?:to|as|like|than)$/;
 
 const bare = (word: string) => word.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}’']+$/gu, "");
 const isTrigger = (word: string) => negation.test(word) || hedge.test(word) || /n['’]t$/.test(word);
 const closes = (word: string) => /[.!?;]["'”’)]*$/.test(word);
 
+// After a comma, these start a new clause that gives a reason or a contrast.
+// They are clause-level breaks only when a real clause follows: "but only
+// after two weeks" or "because not ..." still restrict the words before them.
+const clauseBreak = /^(?:but|yet|although|though|whereas|because|since)$/;
+const restriction = /^(?:only|not|never|if|unless|when|whenever|after|before|until|once|while|during)$/;
+
 /** Word boundaries (index of the word after the break) that a caption page
  * must not fall on. A negation or hedge and the next two words of its clause
- * always share a page. In a short clause the later boundaries stay closed
- * too, except before a phrase that cannot carry the governed predicate. */
-export function protectedBoundaries(words: readonly string[]) {
+ * always share a page, and "does | not" never ends a page. A short clause
+ * stays whole for phrase grouping, the WebVTT file and Classic captions. With
+ * `split`, Pop and Marker may continue it on a new page only at a comma that
+ * starts an independent clause; never before a condition, time or place. */
+export function protectedBoundaries(words: readonly string[], { split = false }: { split?: boolean } = {}) {
   const plain = words.map(bare);
   const comma = (i: number) => /,["'”’)]*$/.test(words[i] ?? "");
   const opens = (boundary: number, start: number, end: number) => {
-    const [previous, word, next = ""] = plain.slice(boundary - 1, boundary + 2);
-    if (opener.test(word)) return true;
+    if (!split || !comma(boundary - 1)) return false;
+    const [word, next = ""] = plain.slice(boundary, boundary + 2);
+    // ", but she can still act" or ", because the routine changed".
+    if (clauseBreak.test(word)) return !restriction.test(next);
     // ", and it does not prove love" or ", and control doesn't make it real"
-    // starts a clause with its own subject or its own negation.
-    if (comma(boundary - 1) && /^(?:and|or)$/.test(word)) {
-      if (hedge.test(plain[start]) || (word === "and" && subject.test(next))) return true;
+    // starts a clause with its own subject or its own negation. Under a hedge,
+    // ", or" continues a list of possibilities: "give some, lend it, | or decline".
+    if (/^(?:and|or)$/.test(word)) {
+      if (restriction.test(next)) return false;
+      if ((word === "or" && hedge.test(plain[start])) || (word === "and" && subject.test(next))) return true;
       for (let i = boundary + 1; i < Math.min(end, boundary + 4); i++) {
         if (isTrigger(plain[i])) return true;
         if (comma(i) || closes(words[i])) break;
       }
-      return false;
     }
-    // Inside a hedge, a negation in its own clause may lead the next page.
-    // Inside a negation it cannot: "does not mean you | cannot heal" reverses
-    // the claim, and "You may find you | cannot sleep" drops the hedge.
-    if (hedge.test(plain[start]) && plain.slice(start + 1, boundary).some(w => clauseStart.test(w)) &&
-      ((isTrigger(word) && !auxiliary.test(previous)) || (auxiliary.test(word) && /^(?:not|never)$/.test(next)))) return true;
-    // A final "every outcome." is an object. "A failure." could be a label
-    // ("does not make you | a failure"), so other articles stay closed.
-    return word === "every" && end - boundary <= 2 && !binding.test(previous) && !opener.test(previous);
+    return false;
   };
 
   const blocked = new Set<number>();
@@ -71,9 +64,10 @@ export function protectedBoundaries(words: readonly string[]) {
     // Longer clauses still need editorial review; never shrink an entire paragraph to a page.
     const short = clause.length <= 12 && clause.join(" ").length <= 96;
     for (let boundary = start + 1; boundary < end; boundary++) {
-      // A hedge's first word may end its core at a comma: "can hurt, | since ...".
-      const core = boundary < start + 3 && !(boundary === start + 2 && hedge.test(plain[start]) &&
-        comma(start + 1) && opener.test(plain[boundary]));
+      // In Pop and Marker, a hedge's first word may end its core at a comma
+      // before a new clause: "A café can hurt, | since a routine changed."
+      const core = boundary < start + 3 && !(split && boundary === start + 2 && hedge.test(plain[start]) &&
+        comma(start + 1) && clauseBreak.test(plain[boundary]) && !restriction.test(plain[boundary + 1] ?? ""));
       if (core || (short && !opens(boundary, start, end))) blocked.add(boundary);
     }
   }

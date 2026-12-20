@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 
 const costs = [
   { action: "New video or new version", detail: "Playback is included.", credits: IDEA_COST },
-  { action: "Caption style change", detail: "Keeps the narration, timing and drawings.", credits: STYLE_COST },
+  { action: "Caption style change", detail: "Keeps the narration and timing.", credits: STYLE_COST },
   { action: "MP4 download", detail: "Requires a paid plan.", credits: EXPORT_COST },
   { action: "Transcript or caption file", detail: "Each file. Requires a paid plan.", credits: TEXT_EXPORT_COST },
 ];
@@ -92,7 +92,7 @@ export default function Pricing() {
           <ul className={css.facts}>
             <li>
               <RotateCcw size={17} aria-hidden="true" />
-              <span><strong>{REFUND_NOTE}</strong> If VidLash can’t finish a video, its {IDEA_COST} credits go back to your balance.</span>
+              <span><strong>{REFUND_NOTE}</strong> If VidLash can’t finish a video, the credits it used go back to your balance.</span>
             </li>
             <li>
               <Gift size={17} aria-hidden="true" />
