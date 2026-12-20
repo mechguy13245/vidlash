@@ -25,10 +25,13 @@ for (const file of [
 // (for example from lib/payments/cli/fake-dodo.ts). Values in .env files are
 // never used, and nothing passes through in live mode.
 const billingKeys = Object.keys(process.env).filter(
-  (key) => key === "PAYMENT_GATEWAYS" || key === "BILLING_DATABASE_URL" || key.startsWith("DODO_PAYMENTS_"),
+  (key) => key === "PAYMENT_GATEWAYS" || key === "BILLING_DATABASE_URL" || key.startsWith("DODO_PAYMENTS_") || key.startsWith("RAZORPAY_"),
 );
 const testBilling = process.env.DODO_PAYMENTS_ENVIRONMENT !== "live_mode";
-for (const key of billingKeys) env[key] = testBilling && operation !== "build" ? process.env[key] : "";
+for (const key of billingKeys) {
+  const testKey = !key.startsWith("RAZORPAY_") || process.env.RAZORPAY_KEY_ID?.startsWith("rzp_test_");
+  env[key] = testBilling && testKey && operation !== "build" ? process.env[key] : "";
+}
 const traced = operation !== "build" && process.argv[3] === "--trace";
 Object.assign(env, {
   VIDLASH_TRACE_EXPORT: traced ? "mastra" : "",
