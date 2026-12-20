@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUpRight, CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
 import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
@@ -499,7 +499,7 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
             >
               <Coins size={16} aria-hidden="true" />
               {credits}
-              {balance !== null && <span>{unit}</span>}
+              {balance !== null && <span className={styles.unit}>{unit}</span>}
             </button>
             {!home && (
               <a className={styles.navAction} href="#new" aria-label="New video">
@@ -513,7 +513,8 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
               </a>
             )}
             <Link prefetch={false} className={styles.studioLink} href="/studio" aria-label="Advanced studio">
-              <span>Advanced </span>studio <ArrowUpRight size={16} aria-hidden="true" />
+              <SlidersHorizontal size={16} aria-hidden="true" />
+              <span>Advanced </span>studio
             </Link>
           </nav>
         </div>
@@ -591,6 +592,10 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
   return <>{creator}{billing.panel}</>;
 }
 
+function madeAt(job: LessonJob) {
+  return new Date(job.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
 function VideoLibrary({
   jobs,
   pending,
@@ -601,10 +606,30 @@ function VideoLibrary({
   remove: (id: string) => Promise<void>;
 }) {
   const [confirm, setConfirm] = useState("");
+  const entries = versionGroups(jobs).flatMap((group) => {
+    const ready = group.filter((item) => item.status === "done").reverse();
+    return group.map((job, index) => {
+      const parent = group.find((item) => item.id === job.parentId);
+      const title = creating(job) ? parent?.lesson?.title || job.prompt : job.lesson?.title || job.prompt;
+      const version = ready.indexOf(job) + 1;
+      const numbered = group.length > 1 && version > 0;
+      const status = job.status === "done" ? "Ready" : job.status === "failed" ? "Failed" : progressText(job);
+      // The visible line has no internal ID, so the button name carries the row's context.
+      const deleteName = ["Delete " + title, numbered && "version " + version, status, ...videoInfo(job).split(" · "), madeAt(job)]
+        .filter(Boolean).join(", ");
+      return { job, index, title, version, numbered, status, deleteName, latest: ready.length > 1 && version === ready.length };
+    });
+  });
+  // Titles, lengths and times can repeat. Only then add a short ID to the name.
+  const names = entries.map((entry) => entry.deleteName);
+  for (const entry of entries) {
+    if (names.indexOf(entry.deleteName) !== names.lastIndexOf(entry.deleteName))
+      entry.deleteName += ", ID " + entry.job.id.slice(0, 8);
+  }
   return (
     <section className={styles.library}>
       <h1>My videos</h1>
-      {!!jobs.length && <p>Videos stay {libraryLocation} for 7 days. Exports require a paid plan.</p>}
+      {!!jobs.length && <p>Saved {libraryLocation} for 7 days — download to keep a copy. Exports require a paid plan.</p>}
       {!jobs.length ? (
         <div className={styles.center}>
           <Clapperboard size={38} strokeWidth={1.4} aria-hidden="true" />
@@ -616,12 +641,7 @@ function VideoLibrary({
         </div>
       ) : (
         <ul className={styles.list}>
-          {versionGroups(jobs).flatMap((group) => group.map((job, index) => {
-            const parent = group.find((item) => item.id === job.parentId);
-            const title = creating(job) ? parent?.lesson?.title || job.prompt : job.lesson?.title || job.prompt;
-            const ready = group.filter((item) => item.status === "done").reverse();
-            const version = ready.indexOf(job) + 1;
-            const info = videoInfo(job);
+          {entries.map(({ job, index, title, version, numbered, status, deleteName, latest }) => {
             const draft = hasLessonDraft(job);
             return (
               <li key={job.id} data-related={index > 0 || undefined}>
@@ -640,25 +660,22 @@ function VideoLibrary({
                   <div>
                     <h2>{title}</h2>
                     <p>
-                      {group.length > 1 && version > 0 && `V${version} · `}
-                      {ready.length > 1 && version === ready.length && <strong>Latest · </strong>}
-                      {job.status === "done" ? "Ready" : job.status === "failed" ? "Failed" : progressText(job)}
+                      {numbered && `V${version} · `}
+                      {latest && <strong>Latest · </strong>}
+                      {status}
                       {draft && <strong> · Draft saved</strong>}
                       {" · "}
-                      <time dateTime={job.createdAt}>
-                        {new Date(job.createdAt).toLocaleString(undefined, {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        })}
-                      </time>
+                      <time dateTime={job.createdAt}>{madeAt(job)}</time>
                     </p>
-                    <p>{info}</p>
+                    <p>{videoInfo(job)}</p>
                   </div>
                 </a>
                 {!creating(job) &&
                   (confirm === job.id ? (
-                    <div className={styles.confirm} role="group" aria-label={`Delete ${title}?`}>
-                      <span>Delete “{title}” (#{job.id.slice(0, 8)}){draft && " and its draft"}? Other versions stay.</span>
+                    <div className={styles.confirm} role="group" aria-label={`Delete ${title}${numbered ? `, version ${version}` : ""}?`}>
+                      <span>
+                        Delete “{title}”{numbered && ` (V${version})`}{draft && " and its draft"}? Other versions stay.
+                      </span>
                       <button
                         className={styles.danger}
                         disabled={pending}
@@ -674,17 +691,13 @@ function VideoLibrary({
                       </button>
                     </div>
                   ) : (
-                    <button
-                      className={styles.icon}
-                      aria-label={`Delete ${title}, ${info}`}
-                      onClick={() => setConfirm(job.id)}
-                    >
+                    <button className={styles.icon} aria-label={deleteName} onClick={() => setConfirm(job.id)}>
                       <Trash2 size={18} aria-hidden="true" />
                     </button>
                   ))}
               </li>
             );
-          }))}
+          })}
         </ul>
       )}
     </section>

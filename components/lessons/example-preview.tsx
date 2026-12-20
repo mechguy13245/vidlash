@@ -5,11 +5,13 @@ import { EXAMPLES } from "@/lib/lessons/types";
 import styles from "./studio.module.css";
 import ui from "./composer.module.css";
 
+// Each thumbnail repeats the first frame of public/lesson-previews/<index>.mp4:
+// the opening scene heading and first caption page, with the spoken word first.
 const posters = [
-  { title: "How do rainbows form?", Icon: Rainbow, position: "center 15%" },
-  { title: "Why does thunder come after lightning?", Icon: CloudLightning, position: "center 30%" },
-  { title: "Why does metal feel colder than wood?", Icon: Thermometer, position: "top" },
-  { title: "What makes bread rise?", Icon: Croissant, position: "center 20%" },
+  { title: "How do rainbows form?", Icon: Rainbow, heading: "Find the sun", caption: ["To", "spot a rainbow,", "look toward"] },
+  { title: "Why does thunder come after lightning?", Icon: CloudLightning, heading: "Flash, then boom", caption: ["You", "see lightning", "through a window."] },
+  { title: "Why does metal feel colder than wood?", Icon: Thermometer, heading: "Two spoons", caption: ["Touch", "a", "metal spoon"] },
+  { title: "What makes bread rise?", Icon: Croissant, heading: "A growing loaf", caption: ["How", "does a", "lump of wheat"] },
 ];
 
 type Props = {
@@ -23,7 +25,7 @@ export default function ExamplePreview({ index, disabled, onChoose }: Props) {
   const player = useRef<HTMLVideoElement>(null);
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { title, Icon, position } = posters[index];
+  const { title, Icon, heading, caption: [spoken, rest, next] } = posters[index];
   const poster = `/api/examples/${index}`;
 
   function watch() {
@@ -60,10 +62,16 @@ export default function ExamplePreview({ index, disabled, onChoose }: Props) {
         onClick={watch}
       >
         <span className={`${styles.art} ${ui.poster}`}>
-          {missing ? <Icon size={54} aria-hidden="true" /> : (
-            <Image src={poster} alt="" width={240} height={240} style={{ objectPosition: position }}
-              unoptimized loading="eager" onError={() => setMissing(true)} />
-          )}
+          <span className={ui.frameHeading} aria-hidden="true">{heading}</span>
+          <span className={ui.frameArt}>
+            {missing ? <Icon size={54} aria-hidden="true" /> : (
+              <Image src={poster} alt="" width={240} height={240} unoptimized loading="eager" onError={() => setMissing(true)} />
+            )}
+          </span>
+          <span className={ui.frameCaption} aria-hidden="true">
+            <span><mark>{spoken}</mark> {rest}</span>
+            <span>{next}</span>
+          </span>
           <span className={ui.play}><Play size={15} aria-hidden="true" fill="currentColor" /></span>
         </span>
         <span className={styles.sampleTitle}>{title}</span>

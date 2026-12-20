@@ -8,7 +8,8 @@ assert.equal(home.status, 200);
 assert.equal(home.headers.get("x-robots-tag"), null);
 const html = await home.text();
 assert.doesNotMatch(html, /<meta name="robots"[^>]*noindex/i);
-assert.ok(html.includes(`rel="canonical" href="${origin}/"`));
+// With metadataBase set, Next writes the root canonical without a trailing slash.
+assert.ok(html.includes(`rel="canonical" href="${origin}/"`) || html.includes(`rel="canonical" href="${origin}"`));
 const robotsResponse = await fetch(base + "/robots.txt", options);
 assert.equal(robotsResponse.status, 200);
 const robots = await robotsResponse.text();
@@ -19,7 +20,7 @@ for (const prefix of ["/auth/", "/account", "/api/", "/studio"])
 const sitemapResponse = await fetch(base + "/sitemap.xml", options);
 assert.equal(sitemapResponse.status, 200);
 const sitemap = await sitemapResponse.text();
-assert.deepEqual(Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), [origin + "/"]);
+assert.deepEqual(Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), match => match[1]), [origin + "/", origin + "/pricing"]);
 for (const path of ["/login", "/signup", "/error", "/account", "/auth/confirm"]) {
   const response = await fetch(base + path, options);
   assert.ok(response.status < 400, path + " is unavailable");

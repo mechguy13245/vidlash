@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Brand from "@/components/brand";
 import Link from "next/link";
 import { eq } from "drizzle-orm";
@@ -7,6 +8,8 @@ import { getDatabase } from "@/lib/db";
 import { isDatabaseConfigured } from "@/lib/db/connection";
 import { profiles, type Profile } from "@/lib/db/schema";
 import AccountForm from "./account-form";
+
+export const metadata: Metadata = { title: "Account" };
 
 export default async function Account() {
   const supabase = await createClient();

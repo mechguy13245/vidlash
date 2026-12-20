@@ -8,7 +8,8 @@ Prices are a starting proposal. The $0.10 credit value comes from the previous p
 
 | Action | Credits | USD value |
 | --- | ---: | ---: |
-| Start a quick lesson or submit a new version, including a caption-only version | 30 | $3.00 |
+| Start a quick lesson or submit a new version that changes the script, scenes or drawings | 30 | $3.00 |
+| Change only the caption style of a finished video (narration, timing and drawings are reused) | 5 | $0.50 |
 | Write or regenerate an Advanced Studio script | 30 | $3.00 |
 | Prepare Studio assets, edit a scene or render a preview within an existing project | 0 | Included |
 | Export an MP4, including a deliberate repeat download | 20 | $2.00 |
@@ -32,7 +33,7 @@ Unused credits carry over. Expiry stops export access even when the balance is p
 ## Where a user sees the price
 
 - The creator and Studio show the start price, the cost of a complete MP4 and the current balance. The balance opens the plan comparison and recent activity.
-- The player serves a watermarked 360 × 640 preview. The full local master remains 1080 × 1920. Changing preview settings in Studio hides the stale download action.
+- The player serves a watermarked 720 × 1280 preview. The full local master remains 1080 × 1920. Changing preview settings in Studio hides the stale download action.
 - Download controls show the per-file price. A locked button opens the plan comparison. Choosing a test plan never triggers an export on its own.
 - Until a gateway is connected, checkout is unavailable. The regular app cannot simulate a payment. Only an explicitly enabled offline test instance offers test months.
 

@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { sql, type SQL } from "drizzle-orm";
-import { IDEA_COST, STARTING_CREDITS } from "../billing/pricing";
+import { STARTING_CREDITS, startCost } from "../billing/pricing";
 import { getDatabase } from "../db";
 import { LessonError, prepareLesson, type LessonRequest } from "./author";
 import { normalizeCaptionStyle } from "./caption-styles";
@@ -138,6 +138,7 @@ export class PostgresLessonStore {
       // Must be identical to PostgresCredits.spend: separate locks could overdraw
       // when an export and a lesson start spend the same wallet concurrently.
       const charge = prepared ? null : randomUUID();
+      const cost = startCost(body.captionOnly);
       if (charge) {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${owner}))`);
         await tx.execute(sql`INSERT INTO public.credit_ledger(user_id,delta,kind,reason,idempotency_key)
@@ -145,8 +146,8 @@ export class PostgresLessonStore {
           ON CONFLICT (idempotency_key) DO NOTHING`);
         const [wallet] = await rows<{ balance: number }>(tx, sql`SELECT coalesce(sum(delta),0)::int AS balance
           FROM public.credit_ledger WHERE user_id=${owner}`);
-        if (wallet.balance < IDEA_COST)
-          throw new LessonError(`This needs ${IDEA_COST} credits. You have ${wallet.balance}.`, 402);
+        if (wallet.balance < cost)
+          throw new LessonError(`This needs ${cost} credits. You have ${wallet.balance}.`, 402);
       }
       const [clock] = await rows<{ instant: string }>(tx, sql`SELECT now()::text AS instant`);
       const job: LessonJob = {
@@ -158,7 +159,7 @@ export class PostgresLessonStore {
         createdAt: new Date(clock.instant).toISOString(),
       };
       if (charge) await tx.execute(sql`INSERT INTO public.credit_ledger(user_id,delta,kind,reason,idempotency_key)
-        VALUES (${owner},${-IDEA_COST},'spend',${body.parentId ? "New version" : "New idea"},${"idea:" + charge})`);
+        VALUES (${owner},${-cost},'spend',${body.captionOnly ? "Caption style" : body.parentId ? "New version" : "New idea"},${"idea:" + charge})`);
       await tx.execute(sql`INSERT INTO vidlash.lesson_starts(owner) VALUES (${owner})`);
       await tx.execute(sql`INSERT INTO vidlash.lesson_jobs(owner,id,request_hash,job,parent,parent_id,state,charge)
         VALUES (${owner},${body.id}::uuid,${requestHash},${payload(job)}::jsonb,
@@ -167,13 +168,18 @@ export class PostgresLessonStore {
     });
   }
 
+  /** True only when this owner's ledger holds the refund for this job's own charge. */
   private async refund(tx: LessonExecutor, row: JobRow) {
-    if (!row.charge) return;
+    if (!row.charge) return false;
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${row.owner}))`);
     await tx.execute(sql`INSERT INTO public.credit_ledger(user_id,delta,kind,reason,idempotency_key)
       SELECT user_id,-delta,'refund','Unfinished idea',${"refund-idea:" + row.charge}
       FROM public.credit_ledger WHERE idempotency_key=${"idea:" + row.charge}
         AND user_id=${row.owner} AND delta<0 ON CONFLICT (idempotency_key) DO NOTHING`);
+    const recorded = await rows(tx, sql`SELECT 1 FROM public.credit_ledger
+      WHERE idempotency_key=${"refund-idea:" + row.charge} AND user_id=${row.owner}
+        AND kind='refund' AND delta>0 LIMIT 1`);
+    return recorded.length > 0;
   }
 
   private async queueCleanup(tx: LessonExecutor, attemptId: string) {
@@ -223,7 +229,7 @@ export class PostgresLessonStore {
       Object.assign(row.job, retry
         ? { status: "queued", stage: "Waiting to start", progress: 0 }
         : { status: "failed", stage: "Couldn’t finish", error: lessonIssues.interrupted });
-      if (!retry) await this.refund(tx, row);
+      if (!retry && await this.refund(tx, row)) row.job.refunded = true;
       await tx.execute(sql`UPDATE vidlash.lesson_jobs SET state=${row.job.status},job=${payload(row.job)}::jsonb,
         attempt_id=NULL,parent=CASE WHEN ${retry} THEN parent ELSE NULL END
         WHERE owner=${row.owner} AND id=${row.id}::uuid`);
@@ -379,7 +385,7 @@ export class PostgresLessonStore {
       const retry = retryable && row.attempts < 2;
       Object.assign(row.job, retry ? { status: "queued", stage: "Waiting to start", progress: 0 }
         : { status: "failed", stage: "Couldn’t finish", error: lessonMessage(message, lessonIssues.render) });
-      if (!retry) await this.refund(tx, row);
+      if (!retry && await this.refund(tx, row)) row.job.refunded = true;
       await tx.execute(sql`UPDATE vidlash.lesson_jobs SET state=${row.job.status},job=${payload(row.job)}::jsonb,
         attempt_id=NULL,parent=CASE WHEN ${retry} THEN parent ELSE NULL END
         WHERE owner=${row.owner} AND id=${row.id}::uuid`);

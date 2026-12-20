@@ -1,8 +1,12 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
-import { ArrowUpRight, ChevronDown, Clock3, FileText, MessageCircleQuestion, SlidersHorizontal } from "lucide-react";
-import { EXPORT_COST, IDEA_COST, TEXT_EXPORT_COST, formatCreditUSD, fullVideoCredits } from "@/lib/billing/pricing";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  ArrowUpRight, AudioLines, Captions, ChevronDown, Clock3, FileText, MessageCircleQuestion, RectangleVertical, Shapes,
+  SlidersHorizontal,
+} from "lucide-react";
+import { showPlans } from "@/components/billing/use-billing";
+import { IDEA_COST, formatCreditUSD } from "@/lib/billing/pricing";
 import { lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import { EXAMPLES, questionKey, type Catalog } from "@/lib/lessons/types";
 import type { Draft, Submit } from "./lesson-studio";
@@ -46,7 +50,13 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
     : lengthIssue(draft.prompt, 1000, "question") ||
       (draft.prompt && prompt.length < 2 ? "Try a topic like AI or ask a question." : ""));
   const valid = !issue && (useNotes ? Boolean(draft.notes?.trim()) : prompt.length >= 2);
-  const total = fullVideoCredits();
+  const length = useNotes ? `${(draft.notes?.length ?? 0).toLocaleString("en-US")} / 2,000 characters` : `${draft.duration} sec`;
+
+  function creditsHelp(event: MouseEvent<HTMLAnchorElement>) {
+    // Open the plans dialog in place; a modified click still opens /pricing.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (showPlans()) event.preventDefault();
+  }
 
   function change(next: Partial<Draft>) {
     const updated = { ...draft, ...next };
@@ -86,6 +96,13 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
             </svg>
           </em>
         </h1>
+        <p>Get a narrated vertical video with captions and diagrams, ready for Shorts, Reels and TikTok.</p>
+        <ul className={ui.features} aria-label="What you get">
+          <li><RectangleVertical size={15} aria-hidden="true" />9:16 vertical</li>
+          <li><AudioLines size={15} aria-hidden="true" />Narration</li>
+          <li><Captions size={15} aria-hidden="true" />Captions</li>
+          <li><Shapes size={15} aria-hidden="true" />Diagrams</li>
+        </ul>
       </header>
 
       <form
@@ -116,7 +133,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
           rows={useNotes ? 6 : 3}
           aria-label={useNotes ? "Narration script" : "Your question"}
           enterKeyHint={useNotes ? "enter" : "go"}
-          aria-describedby={requestError ? "export-pricing" : "creation-hint export-pricing"}
+          aria-describedby={requestError ? undefined : "creation-hint"}
           aria-invalid={Boolean(issue && !titleError)}
           readOnly={pending}
           placeholder={
@@ -197,19 +214,29 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
             )}
             {useNotes ? "Ask a question" : "Use my script"}
           </button>
+          {/* Only a missing or invalid prompt looks disabled. With too few credits,
+              a ready prompt gets the full-contrast "View plans" action. */}
           {!retryAvailable && (
-            <IdeaButton label="Make video" pending={pending} disabled={!valid || generation === undefined} getCredits={getCredits} />
+            <IdeaButton
+              label="Make video"
+              pending={pending}
+              disabled={!valid || generation === undefined}
+              getCredits={valid ? getCredits : undefined}
+            />
           )}
         </div>
       </form>
       {requestError}
       <div className={styles.hint}>
-        <div hidden={!!requestError} id="creation-hint" data-invalid={!!issue}>
+        <div hidden={!!requestError} id="creation-hint" className={ui.hint} data-invalid={!!issue}>
           {!issue && (
             <span>
-              {useNotes ? `${draft.notes?.length} / 2,000 characters` : `${draft.duration} sec target`}
-              {" · "}{captionName(draft.captionStyle)} follow the script.{" "}
-              {spanish ? "Spanish narration and captions requested." : "English or Spanish narration follows your script."}{" "}
+              {length} · {captionName(draft.captionStyle)}
+              {spanish && " · Spanish narration"}
+              {" · "}{IDEA_COST} credits ({formatCreditUSD(IDEA_COST)}){" · "}
+              <a href="/pricing" className={ui.creditsLink} aria-haspopup="dialog" onClick={creditsHelp}>
+                How credits work
+              </a>
             </span>
           )}
           <span role="status">
@@ -219,13 +246,8 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
                 ? "Includes reading links."
                 : generation === false
                   ? "For custom topics, try your own script."
-                  : "Custom answers may lack sources.")}
+                  : "Custom answers are checked by automated review and link sources when available.")}
           </span>
-        </div>
-        <div className={ui.pricing} id="export-pricing">
-          <span className="sr-only">Each new video or version costs {IDEA_COST} credits. </span>
-          Paid plans unlock MP4 exports for {EXPORT_COST} credits each. Create and export for {total} credits ({formatCreditUSD(total)}).
-          {" "}Text exports cost {TEXT_EXPORT_COST} credit.
         </div>
       </div>
 

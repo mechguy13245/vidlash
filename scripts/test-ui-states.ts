@@ -13,9 +13,81 @@ import { currentPreviewId, videoInputHash } from "@/lib/canvas/store";
 import type { AssetsState, FinalVideo, Script } from "@/lib/canvas/types";
 import { recordVoices, FPS } from "@/lib/lessons/media-speech";
 import { elevenNarration } from "@/lib/media/tts";
-import type { Lesson } from "@/lib/lessons/types";
+import type { Lesson, LessonJob } from "@/lib/lessons/types";
+import { REFUND_NOTE, progressText, refundNote, videoInfo, videoSteps, waitHint } from "@/components/lessons/lesson-info";
+
+// The wait screen lists only the work a video needs and follows both workers' stages.
+function waitingStates() {
+  const job: LessonJob = {
+    id: randomUUID(), prompt: "Why does a cold glass sweat?", duration: 30, captionStyle: "pop",
+    status: "running", stage: "Writing the lesson", progress: 5, createdAt: new Date().toISOString(),
+  };
+  const written: Lesson = {
+    title: "Why a cold glass sweats", mode: "generated", sources: [],
+    scenes: [{ heading: "Humid air", narration: "Water vapour in the air condenses on the cold glass.", visual: "" }],
+  };
+  const states = (value: LessonJob) => videoSteps(value).map((step) => step.state[0]).join("");
+  const labels = (value: LessonJob) => videoSteps(value).map((step) => step.label);
+  assert.deepEqual(labels(job), [
+    "Writing the script", "Checking the script", "Planning scenes", "Recording narration", "Animating scenes", "Saving your video",
+  ]);
+  // Local SQLite worker, then the hosted renderer's own stages, in the order they arrive.
+  for (const [stage, progress, expected] of [
+    ["Writing the lesson", 5, "cuuuuu"], ["Checking a related lesson", 8, "cuuuuu"],
+    ["Writing narration and planning diagrams", 15, "cuuuuu"], ["Using related reading to plan scenes", 15, "cuuuuu"],
+    ["checking script", 20, "dcuuuu"], ["Refining the narration", 22, "dcuuuu"],
+    ["Preparing illustrations", 25, "ddcuuu"], ["Preparing the renderer", 26, "ddcuuu"],
+    ["Recording narration", 30, "dddcuu"], ["Animating scene 4 of 6", 78, "ddddcu"],
+    ["Checking playback", 97, "dddddc"], ["Preparing preview", 98, "dddddc"], ["Saving your video", 99, "dddddc"],
+  ] as const) {
+    const lesson = progress >= 25 ? written : undefined;
+    assert.equal(states({ ...job, stage, progress, lesson }), expected, stage);
+    assert.equal(labels({ ...job, stage, progress, lesson }).length, 6, "the list does not change when the script arrives");
+  }
+  assert.equal(progressText({ ...job, stage: "Animating scene 4 of 6", progress: 78 }), "Animating scene 4 of 6");
+  assert.equal(progressText({ ...job, stage: "Recording narration", progress: 30 }), "Recording narration");
+  assert.equal(progressText({ ...job, stage: "Checking a related lesson", progress: 8 }), "Writing the script");
+  // A stage from a newer or older worker keeps its place from the reported progress.
+  assert.equal(progressText({ ...job, stage: "worker: internal diagnostics", progress: 60, lesson: written }), "Animating scenes");
+  assert.equal(states({ ...job, stage: "worker: internal diagnostics", progress: 1 }), "cuuuuu");
+  // Queued: nothing is marked done or current, and queue messages are unchanged.
+  const queued: LessonJob = { ...job, status: "queued", stage: "Waiting to start", progress: 0 };
+  assert.equal(states(queued), "uuuuuu");
+  assert.equal(progressText(queued), "Queued");
+  assert.equal(progressText({ ...queued, queuePosition: 1 }), "Next in line");
+  assert.equal(progressText({ ...queued, queuePosition: 3 }), "Queued · 2 videos ahead");
+  assert.equal(waitHint(queued), "Usually takes a minute or two once it starts.");
+  assert.equal(waitHint(job), "Usually takes a minute or two.");
+  // A pasted script, an example or a prepared edit never claims the writer ran.
+  for (const mode of ["notes", "sample", "reference", "calculated"] as const) {
+    const prepared = { ...job, stage: "Preparing scenes", lesson: { ...written, mode } };
+    assert.deepEqual(labels(prepared), ["Preparing scenes", "Recording narration", "Animating scenes", "Saving your video"]);
+    assert.equal(states(prepared), "cuuu");
+    assert.equal(states({ ...prepared, stage: "Recording narration", progress: 30 }), "dcuu");
+  }
+  assert.equal(labels({ ...job, lesson: { ...written, mode: "reference", matched: true } }).length, 6);
+  // Caption and visual edits reuse the recorded narration.
+  for (const edit of [{ captionOnly: true }, { visualOnly: true }] as const) {
+    const reuse = { ...job, ...edit, parentId: randomUUID(), lesson: written, stage: "Preparing scenes" };
+    assert.deepEqual(labels(reuse), ["Preparing scenes", "Animating scenes", "Saving your video"]);
+    assert.equal(states({ ...reuse, stage: "Preparing illustrations", progress: 30 }), "cuu");
+    assert.equal(states({ ...reuse, stage: "Animating scene 2 of 5", progress: 60 }), "dcu");
+    assert.equal(states({ ...reuse, stage: "Writing the lesson", progress: 5 }), "cuu");
+  }
+  // Visible metadata has no internal ID.
+  assert.equal(videoInfo({ ...job, seconds: 29.8 }), "30 sec · Pop captions");
+  assert.equal(videoInfo({ ...job, captionStyle: "classic" }), "Target 30 sec · Classic captions");
+  assert(!videoInfo(job).includes(job.id.slice(0, 8)) && !videoInfo(job).includes("#"));
+  // The failure view mentions returned credits only for a refund the store recorded.
+  assert.equal(refundNote({ ...job, status: "failed", refunded: true }), REFUND_NOTE);
+  assert.equal(REFUND_NOTE, "No credits were used for this attempt.");
+  assert.equal(refundNote({ ...job, status: "failed" }), "");
+  assert.equal(refundNote({ ...job, status: "failed", refunded: "true" as unknown as true }), "");
+  assert.equal(refundNote({ ...job, refunded: true }), "");
+}
 
 async function main() {
+  waitingStates();
   const internal = "worker: internal diagnostics";
   assert.equal(lessonMessage(internal, "Retry"), "Retry");
   assert.equal(lessonMessage(lessonIssues.hourly, "Retry"), lessonIssues.hourly);
@@ -128,7 +200,7 @@ async function main() {
     const ready = await recordVoices(lesson, temp, 30);
     assert.equal(ready[0].cacheKey, hash + ".wav");
     assert.equal(fake.mock.callCount(), calls);
-    console.log("PASS creator validation, sanitized errors, retry keys, Studio preview checks and offline voice recording priority");
+    console.log("PASS creator validation, wait steps and refund note, sanitized errors, retry keys, Studio preview checks and offline voice recording priority");
   } finally {
     fake.mock.restore();
     await rm(temp, { recursive: true, force: true });

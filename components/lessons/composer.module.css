@@ -1,4 +1,33 @@
 .headline h1 em { display: inline; }
+.headline p { max-width: 35em; margin-inline: auto; }
+/* What every video includes. Plain items, not chips, so nothing reads as a filter. */
+.features {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 20px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  color: #504942;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -.01em;
+}
+.features li { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.features svg { color: var(--red); }
+
+.hint > span { display: block; }
+.hint > span + span { margin-top: 2px; }
+.creditsLink {
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+.creditsLink:hover { color: var(--red); text-decoration-color: currentColor; }
 
 .actions {
   flex-wrap: wrap;
@@ -17,7 +46,6 @@
 }
 .actions .tool:hover,
 .actions .tool[aria-expanded="true"] { background: var(--faint); color: var(--ink); }
-.pricing { margin-top: 4px; }
 .restore { color: var(--red); font-size: 14px; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
 .panel {
   flex-basis: 100%;
@@ -27,20 +55,64 @@
 }
 .panel fieldset { margin-bottom: 0; }
 
+/*
+ * Example thumbnails use the rendered video's 9:16 layout (1080 × 1920):
+ * a 316 px heading band, the square illustration uncropped, then captions.
+ * Sizes are in container widths so every column width keeps the proportions.
+ */
 .poster {
   position: relative;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  aspect-ratio: 1.25;
+  display: block;
+  aspect-ratio: 9 / 16;
+  container-type: inline-size;
 }
-.poster img { object-fit: cover; }
+.frameHeading {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: 29.26cqw;
+  padding: 3cqw 7cqw 0;
+  color: #fff5dd;
+  font-size: 7.2cqw;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -.01em;
+  text-align: center;
+}
+.frameArt {
+  position: absolute;
+  top: 29.26cqw;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 100cqw;
+  height: 100cqw;
+  overflow: hidden;
+}
+.frameArt img { object-fit: cover; }
+.frameCaption {
+  position: absolute;
+  top: 129.26cqw;
+  inset-inline: 5cqw;
+  padding-top: 7cqw;
+  color: white;
+  font: 400 5.6cqw/1.4 "Archivo Black", "Arial Black", sans-serif;
+  letter-spacing: .03em;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow: 0 .1em #070b14;
+}
+.frameCaption > span { display: block; }
+.frameCaption mark { background: none; color: #ceff58; }
 .play {
   position: absolute;
-  bottom: 9px;
-  left: 9px;
+  bottom: 4cqw;
+  left: 4cqw;
   display: grid;
   place-content: center;
-  width: 32px;
-  height: 32px;
+  width: clamp(28px, 16cqw, 36px);
+  height: clamp(28px, 16cqw, 36px);
   border-radius: 50%;
   background: var(--white);
   color: var(--navy);
@@ -103,6 +175,8 @@ button:is(:hover, :focus-visible) .play { background: var(--red); color: white; 
   .preview header h2 { margin-top: 10px; }
 }
 @media (max-width: 580px) {
+  /* Two even rows instead of three items and a stray fourth. */
+  .features { display: grid; grid-template-columns: repeat(2, max-content); justify-content: center; gap: 6px 22px; margin-top: 14px; }
   .actions { justify-content: space-between; gap: 6px; }
   .actions .tool { font-size: 13px; gap: 5px; padding: 0 5px; }
   .panel { padding-bottom: 10px; }

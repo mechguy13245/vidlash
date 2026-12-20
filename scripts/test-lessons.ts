@@ -1,5 +1,6 @@
 /** Offline integration suite. Run node --conditions=react-server --import tsx scripts/test-lessons.ts */
 import { strict as assert } from "node:assert";
+import { startCost } from "../lib/billing/pricing";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -305,6 +306,10 @@ async function suite(root: string) {
     await expireJobs();
     assert.equal(await store.balance(payer), 30, "abandoned holds must be refunded");
     db.prepare("DELETE FROM starts WHERE owner=?").run(payer);
+    // Only a caption-style-only version gets the lower start price.
+    assert.equal(startCost(true), 5);
+    assert.equal(startCost(false), 30);
+    assert.equal(startCost(undefined), 30);
     console.log("PASS idea billing, interrupted starts, credits on failure, recovery, cancellation and replay");
     const original = request({ captionStyle: "marker" });
     assert.equal(RequestBody.safeParse({ ...original, captionStyle: "invalid" }).success, false);

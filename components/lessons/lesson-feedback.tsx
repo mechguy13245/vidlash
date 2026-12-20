@@ -9,7 +9,8 @@ const choices = {
   helpful: { label: "Helpful", Icon: ThumbsUp },
   unclear: { label: "Unclear", Icon: CircleHelp },
   inaccurate: { label: "Inaccurate", Icon: Flag },
-  "emotionally-inappropriate": { label: "Emotionally inappropriate", Icon: HeartCrack },
+  // The stored value stays "emotionally-inappropriate"; only the wording changed.
+  "emotionally-inappropriate": { label: "Insensitive tone", Icon: HeartCrack },
   "misleading-visuals": { label: "Misleading visuals", Icon: ImageOff },
 } satisfies Record<LessonFeedback, { label: string; Icon: typeof ThumbsUp }>;
 

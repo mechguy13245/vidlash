@@ -60,7 +60,7 @@ async function check(page, mobile) {
   assert.equal(await play.count(), questions.length);
   await fits();
   assert.deepEqual(videos, [], "No preview should download on page load");
-  if (!mobile) await page.getByText(/Custom answers may lack sources/).waitFor();
+  if (!mobile) await page.getByText(/Custom answers are checked by automated review/).waitFor();
 
   for (const [index, prompt] of questions.entries()) {
     const start = videos.length;
@@ -111,7 +111,7 @@ async function check(page, mobile) {
   await page.getByRole("combobox", { name: "Target length" }).selectOption("60");
   await page.getByRole("radio", { name: "Classic" }).check();
   await activate(options);
-  await page.getByText(/60 sec target · Classic captions/).waitFor();
+  await page.getByText(/60 sec · Classic captions/).waitFor();
   await activate(button("Use my script"));
   await page.getByRole("textbox", { name: "Narration script" }).fill("First scene.\n\nSecond scene.");
   await activate(button("Ask a question"));
@@ -123,7 +123,7 @@ async function check(page, mobile) {
   assert.equal(posts[1].duration, 60);
   assert.equal(posts[1].captionStyle, "classic");
   await question.fill("¿Por qué flotan los barcos? Explícalo en español.");
-  await page.getByText(/captions follow the script. Spanish narration and captions requested/).waitFor();
+  await page.getByText(/Classic captions · Spanish narration/).waitFor();
   assert(!(await page.locator("main").innerText()).includes("English narration and captions"));
   await question.fill("A");
   assert(await button("Make video").isDisabled());
