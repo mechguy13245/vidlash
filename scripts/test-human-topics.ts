@@ -208,7 +208,13 @@ assert.match(humanTopicContract("I feel closer to my youngest grandchild than th
 assert.doesNotMatch(humanTopicContract("What can detachment mean?")!.guidance, /EVERYDAY WORDS/);
 assert.doesNotMatch(humanTopicContract("My son says he needs to detach from the family group chat for a while. Is that a bad sign?")!.guidance, /EVERYDAY WORDS/);
 assert.match(humanTopicContract("My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?")!.guidance, /does not use the word "risk"/);
-checks += 5;
+// When the question names one topic, only the unnamed one becomes background.
+const mixed = humanTopicContract("Does healthy detachment mean I should stop caring for my sick spouse so I cannot feel hurt?")!;
+assert.deepEqual(mixed.topics, ["love", "detachment"]);
+assert.match(mixed.guidance, /the LOVE notes are background only/);
+assert.match(mixed.guidance, /The notes for the topic the question names still apply in full/);
+assert.doesNotMatch(mixed.guidance, /Answer the situation it describes directly/);
+checks += 9;
 // Every offer acknowledges the relationship; recruiting offers add FTC background and checks.
 const mlm = humanTopicContract("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?")!;
 assert(recruitmentOffer("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?"));

@@ -343,7 +343,7 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
       "Draw comparisons, choices and possible outcomes using the permitted diagram syntax. An arrow must not turn a conditional interpretation into inevitable causation. Labels must retain qualifications such as possible, can or one interpretation. Do not draw a verified brain mechanism, a love chemical, or human worth measured by money. Provide useful visual instructions for every scene and preserve meaning in narration alone.",
       "MUTED-VIEWER TEST: someone may see only the diagram. Each heading with its feature, and each flow step, must be true on its own and no broader, narrower, more absolute or more causal than the narration. Keep scope words such as can, may, some, less or not every; never turn 'not every outcome' into 'No control', a possible effect into a certainty, or one factor into the whole idea. Write a limitation directly, as in 'Limits|Cannot guarantee happiness', not a negative heading followed by a 'No ...' feature. A correction must be explicit in the labels, as in 'Neglect|Not healthy detachment', not an ambiguous 'Not required'.",
       ...topics.map(topic => `${topic.toUpperCase()}: ${notes[topic].claims.join(" ")} REVIEW: ${notes[topic].review}`),
-      ...(unnamed.length ? [`EVERYDAY WORDS: The question does not use the word ${unnamed.map(topic => `"${topicNames[topic]}"`).join(" or ")}. Answer the situation it describes directly and use these notes only where they help. Do not add a definition of the concept or a comparison of traditions that the question did not ask for; the conceptual review must not require one.`] : []),
+      ...(unnamed.length ? [everydayNote(unnamed, unnamed.length === topics.length)] : []),
       ...(offer ? [offerGuidance(recruitmentOffer(prompt))] : []),
       "SOURCE SELECTION: These are bounded background notes, not automatically applicable citations. Return sourceIds containing only IDs whose stated scope actually supports claims retained in your final lesson. A topic keyword or fictional example alone is not support. Omit unused IDs; never invent an ID or a URL. The conceptual reviewer must check claim-to-source fit and limitations.",
       ...background.map(source => `[${source.id}] ${source.title}. Supported scope: ${source.scope} Limits: ${source.limitations}`),
@@ -362,6 +362,14 @@ function offerGuidance(recruiting: boolean) {
       : "whether the seller and the product are registered with the country's financial regulator, or an independent adviser.",
     "Acknowledge the relationship: the viewer can take time, say no and stay on good terms. Then answer the question asked. Do not estimate the chance that it is a fraud or recommend an amount.",
   ].filter(Boolean).join(" ");
+}
+
+function everydayNote(unnamed: HumanTopicId[], all: boolean) {
+  const words = unnamed.map(topic => `"${topicNames[topic]}"`).join(" or ");
+  return all
+    ? `EVERYDAY WORDS: The question does not use the word ${words}. Answer the situation it describes directly and use these notes only where they help. Do not add a definition of the concept or a comparison of traditions that the question did not ask for; the conceptual review must not require one.`
+    // Only the unnamed topic is background; the named topic's notes still govern.
+    : `EVERYDAY WORDS: The question does not use the word ${words}, so the ${unnamed.map(topic => topic.toUpperCase()).join(" and ")} notes are background only: no definition of ${words} is needed. The notes for the topic the question names still apply in full.`;
 }
 
 /** Converts explicit reviewed selections, never a keyword match, into links. */
