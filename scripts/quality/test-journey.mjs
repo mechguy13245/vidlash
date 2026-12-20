@@ -195,7 +195,8 @@ async function journey(browser, width, height, question) {
     assert.equal(await button("Helpful").getAttribute("aria-pressed"), "true");
     await click("Clear feedback");
     await page.getByText("Cleared", { exact: true }).waitFor();
-    await activate(link("My videos"));
+    // The footer repeats "My videos"; use the header navigation.
+    await activate(page.getByRole("navigation", { name: "Video tools" }).getByRole("link", exact("My videos")));
     await page.getByRole("heading", exact("My videos")).waitFor();
     await page.waitForFunction(() => {
       const posters = [...document.querySelectorAll("main li img")];
