@@ -51,6 +51,38 @@
 - **Sharing.** No share link or direct posting.
 - **Speech pace.** 30-second scripts often need fast system-voice rates; test comprehension at default and 0.75× in the pilot.
 
+## Implemented (20 December 2026)
+
+Every finding above was changed on `research/educational-shorts`. Owner decisions: keep $99 / $499 / $999, and charge 5 credits instead of 30 for a caption-style-only version. All other prices are unchanged.
+
+| # | Change | Commit |
+| --- | --- | --- |
+| C1 | Relationship endings and "it hurts…" questions use the human-topic path, as do other everyday phrasings without the topic word, such as "loved", "so attached to my things" and "take chances". Failures without numbers say "Couldn’t write an answer that passed review." | `1ab30d7`, `9179a13`, `ebefdab`, `0e04231` |
+| C2 | "No credits were used for this attempt" appears only when the store recorded the refund of that job's own charge. The plans dialog and pricing page add "Failed ideas are refunded automatically." | `9e8d730`, `2e82541` |
+| C3 | Diagrams number only real steps, so no stray "02". Other nodes get a matching icon or a neutral mark, including 14 human-topic icons. Custom videos still use diagrams; the examples use illustrations. | `80af751` |
+| C4 | Human-topic scripts open with a recognizable moment or question. Yes/no premises get a plain "No" first. | `e2d0a4c` |
+| C5 | Open Graph and X cards, a 1200 × 630 share image, an apple touch icon and a manifest. | `9e8d730` |
+| H1 | A one-line promise (vertical narrated video for Shorts, Reels and TikTok) and a "what you get" strip. | `9e8d730` |
+| H2 | One cost line with "How credits work". The review line now reads "Custom answers are checked by automated review and link sources when available." | `9e8d730` |
+| H3 | The wait screen shows six steps (script, checks, scenes, narration, animation, saving), a 9:16 shimmer frame and a hedged time hint. It also says "You can leave this page" and honors reduced motion. | `9e8d730` |
+| H4 | With a valid prompt and no credits, the button is a full-contrast "View plans". Only an empty or invalid prompt looks disabled. Phones show "0 credits". | `9e8d730` |
+| H5 | A public `/pricing` page built from the same price list, added to the sitemap. | `9e8d730` |
+| H6 | A question about a message, letter, card, post or voice note that VidLash cannot see gets the material message, including "I pasted it below" with nothing below. The message now names attachments, images and voice notes. | `e2d0a4c`, `8dd77dd`, `ebefdab` |
+| H7 | Authoring guidance now asks for options rather than a single prescription, and says circumstances decide, not age. It also asks for acknowledged feelings, varied genders and backgrounds, and warm plain wording. These were re-checked with Bedrock; see [round 3](human-topics-implementation.md#round-3-20-december-2026). | `e2d0a4c` |
+| M1 | No internal IDs on visible metadata lines. | `9e8d730` |
+| M2 | "AI-written — review before sharing", with the reading link. | `9e8d730` |
+| M3 | "Saved for 7 days — download to keep a copy" on finished videos and in My videos, not on the wait screen. | `9e8d730` |
+| M4 | Advanced Studio uses "video" throughout, the same title format, an internal-link icon and matching buttons. | `2437d5b` |
+| M5 | Pop and Marker pages keep a steady size and break only where the meaning survives (see [captions](captions.md)). | `80af751`, `2e82541` |
+| M6 | Vertical 9:16 example thumbnails that match each video's first frame. | `9e8d730` |
+| M7 | The watermarked preview is 720 × 1280. Hosted renders need the new cloud runner snapshot, which passed acceptance. | `80af751` |
+| M8 | 404 and error headings match the rest of the product. | `9e8d730` |
+| M9 | A minimal footer that links only to existing pages. | `9e8d730` |
+
+Checks: the full `npm test`, the release and render suites, lint and TypeScript all passed. So did the browser checks for watch, home, crawlers, Studio and the full journey at desktop and phone widths. A second persona walkthrough was also completed. It covered the new home page, the wait steps, a library match, the plans dialog, MP4 and WebVTT downloads, a 60-second Stoicism video and a 5-credit Classic version. A scene-change request was covered by automated tests only.
+
+Still open for the owner: free export, retention beyond 7 days, share links, a voice better than eSpeak, a comprehension test of speech pace, and a lower-priced creator tier if pricing changes later. Illustrated custom scenes like the examples would need image generation. The app's optional fal.ai image path is not used in production, which draws diagrams.
+
 ## What worked
 
 Clear single input; well-designed caption style previews; clean, honest plans modal; fast example playback; transcript with per-scene play/edit; playback speed and transcript size controls; refunds on failure; friendly 404 actions; mobile layouts without overflow.

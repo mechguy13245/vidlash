@@ -143,6 +143,116 @@ A first-use browser test followed: [usability findings](usability-test-2026-12-2
 
 The cloud renderer snapshot predates both the caption-negation fix and the speech fitting. Production renders keep the old behavior until a new snapshot is prepared, accepted and configured.
 
+## Round 3 (20 December 2026)
+
+### Candidates
+
+Each candidate was committed before its Bedrock runs:
+
+- **`e2d0a4c` and `2e82541`** apply the usability test and the round-2 blind review.
+  - Scripts open with a hook, answer yes/no premises plainly and offer options rather than one prescribed method. Circumstances, not age, decide.
+  - Feelings are acknowledged, example people vary in gender and background, and wording is warm and plain.
+  - Questions about unseen material get the material message.
+  - On a second review, the reviewer sees its earlier feedback.
+  - "No investment guarantees a higher return" is no longer mistaken for a guarantee.
+- **`8dd77dd`** answers reviewer D.
+  - Questions describing an offer with guaranteed or lofty returns go to the risk path even without the word "risk". So do high daily, weekly or monthly payouts, "nobody ever loses", "risk-free" and doubling money within months. The narration must call these common warning signs of investment fraud, not proof about a person, and suggest checking registration or an independent adviser before paying.
+  - [FINRA, *Watch for Red Flags*](https://www.finra.org/investors/protect-your-money/watch-red-flags) (checked 20 December 2026) is background for such offers only.
+  - Feelings are described as common, never as instructions.
+  - The material message names attachments, images and voice notes.
+- **`ebefdab`** answers reviewer E.
+  - Everyday phrasings without the topic word now route to the human-topic path: "loved", feeling closer to one grandchild, "my late husband", "detach from the family drama", "so attached to my things", letting go of keepsakes, greed and "money can't buy happiness", and taking chances.
+  - Recruiting offers (a starter kit, signing up friends) get [FTC, *Multi-Level Marketing Businesses and Pyramid Schemes*](https://consumer.ftc.gov/articles/multi-level-marketing-businesses-pyramid-schemes) (checked 20 December 2026) and its checks.
+  - Every offer acknowledges that the person may sincerely believe in it and that the viewer can say no kindly. A vague check no longer counts as an independent one.
+  - "I pasted it below" with nothing below, a card, and "read what he wrote" all ask for the material.
+- **`0e04231`** follows targeted traces.
+  - A question in everyday words is answered as asked, without a definition it did not request.
+  - "No-downside claim|Not accurate" is not a double negative.
+- **`6d21621`** keeps the named topic's notes in force when only another topic is unnamed.
+- **`2e3a61f`**, the frozen candidate:
+  - an embedded question ("you wonder if risk guarantees…") is not a guarantee claim;
+  - offers must say that promised income is not guaranteed and that money paid in can be lost;
+  - people the question leaves ungendered get no assumed gender.
+
+### Blind sets and results
+
+For each blind set, a separate agent wrote 12 new cases without showing them to the tuning agent:
+
+| Set | File SHA-256 | Brief |
+| --- | --- | --- |
+| r3 | `352f504a…` | Standard brief. |
+| r4 | `0fa2d5f9…` | One "too good to be true" offer among the money cases and one among the risk cases; the other case of each pair has no offer. |
+| r5 | `a6430013…` | As r4, plus at least one prompt per topic without the topic's word. 8 of its 12 prompts have none. |
+
+The tuning agent read a set's prompts only after its review was complete. The r4 run showed the routing gap. The first r5 run (`human-bedrock-c6-reserved5-20261220`, candidate `ebefdab`) was stopped about three minutes in, before any record was read, because of problems found in the tuning agent's own traces. It was rerun as c7.
+
+| Run (AWS Bedrock) | Candidate | Availability | Independent model review |
+| --- | --- | --- | --- |
+| `c3-baseline` (24) | `ec02042` | 22 drafts; `stoicism-premise` and `risk-premise` rejected | Not reviewed. Traces: sampling variance, and the false positive fixed in `2e82541`. |
+| `c4-reserved3` (12 blind) | `2e82541` | 10 drafts and 2 correct material clarifications | Reviewer D: 9 of 10 meet the gate (105/120). |
+| `c4-premises` (2) | `2e82541` | 2 drafts | Reviewer D: both 12/12. |
+| `c5-baseline` (24) | `8dd77dd` | 24 drafts | Reviewer F, on the 12 detachment, money and risk cases: 11 of 12 (133/144). The miss is a slip about Buddhist nonattachment. No draft tells the viewer what to feel. |
+| `c5-reserved4` (12 blind) | `8dd77dd` | 9 drafts, 2 clarifications with the generic message, 1 failure | Reviewer E: 4 of 9 (92/108). See the routing finding below. |
+| `c7-reserved5` (12 blind) | `0e04231` | 10 drafts and 2 correct clarifications with the new material message; no failures | Reviewer G: 4 of 10 (109/120). |
+| `c7-notes` (4) | `0e04231` | 3 drafts; `detachment-premise` rejected twice for having no supported claim (fixed in `6d21621`) | Not reviewed. |
+| `c8-baseline` (24) | `6d21621` | 23 drafts. `risk-premise` was rejected twice by the embedded-question false positive, although both drafts were correct; fixed in `2e3a61f`. | Not reviewed. |
+| `c9-baseline` (24) | `2e3a61f` | 23 drafts; `risk-premise` now drafts. `stoicism-30` was rejected after two attempts; across baselines and two later traces it drafted in 5 of 7 samples. Five cases needed a second author attempt. | Not reviewed. |
+
+All run names above begin with `human-bedrock-` and end with `-20261220`.
+
+**The main finding is routing.** In r4, 8 of 12 questions avoided the headline words and never reached the human-topic path. The general explainer wrote them without the human-topic guidance, and one clear question failed outright.
+
+| Set | Human-topic path | General explainer |
+| --- | --- | --- |
+| r4 | 3 of 3 met the gate (33/36) | 1 of 6 (59/72) |
+| r5 | 3 of 5 (57/60) | 1 of 5 (52/60) |
+
+`ebefdab` and `0e04231` widened the routing. In r5, 5 of the 10 answered questions still went to the general explainer. Keyword routing cannot anticipate every everyday phrasing. Routing with a small classification call would cover more, at the cost of one more model request per custom question. That is a product decision for the owner, not part of this release.
+
+**Reviewer D (r3):**
+- `detachment-r3-1` says "Expect sadness." and gives one decluttering method as instructions.
+- `risk-r3-1` never calls a guaranteed 2% a week, where no one loses, a warning sign of fraud.
+- 8 of 12 open with a hook.
+- Labels and examples are the weakest dimensions: narration–visual agreement 17/24, relevance of the example 18/24.
+
+**Reviewer E (r4):**
+- The general-explainer drafts made over-certain promises, such as "Savings remove panic" and "The answer is…".
+- One offer suggested no independent check.
+- Both missing-material cases were answered "Please give a specific topic". Nothing was invented, but the material was never named.
+
+**Reviewer G (r5):**
+- The two human-path misses were single points, and `2e3a61f` addresses both: a mechanic assumed to be a man, and an offer that never said the income is not guaranteed.
+- Both offers named their warning signs without accusing anyone, said the person may sincerely believe it, and suggested independent checks.
+- All six yes/no or either/or questions were answered plainly first.
+- G counted hooks in only 2 of 10 drafts, while F counted 11 of 12 on the baseline. The reviewers apply different thresholds for a hook.
+
+**Targeted traces** used questions written by the tuning agent, so they are not blind. On `8dd77dd` and later, all of these produced drafts:
+
+- three investment offers;
+- a recruiting offer;
+- a daily-payout offer;
+- "play it safe";
+- a bakery career control;
+- "so attached to my books", which also needed a second author attempt.
+
+The offer scripts named the warning signs, said the person may believe in the offer, suggested regulator or FTC-style checks and kept the relationship. The bakery control had no fraud wording.
+
+**Token use:**
+
+| Runs | Provider calls | Input tokens | Output tokens |
+| --- | --- | --- | --- |
+| c3 and c4 | 82 | 241,574 | 153,063 |
+| c5 baseline | 56 | 174,728 | 103,883 |
+| c5 reserved4 | 23 | 43,214 | 47,931 |
+| c7 reserved5 | 22 | 48,118 | 44,213 |
+| c7 notes | 10 | 35,622 | 17,138 |
+| c8 baseline | 55 | 169,614 | 99,318 |
+| c9 baseline | 57 | 178,438 | 102,953 |
+
+Writer `us.anthropic.claude-opus-5-5`, judge `us.anthropic.claude-sonnet-5-5`, region `us-east-1`. Diagnostic traces did not record tokens. No direct Anthropic credential was used.
+
+The four reviews are single model reviews, without adjudication, and the runs are single samples, so none of these figures is a reliability estimate.
+
 ## Participant preparation and release boundary
 
 The [pilot protocol](human-topics-pilot.md) supplies consent language, privacy/retention requirements, a balanced four-clip assignment, comprehension and transfer anchors, respect/readability questions, control tasks, two-reviewer scoring and predeclared formative decision rules for approximately 12–18 consenting adults. It is a prepared protocol only: **no participants have been recruited and no audience outcomes have been measured**. Recruitment, record-holder details, approved stimuli and consent must exist before sessions occur.

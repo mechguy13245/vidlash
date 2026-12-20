@@ -16,7 +16,14 @@ A new lesson records each scene, then estimates phrase boundaries using the dura
 
 The [caption renderer](../../lib/lessons/captions.ts) passes each phrase separately to [Remotion’s createTikTokStyleCaptions](https://www.remotion.dev/docs/captions/create-tiktok-style-captions). Leading spaces separate words. The grouping windows are 1.1 seconds for Pop and 1.35 seconds for Marker. A word can extend past that window. A short final word can move back into the previous group or take a neighbor with it. If a split would show a group for less than 0.8 seconds or above 22 characters a second, the renderer keeps the whole phrase together. Those thresholds are product checks. Classic always keeps the source phrase intact. Each page ends at the frame where the next one begins.
 
-A negation or hedge (such as "not", "can", "may" or "without") always keeps its next two words on the same page, so "does not" never ends a page and "not" never loses what it governs. The rest of a protected clause may continue on a new page only before a small set of safe breaks: a preposition, a subordinating word such as "because", "but", a comma followed by "and" and a new subject, or a clause carrying its own negation. Pop and Marker pages longer than 26 and 38 characters are re-split only at those points, which keeps their text size steady instead of shrinking a whole sentence onto three rows. A clause with no safe break stays whole, even if its page is smaller. Words and timestamps are never changed.
+A negation or hedge (such as "not", "can", "may" or "without") always keeps its next two words on the same page. A page never ends on a helper verb such as "does" or "is" when "not" or "never" comes next. A short qualified clause (up to 12 words and 96 characters) stays whole in phrase grouping, in the WebVTT file and in Classic captions. Pop and Marker may move the rest of it to a new page only at a comma that starts an independent clause. That means a comma before one of these:
+
+- "but", "yet", "although", "though", "whereas", "because" or "since"
+- "and" followed by a new subject
+- "and" or "or" when the words that follow have their own negation
+- "or" continuing a list of possibilities under a hedge
+
+A hedge may end its two-word core early at such a comma ("A café can hurt, | since a routine changed"). A comma before a condition, time or limit never starts a page, so "but only after two weeks" and "Do not use this medicine if…" stay together. Pop and Marker pages longer than 26 and 38 characters are re-split only at those points. That keeps the text size steady instead of shrinking a whole sentence onto three rows. A clause with no safe break stays whole, even if its page then has to be smaller. Longer qualified clauses are not held on one page and still need editorial review. Words and timestamps never change.
 
 [Changing only the style](../../lib/lessons/render.ts) copies the original audio stream and WebVTT file. A temporary mono decode supplies audio levels for the estimates. Decoding can change the estimated word boundaries slightly. If only phrase cues are available, the helper estimates relative word durations from text alone.
 
