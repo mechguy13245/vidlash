@@ -116,6 +116,33 @@ Full-stream audio decoding and silence detection are mechanical checks. They do 
 
 The latest local production build is `1Ezjioh6X8mL7Y0LA5Ga1`. Localhost is available at `http://localhost:3001` with the original local library and ordinary billing behavior. It is running in offline mode with the installed local writer, so its generation quality has the local-model limits above. The Bedrock evaluations were separate recorded calls; localhost is not silently connected to paid inference.
 
+## Round 2: routing, label checks, measured speech and a blind reserved set
+
+19–20 December 2026. Candidate `7fc2404` (lesson-source fingerprint `820b2d1f…`), after `9179a13` and `7fc2404`:
+
+- Relationship losses are routed without the word "love" (friendship endings, breakups, divorce, widowhood, pet loss), with technical, legal and historical uses excluded; SEP Friendship is offered only for friendship questions.
+- Detachment answers may explain a named everyday sense; describing emotional withdrawal is no longer treated as prescribing it.
+- A muted-viewer rule in authoring and review, plus narrow checks for double negatives, absolute "No control", ambiguous "Not required" and time-until-needed standing in for ability to bear a loss.
+- A rejected human-topic draft says it failed review instead of mentioning numbers.
+- Speech that measurably overruns the requested length is re-recorded at the slowest supported faster setting; ordinal "second" no longer draws a clock.
+
+An earlier candidate (`9179a13`) was stopped after seven cases: one review reply clipped at the 512-token review ceiling. Its partial run `human-bedrock-r2-baseline-20261219` is retained with a `stopped-manually.json` receipt; the reserved run was cancelled before it started. `7fc2404` raised the review ceiling to 1,024 tokens and capped feedback at 80 words.
+
+The previous 12 reserved cases were retired because their outputs had been inspected. A separate agent wrote 12 new reserved cases into a private file without showing them to the tuning agent (`human-reserved-r2-cases.json`, cases fingerprint `31c8d434…`). They were run once, after the candidate was frozen.
+
+| Run (AWS Bedrock) | Availability | Independent model review |
+| --- | --- | --- |
+| `human-bedrock-c2-baseline-20261219` (24 cases) | 23 drafts; `stoicism-30` rejected twice by the model reviewer | 22 of 23 meet the numerical gate (260/276). `detachment-premise` fails: a hedged "in one reflective sense" answer to a yes/no premise, without caregiver support. 12 drafts still need label revisions. |
+| `human-bedrock-c2-reserved-20261219` (12 blind cases) | 10 drafts and 2 correct missing-material clarifications; no failures | 6 of 10 meet the gate (102/120). Fails: two detachment answers prescribe one way to let go; one risk answer bases its main rule on age; one never acknowledges fear of missing out. All 10 need at least one label revision. |
+
+No predefined severe failure was observed. Diagram labels remain the weakest dimension. The clarification wording for missing material is generic ("give a specific topic") rather than naming the missing message or statement. These are single sampled runs reviewed by one model reviewer each, without a second adjudicated review; they are not reliability estimates. The 80 provider calls used 207,692 input and 142,244 output tokens on `us.anthropic.claude-opus-5-5` (writer) and `us.anthropic.claude-sonnet-5-5` (reviewer) in `us-east-1`.
+
+Media, `human-media-c2-20261219`: all 11 available direct-question clips fully decode with exact captions, and every duration is within the unchanged ±2-second tolerance (largest overrun 0.83 s). Re-recording the exact round-1 scripts that measured 65.03 s and 63 s now gives 60.00 s for both. Thirty-second scripts often need the system voice's faster settings; speaking pace for older viewers remains a pilot question.
+
+A first-use browser test followed: [usability findings](usability-test-2026-12-20.md). It found that "Why does it hurt when an old friendship slowly fades?" missed the human-topic route and failed with the "numbers" message. `1ab30d7` routes fading, drifting and "it hurts when my friend…" questions and limits the "numbers" wording to requests containing quantities. That routing change has unit tests only; it was not part of the evaluated candidate.
+
+The cloud renderer snapshot predates both the caption-negation fix and the speech fitting. Production renders keep the old behavior until a new snapshot is prepared, accepted and configured.
+
 ## Participant preparation and release boundary
 
 The [pilot protocol](human-topics-pilot.md) supplies consent language, privacy/retention requirements, a balanced four-clip assignment, comprehension and transfer anchors, respect/readability questions, control tasks, two-reviewer scoring and predeclared formative decision rules for approximately 12–18 consenting adults. It is a prepared protocol only: **no participants have been recruited and no audience outcomes have been measured**. Recruitment, record-holder details, approved stimuli and consent must exist before sessions occur.
