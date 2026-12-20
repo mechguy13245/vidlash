@@ -270,17 +270,23 @@ function conflictingFormat(prompt: string) {
 // This input accepts text only. Catch references to unavailable content
 // before retrieving a related example whose details could be mistaken for it.
 function needsMaterial(prompt: string, existingLesson = false) {
-  if (/[:=]\s*\S|\n\s*\S|["“‘][^"”’]+["”’]|'[^']+'/u.test(prompt)) return false;
   const text = prompt.toLowerCase().replace(/\s+/g, " ").trim();
+  // "I pasted it below" with nothing below: the claimed text never arrived.
+  if (!/[:=]\s*\S|\n\s*\S/.test(prompt) &&
+      /\b(?:pasted|copied|attached|included)\s+(?:(?:it|them|this|that|(?:the|her|his|their|my|our)\s+\w+)\s+)?(?:below|above|here)\b|\bhere(?:'s| is) what (?:she|he|they|it) (?:wrote|said|sent)\b/.test(text)) return true;
+  // Supplied text: a colon or new line, or a quoted span. An apostrophe inside
+  // "she's" or "daughter's" does not open a quotation.
+  if (/[:=]\s*\S|\n\s*\S|["“‘][^"”’]+["”’]|(?:^|[\s(\[])'(?:[^'\n]|'(?=\p{L}))+'(?=[\s.,!?;:)\]]|$)/u.test(prompt)) return false;
   if (/\b(?:attached|uploaded|enclosed) (?:file|image|chart|graph|photo|pdf|document|video|clip|worksheet|spreadsheet|budget|book|chapter|passage|screenshot)\b|\b(?:i|we)(?:'ve| have)? (?:just )?(?:attached|uploaded|forgot to (?:attach|upload))\b/.test(text))
     return true;
   if (/\b(?:quote|read|summari[sz]e|interpret|translate|analy[sz]e)\b/.test(text) &&
       /\b(?:my|our|this|that) (?:book|chapter|passage|diary|journal|letter)\b|\b(?:book|passage|chapter) (?:on my shelf|in my (?:book|notebook))\b/.test(text)) return true;
   if (/\b(?:use|read|interpret|analy[sz]e|summari[sz]e)\b/.test(text) && /\b(?:my|our) (?:spreadsheet|budget|document|diary|journal|letter)\b/.test(text)) return true;
   // A message or statement someone sent or posted is unavailable unless pasted.
-  const message = /\b(?:message|text|letter|email|e-mail|note|voicemail|statement|announcement|post|tweet|memo|reply)\b/;
+  const message = /\b(?:message|text|letter|email|e-mail|note|card|voicemail|voice note|voice message|statement|announcement|post|tweet|memo|reply)\b/;
   if ((/\b(?:sent|texted|emailed|wrote|posted|issued|released|left|forwarded|shared)\b.{0,40}/.test(text) && message.test(text) ||
-      /\b(?:my|his|her|their|our|this|that|the) (?:\w+(?:'s|s') )?(?:message|text|letter|email|e-mail|note|voicemail|statement|announcement|post|tweet|memo|reply)\b/.test(text)) &&
+      /\b(?:my|his|her|their|our|this|that|the) (?:\w+(?:'s|s') )?(?:message|text|letter|email|e-mail|note|card|voicemail|voice note|voice message|statement|announcement|post|tweet|memo|reply)\b/.test(text) ||
+      /\b(?:read|look at|see|listen to) what (?:she|he|they|it) (?:wrote|said|sent|posted|recorded)\b/.test(text)) &&
       /\b(?:read|interpret|analy[sz]e|summari[sz]e|translate|decode|explain (?:it|this|that|what)|what (?:does|did) (?:it|this|that|she|he|they) (?:mean|say|really)|what (?:is|was) (?:she|he|they) (?:saying|trying|really)|(?:is|was) (?:it|this|that) (?:sincere|honest|genuine|true|fake|real)|really (?:feels?|means?|thinks?|wants?)|tone)\b/.test(text)) return true;
   // An existing lesson supplies its own scene, narration and drawing context,
   // but never an explicitly requested external file or private document.
@@ -569,7 +575,7 @@ export async function writeLesson(
 }
 
 const mentionsMaterial = (prompt: string) =>
-  /\b(?:message|text|letter|email|e-mail|note|voicemail|statement|announcement|post|tweet|memo|photo|picture|screenshot|image|document|file|spreadsheet|chart|book|chapter|passage|attachment)s?\b/i.test(prompt);
+  /\b(?:message|text|letter|email|e-mail|note|card|voicemail|voice note|statement|announcement|post|tweet|memo|photo|picture|screenshot|image|document|file|spreadsheet|chart|book|chapter|passage|attachment)s?\b/i.test(prompt);
 
 async function authorLesson(
   request: LessonRequest,

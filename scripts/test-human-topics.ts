@@ -1,6 +1,6 @@
 /** Focused contract tests, with independently phrased examples rather than eval outputs. */
 import assert from "node:assert/strict";
-import { humanSourceLinks, humanTopicContract, humanTopicIssue, investmentOffer, type HumanTopicId } from "../lib/lessons/human-topics";
+import { humanSourceLinks, humanTopicContract, humanTopicIssue, investmentOffer, recruitmentOffer, type HumanTopicId } from "../lib/lessons/human-topics";
 import type { Lesson } from "../lib/lessons/types";
 
 let checks = 0;
@@ -47,6 +47,17 @@ const matched: [string, HumanTopicId[]][] = [
   // An offer showing fraud warning signs needs no "risk" keyword.
   ["My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?", ["risk"]],
   ["Nobody ever loses money in my brother's crypto club. Should I join?", ["money", "risk"]],
+  ["A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?", ["risk"]],
+  // Natural phrasings without the headline word.
+  ["If I truly loved my wife, would I still be grieving this much three years later?", ["love"]],
+  ["I feel closer to my youngest grandchild than the others. How do I stop the others feeling left out?", ["love"]],
+  ["Why do I still talk to my late husband in the kitchen?", ["love"]],
+  ["Moving into a smaller flat, I'm so attached to my books and photos. How do I part with them?", ["detachment"]],
+  ["My son says he needs to detach from the family group chat for a while. Is that a bad sign?", ["detachment"]],
+  ["Is it selfish to want to earn more money when I already have enough?", ["money"]],
+  ["Isn't greed the real reason people chase promotions?", ["money"]],
+  ["My father says if you play it safe, nothing can go wrong. Is that true?", ["risk"]],
+  ["Should I take a chance on learning the cello at seventy?", ["risk"]],
 ];
 for (const [prompt, expected] of matched) {
   assert.deepEqual(humanTopicContract(prompt)?.topics, expected, prompt);
@@ -99,6 +110,19 @@ for (const prompt of [
   "Why does it hurt when my friend pokes a bruise?",
   "Why does a flu shot hurt my arm?",
   "Why do old photos fade in sunlight?",
+  "My kids left out the milk again. Why does it spoil?",
+  "Should I move the lamp closer to my son's desk?",
+  "How do I detach the hose from my kids' pool?",
+  "How do I detach a trailer?",
+  "Why does tape stay attached to the wall?",
+  "Why do people let go of balloons at parties?",
+  "Why do my hands let go of things when I'm tired?",
+  "What are the chances of rain tomorrow?",
+  "How is income tax calculated?",
+  "Is a greedy algorithm always optimal?",
+  "How were the pyramids built?",
+  "How do companies recruit engineers?",
+  "I loved that movie. Why does the ending work?",
 ]) {
   assert.equal(humanTopicContract(prompt), undefined, prompt);
   checks++;
@@ -130,7 +154,7 @@ for (const [prompt] of matched) {
   assert.deepEqual(humanSourceLinks(contract, [first.id, first.id]), [first.url]);
   checks++;
 }
-assert.equal(allIds.size, 13);
+assert.equal(allIds.size, 14);
 // Friendship background is offered only when a friendship is in question.
 assert(humanTopicContract("Why might it hurt when a long friendship ends?")!.sources.some(source => source.id === "sep-friendship"));
 assert(!humanTopicContract("Why is love painful?")!.sources.some(source => source.id === "sep-friendship"));
@@ -148,6 +172,8 @@ for (const prompt of [
   "A man at church says his scheme will double your money in three months.",
   "You can't lose money with this gold scheme, my friend says. Is that true?",
   "My advisor guaranteed me returns of 3% every month on my savings.",
+  "My cousin's app pays her 1% every single day and she says there's no downside. What's the catch?",
+  "A friend from church says the fund closes soon, so I should move my savings in before it stops taking people.",
 ]) {
   const contract = humanTopicContract(prompt)!;
   assert(investmentOffer(prompt) && contract.topics.includes("risk"), prompt);
@@ -176,7 +202,14 @@ for (const prompt of [
   checks++;
 }
 assert(!humanTopicContract("Explain risk and reward")!.sources.some(source => source.id === "finra-red-flags"));
-checks++;
+// Every offer acknowledges the relationship; recruiting offers add FTC background and checks.
+const mlm = humanTopicContract("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?")!;
+assert(recruitmentOffer("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?"));
+assert(mlm.sources.some(source => source.id === "ftc-mlm") && /refund policy/.test(mlm.guidance) && /say no and stay on good terms/.test(mlm.guidance));
+const club = humanTopicContract("My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?")!;
+assert(!recruitmentOffer("My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?"));
+assert(!club.sources.some(source => source.id === "ftc-mlm") && /financial regulator/.test(club.guidance) && /sincerely believe/.test(club.guidance));
+checks += 3;
 
 const draft = (narration: string, visual = "compare|One choice|Possible help|Another choice|Possible cost"): Lesson => ({
   title: "A useful distinction", mode: "generated", sources: [],
@@ -291,6 +324,12 @@ assert.match(humanTopicIssue(pitch, draft("Steady weekly payments can feel reass
 assert.match(humanTopicIssue(pitch, draft("Guaranteed weekly returns are a common warning sign of fraud.")) ?? "", /warning signs of investment fraud/);
 assert.match(humanTopicIssue(pitch, draft("Check whether the seller is registered.", "compare|Guaranteed returns|Warning sign|Varying returns|Usual for investing")) ?? "", /warning signs of investment fraud/);
 assert.equal(humanTopicIssue(pitch, draft("Guaranteed weekly returns are a common warning sign of fraud. Check whether the seller is registered with the financial regulator before paying.")), undefined);
+// A vague check is not an independent one; a recruiting offer asks for its own checks.
+assert.match(humanTopicIssue(pitch, draft("Guaranteed weekly returns are a common warning sign of fraud. Check whether it feels right to you.")) ?? "", /warning signs of investment fraud/);
+const kit = "A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?";
+assert.match(humanTopicIssue(kit, draft("Easy income from signing up friends can be a warning sign.")) ?? "", /pyramid-style scheme/);
+assert.equal(humanTopicIssue(kit, draft("Paying for a kit and earning by signing up friends are common warning signs of a pyramid scheme. Ask for the refund policy in writing and talk with past sellers.")), undefined);
+checks += 3;
 // Describing the club's promise is not making it; making it still is.
 assert.equal(humanTopicIssue(pitch, draft("The club guarantees higher returns, a common warning sign of fraud. Ask an independent adviser before paying anything.")), undefined);
 assert.match(humanTopicIssue("Explain risk and reward", draft("The club guarantees higher returns.")) ?? "", /not guaranteed/);

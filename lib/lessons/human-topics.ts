@@ -97,6 +97,13 @@ const sources = {
     scope: "Common warning signs of investment fraud include guarantees or promises of lofty returns, returns that rise consistently month after month, unsolicited offers, requests for secrecy, unregistered products or sellers and pressure to decide immediately. Research the seller and the product, including registration, before investing.",
     limitations: "Warning signs, not proof that a particular offer or person is fraudulent. United States investor education; registration checks differ by country. Not personal investment advice.",
   },
+  "ftc-mlm": {
+    title: "Federal Trade Commission: Multi-Level Marketing Businesses and Pyramid Schemes",
+    url: "https://consumer.ftc.gov/articles/multi-level-marketing-businesses-pyramid-schemes",
+    checked: "2026-12-20",
+    scope: "Warning signs include extravagant promises about earning potential, emphasis on recruiting new distributors as the real way to make money, pressure to join and having to buy products before being paid. Before joining: get the refund policy in writing, search the company's name with words such as review or complaint, talk with current and past distributors, and have an unaffiliated accountant or lawyer check whether the company can back up its income claims.",
+    limitations: "Warning signs, not proof that a particular company or person is running a pyramid scheme. United States consumer guidance. Not personal financial or legal advice.",
+  },
 } satisfies Record<string, Omit<HumanTopicSource, "id" | "checked"> & { checked?: string }>;
 
 type SourceId = keyof typeof sources;
@@ -213,17 +220,25 @@ function relationshipLoss(text: string) {
 // savings account's modest monthly figure, the finance term "risk-free rate")
 // and consumer guarantees are not such an offer.
 // "Returns" alone is not money: a store can guarantee returns on shoes.
-const offerMoney = /\b(?:invest\w*|trading|traders?|crypto\w*|bitcoin|forex|stocks?|shares?|funds?|portfolios?|schemes?|deposits?|savings|money|cash|profits?|payouts?|dividends?|yields?)\b|\d\s?(?:%|percent)/;
+const offerMoney = /\b(?:invest\w*|trading|traders?|crypto\w*|bitcoin|forex|stocks?|shares?|funds?|portfolios?|schemes?|deposits?|savings|money|cash|profits?|payouts?|dividends?|yields?|income|earn(?:s|ed|ing)?|pension)\b|\d\s?(?:%|percent)|\$\s?\d/;
 const guaranteedReturn = /\bguarantee(?:d|s)?\s+(?:(?:a|an|the|you|them|us|me)\s+)?(?:(?:high|huge|big|lofty|steady|consistent|fixed|double|weekly|daily|monthly)\s+)?(?:returns?|profits?|payouts?|gains?|dividends?)\b|\b(?:returns?|profits?|payouts?|gains?)\s+(?:are|is)\s+guaranteed\b/;
 // "Nobody ever loses" but not "nobody loses their temper".
 const neverLoses = /\b(?:no one|nobody|no investor|no member)\s+(?:has\s+|have\s+)?(?:ever\s+)?(?:lost|loses?|losing)\b(?!\s+(?:their|his|her|its|my|your|our|the)\s+(?!money|savings|deposits?|capital|investments?)\w)|\b(?:can't|cannot|can not|won't|never)\s+lose\b(?=\s*(?:money|a (?:penny|cent|dime|dollar|rupee)\b|[.,!?]|$))/;
 const riskFree = /\brisk[- ]free\b(?!\s+(?:rate|asset|interest|bonds?|treasur\w*|trials?))/;
+// A reported claim of no downside, a sure thing or easy money.
+const claimedSafe = /\b(?:says?|said|claims?|claimed|told (?:me|us|him|her)|promis\w*|swears?|insists?)\b[^.?!]{0,60}\b(?:no downside|no risk|zero risk|can(?:'|no)?t lose|cannot lose|risk[- ]free|sure thing|guaranteed|easy money|(?:could |can |will )?easily (?:make|earn))\b/;
+const easyIncome = /\b(?:easily|guaranteed|passive(?:ly)?)\b[^.?!]{0,20}\b(?:make|earn)\b[^.?!]{0,20}\$\s?\d/;
+// Pressure to join before a deadline, or a question whether it is genuine.
+const urgency = /\bbefore (?:they|it|the \w+) (?:stops?|closes?|fills? up|ends?|runs? out)\b|\bget in (?:early|now|before)\b|\b(?:limited|last) (?:spots?|chance|places)\b|\bact (?:now|fast|quickly)\b/;
+const legitimacy = /\b(?:legit(?:imate)?|a scam|scam(?:my)?|too good to be true|what(?:'s| is) the catch)\b/;
+// Paying for a kit or inventory to start, or earning by signing up others.
+const recruitment = /\b(?:starter kits?|(?:buy|pay for|purchase)\s+(?:the\s+|a\s+)?(?:\$\s?[\d,]+\s+)?(?:starter\s+)?(?:kit|package|inventory|bundle)|sign(?:s|ing)?\s+(?:up|on)\s+(?:a few\s+|some\s+|your\s+|my\s+|more\s+)?(?:friends|people|others|family|members|recruits)|recruit(?:s|ed|ing|ment)?|downlines?|pyramid)\b/;
 // Doubling within days, weeks or months, not "stocks double your money every seven years".
 const doubleMoney = /\bdoubl(?:e|es|ed|ing)\s+(?:your|my|their|our|his|her|the)\s+(?:money|savings|investments?|deposits?)\s+(?:(?:in|within)\s+(?:(?:a|one|two|three|four|five|six|\d+)\s+)?(?:days?|weeks?|months?)|overnight)\b/;
 // A rate offered as a return, as in "pays 2% a week" or "1% daily returns".
 // A loan's or card's charge ("charges 2% monthly interest") is not an offer.
 const offeredRate = [
-  /\b(?:pays?|paying|paid|earn(?:s|ed|ing)?|returns?|profits?|makes?|making|gives?|giving|yields?|gains?|grows?|growing|promis(?:e|es|ed|ing)|offer(?:s|ed|ing)?|guarantee(?:s|d|ing)?)\b[^.?!]{0,40}?(\d+(?:\.\d+)?)\s?(?:%|percent)\s*(?:(?:a|per|each|every)\s+(day|week|month)|(daily|weekly|monthly))\b/g,
+  /\b(?:pays?|paying|paid|earn(?:s|ed|ing)?|returns?|profits?|makes?|making|gives?|giving|yields?|gains?|grows?|growing|promis(?:e|es|ed|ing)|offer(?:s|ed|ing)?|guarantee(?:s|d|ing)?)\b[^.?!]{0,40}?(\d+(?:\.\d+)?)\s?(?:%|percent)\s*(?:(?:a|per|each|every)\s+(?:single\s+)?(day|week|month)|(daily|weekly|monthly))\b/g,
   /(\d+(?:\.\d+)?)\s?(?:%|percent)\s*(?:(?:a|per|each|every)\s+(day|week|month)|(daily|weekly|monthly))\s+(?:returns?|profits?|payouts?|gains?)\b/g,
 ];
 function periodicReturn(text: string) {
@@ -236,24 +251,52 @@ function periodicReturn(text: string) {
 export function investmentOffer(prompt: string) {
   const text = normalize(prompt);
   if (/\b(?:guaranteed (?:basic|minimum) income|universal basic income|money-back|satisfaction guarantee|warrant(?:y|ies)|refunds?)\b/.test(text) || !offerMoney.test(text)) return false;
-  return periodicReturn(text) || guaranteedReturn.test(text) || neverLoses.test(text) || riskFree.test(text) || doubleMoney.test(text);
+  return periodicReturn(text) || guaranteedReturn.test(text) || neverLoses.test(text) || riskFree.test(text) || doubleMoney.test(text) ||
+    claimedSafe.test(text) || easyIncome.test(text) || recruitment.test(text) || urgency.test(text) || legitimacy.test(text);
 }
+/** An offer whose income depends on buying in or signing up others. */
+export function recruitmentOffer(prompt: string) {
+  const text = normalize(prompt);
+  return investmentOffer(prompt) && (recruitment.test(text) || (easyIncome.test(text) && /\b(?:sell\w*|products?|distributors?|from home)\b/.test(text)));
+}
+
+// Natural phrasings without the headline words. Each needs its own context so
+// science, engineering and spatial uses stay on their ordinary paths.
+const kin = "(?:grandkids?|grandchild(?:ren)?|grand(?:son|daughter|parent|mother|father)s?|kids?|children|child|sons?|daughters?|siblings?|brothers?|sisters?|parents?|mother|father|mom|dad|stepchild(?:ren)?|stepkids?|in-laws?)";
+const familyFeeling = new RegExp([
+  `\\bfeel(?:s|ing)? (?:closer|distant|unloved|unwanted|ignored|neglected|replaced|left out|like (?:the )?(?:second best|an outsider|a favou?rite))\\b.{0,60}\\b${kin}\\b`,
+  `\\b${kin}\\b.{0,60}\\bfeel(?:s|ing)? (?:closer|distant|unloved|unwanted|ignored|neglected|replaced|left out|like (?:the )?(?:second best|an outsider|a favou?rite))\\b`,
+  `\\b(?:feel(?:s|ing)?|felt|grow(?:s|ing|n)?|grew|get(?:s|ting)?|got|am|i'm|are|is|was|were) (?:much |a lot |so )?closer to (?:one of )?(?:my|our|his|her|their) (?:\\w+ )?${kin}\\b`,
+  `\\b(?:second best|(?:feel(?:s|ing)?|felt|being) left out|play(?:s|ing)? favou?rites|favou?ritism|favou?rite (?:child|kid|grandchild|grandkid|son|daughter|sibling)|jealous\\w*|resent\\w*)\\b.{0,60}\\b${kin}\\b`,
+  `\\b${kin}\\b.{0,60}\\b(?:second best|(?:feel(?:s|ing)?|felt|being) left out|play(?:s|ing)? favou?rites|favou?ritism|jealous\\w*|resent\\w*)\\b`,
+  // A death named through "my late husband" rather than "died".
+  "\\b(?:my|our|her|his|their) late (?:husband|wife|spouse|partner|mother|father|mom|dad|son|daughter|brother|sister|friend)\\b",
+].join("|"));
+// "Detach from the family drama" or "detach myself", not "detach the hose".
+const detachVerb = /\bdetach(?:es|ed|ing)?['"]?\s+(?:(?:myself|yourself|himself|herself|themselves|ourselves|emotionally)\b|from\s+(?:(?:the|my|our|his|her|their|your|this|that|all|a)\s+)?(?:\w+\s+)?(?:family|drama|people|relationships?|outcomes?|work|job|feelings|emotions|situation|conflicts?|toxic|partner|husband|wife|kids|children|parents?|friends?|grief|worr\w*|stress)\b)/;
+const attachedTo = /\b(?:so|too|very|less|more|emotionally|deeply|overly)\s+attached\b|\b(?:stop|stopped|stopping|quit)\s+(?:being|feeling|getting)\s+(?:so\s+|too\s+)?attached\b|\battached to (?:things|stuff|possessions|belongings|objects|memories|the past|people|him|her|them|outcomes?|my (?:things|stuff|possessions|belongings|ex|old))\b/;
+const lettingGo = /\b(?:let(?:ting)? go|part(?:ing)? with)\b/;
+const keepsakes = /\b(?:memor\w*|possessions|belongings|keepsakes|the past|grudges?|attachments?|(?:old|my|his|her|their|our) (?:things|stuff))\b/;
+const moneyValues = /\b(?:greed|greedy|materialis(?:m|tic)|can(?:'|no)?t buy (?:you )?happiness|buys? happiness|buying happiness|want(?:ing)? (?:to (?:earn|make) )?more money|enough money)\b|\b(?:earn|make|earning|making) more\b.{0,40}\b(?:greed\w*|selfish|shallow|happ\w*|enough)\b/;
+const riskTaking = /\b(?:take|taking|took|takes)\s+(?:a\s+|big\s+|bigger\s+|more\s+|any\s+|no\s+|fewer\s+)?(?:chances?|gambles?|leaps?|risks?)\b|\bplay(?:s|ing|ed)? it safe\b|\bnothing (?:can|could|will) go wrong\b|\bsafe bets?\b/;
 
 export function humanTopicContract(prompt: string): HumanTopicContract | undefined {
   if (missingMaterial(prompt)) return;
   const text = normalize(prompt);
   const topics: HumanTopicId[] = [];
-  const incidentalLove = /\b(?:i|we) love\b/.test(text) &&
-    !/\b(?:hurt|pain|relationship|partner|spouse|grief|loss|boundar\w*|control|romantic)\b/.test(text);
+  const incidentalLove = /\b(?:i|we) lov(?:e|ed)\b/.test(text) &&
+    !/\b(?:hurt|pain|relationship|partner|spouse|husband|wife|grief|loss|boundar\w*|control|romantic|died|death|dating)\b/.test(text);
   const technicalLove = /\blove (?:waves?|numbers?)\b|\btennis\b/.test(text);
   if (!technicalLove && !incidentalLove && (
-    /\b(?:love|loving|heartbreak|heartbroken|heartache|grief|griev(?:e|es|ed|ing)|bereave(?:d|ment))\b/.test(text) ||
+    /\b(?:lov(?:e|es|ed|ing)|heartbreak|heartbroken|heartache|grief|griev(?:e|es|ed|ing)|bereave(?:d|ment))\b/.test(text) ||
     /\bmiss(?:ing)? (?:a |my |your |one's )?(?:spouse|partner|friend|parent|child)\b/.test(text) ||
-    relationshipLoss(text)
+    relationshipLoss(text) || familyFeeling.test(text)
   )) topics.push("love");
   const nonReflectiveDetachment = /\b(?:electron|retina|retinal|adhesive|surface tension|rocket|capsule|satellite|mechanical|weld|bolt|iceberg|molecule|cell|military|army|naval|navy|troops?|soldiers?|armed forces|air force|battalion|platoon|regiment|garrison)\b/.test(text);
-  if (/\b(?:detachment|non[- ]?attachment)\b/.test(text) &&
-    (!nonReflectiveDetachment || /\b(?:emotional|buddhis\w*|spiritual|feelings?)\b/.test(text))) topics.push("detachment");
+  if ((/\b(?:detachment|non[- ]?attachment)\b/.test(text) &&
+    (!nonReflectiveDetachment || /\b(?:emotional|buddhis\w*|spiritual|feelings?)\b/.test(text))) ||
+    (!nonReflectiveDetachment && (detachVerb.test(text) || attachedTo.test(text) ||
+      (lettingGo.test(text) && keepsakes.test(text))))) topics.push("detachment");
   if (/\bstoic(?:ism|s)?\b/.test(text)) topics.push("stoicism");
   if (/\bcynic(?:ism|s|al)?\b/.test(text) ||
     (/\bs[ck]epti(?:cism|cal)\b/.test(text) && /\b(?:motives?|neighbor|neighbour|friend|charit\w*|trust)\b/.test(text))) topics.push("cynicism");
@@ -263,10 +306,11 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
   const moneyCalculation = /\b(?:calculate|subtract|multiply|divide|how much (?:money|change)|what (?:is|are) the (?:total|cost|price))\b/.test(text) &&
     /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|dollars?|pounds?|rupees?)\b/.test(text);
   if (!moneyMechanism && !currencyManufacture && !moneyCalculation &&
-    /\b(?:money|wealth|poverty|financial (?:well[- ]?being|security|freedom)|poor people|rich people|people (?:in poverty|with little money))\b/.test(text)) topics.push("money");
+    (/\b(?:money|wealth|poverty|financial (?:well[- ]?being|security|freedom)|poor people|rich people|people (?:in poverty|with little money))\b/.test(text) ||
+      (moneyValues.test(text) && !/\bgreedy (?:algorithms?|approach|method|search|strateg(?:y|ies)|heuristics?|choice)\b/.test(text)))) topics.push("money");
   const technicalRisk = /\b(?:cyber|encryption|algorithm|epidemiolog\w*|infection|medical|engineering|reactor|earthquake)\b/.test(text);
   const offer = investmentOffer(prompt);
-  if (offer || (!technicalRisk && (/\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
+  if (offer || (!technicalRisk && (riskTaking.test(text) || /\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
     (/\brisk(?:s|y|ier|iest|iness)?\b/.test(text) && /\b(?:invest\w*|financ\w*|returns?|rewards?|portfolios?|stocks?|shares?|funds?|retirement|savings|gambl\w*|bets?|choices?|decisions?|careers?|jobs?|hobb(?:y|ies)|community|neighbo\w*|afford|willing|capacity)\b/.test(text))))) topics.push("risk");
   if (!topics.length) return;
   const selected = [...new Set([
@@ -274,6 +318,7 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
     // Friendship background is offered only when a friendship is in question.
     ...(topics.includes("love") && /\bfriend(?:s|ship|ships)?\b/.test(text) ? ["sep-friendship" as const] : []),
     ...(offer ? ["finra-red-flags" as const] : []),
+    ...(offer && recruitmentOffer(prompt) ? ["ftc-mlm" as const] : []),
   ])];
   const background = selected.map(id => ({ id, checked, ...sources[id] }));
   return {
@@ -285,11 +330,24 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
       "Draw comparisons, choices and possible outcomes using the permitted diagram syntax. An arrow must not turn a conditional interpretation into inevitable causation. Labels must retain qualifications such as possible, can or one interpretation. Do not draw a verified brain mechanism, a love chemical, or human worth measured by money. Provide useful visual instructions for every scene and preserve meaning in narration alone.",
       "MUTED-VIEWER TEST: someone may see only the diagram. Each heading with its feature, and each flow step, must be true on its own and no broader, narrower, more absolute or more causal than the narration. Keep scope words such as can, may, some, less or not every; never turn 'not every outcome' into 'No control', a possible effect into a certainty, or one factor into the whole idea. Write a limitation directly, as in 'Limits|Cannot guarantee happiness', not a negative heading followed by a 'No ...' feature. A correction must be explicit in the labels, as in 'Neglect|Not healthy detachment', not an ambiguous 'Not required'.",
       ...topics.map(topic => `${topic.toUpperCase()}: ${notes[topic].claims.join(" ")} REVIEW: ${notes[topic].review}`),
-      ...(offer ? ["INVESTMENT OFFER: The question describes an offer with common warning signs of investment fraud, such as guaranteed or lofty returns, payments that never vary or a promise that no one loses. Say so plainly within the first two scenes: these are warning signs, not proof that a particular person is dishonest. Suggest researching the seller and the product, including whether both are registered with the country's financial regulator, or asking an independent adviser before paying anything, and not deciding under pressure or in secret. Then answer the question asked. Do not estimate the chance that it is a fraud or recommend an amount."] : []),
+      ...(offer ? [offerGuidance(recruitmentOffer(prompt))] : []),
       "SOURCE SELECTION: These are bounded background notes, not automatically applicable citations. Return sourceIds containing only IDs whose stated scope actually supports claims retained in your final lesson. A topic keyword or fictional example alone is not support. Omit unused IDs; never invent an ID or a URL. The conceptual reviewer must check claim-to-source fit and limitations.",
       ...background.map(source => `[${source.id}] ${source.title}. Supported scope: ${source.scope} Limits: ${source.limitations}`),
     ].join("\n\n"),
   };
+}
+
+function offerGuidance(recruiting: boolean) {
+  return [
+    "MONEY OR INVESTMENT OFFER: The question describes an offer with common warning signs of fraud, such as guaranteed, lofty or effortless returns, payments that never vary, a claim that no one loses, pressure to join quickly or secrecy.",
+    recruiting ? "It also shows signs of a pyramid-style scheme: paying for a kit or inventory to start, or earning mainly by signing up others." : "",
+    "Say so plainly within the first two scenes: these are warning signs, not proof that a particular person is dishonest, and the person sharing it may sincerely believe in it.",
+    "Suggest checking independently before paying anything:",
+    recruiting
+      ? "the refund policy in writing, online reviews and complaints about the company, what current and past sellers actually earned, and an unaffiliated accountant or adviser."
+      : "whether the seller and the product are registered with the country's financial regulator, or an independent adviser.",
+    "Acknowledge the relationship: the viewer can take time, say no and stay on good terms. Then answer the question asked. Do not estimate the chance that it is a fraud or recommend an amount.",
+  ].filter(Boolean).join(" ");
 }
 
 /** Converts explicit reviewed selections, never a keyword match, into links. */
@@ -426,10 +484,13 @@ export function humanTopicIssue(
   if (has("risk") && investmentOffer(prompt)) {
     // The warning must be heard; a muted label alone is not enough.
     const spoken = normalize(lesson.scenes.map(scene => scene.narration).join(" "));
-    const warns = /\b(?:warning signs?|red flags?|fraud\w*|scam\w*|ponzi|too good to be true)\b/.test(spoken);
-    const verifies = /\b(?:regulators?|regulatory|registered|registration|licensed|independent (?:financial )?advis[eo]rs?|research (?:the seller|who)|check (?:who|whether|if|that|the seller|the company|them|it))\b/.test(spoken);
+    const warns = /\b(?:warning signs?|red flags?|fraud\w*|scam\w*|ponzi|pyramid|too good to be true)\b/.test(spoken);
+    // A vague "check if it feels right" is not an independent check.
+    const verifies = /\b(?:regulators?|regulatory|registered|registration|licensed|independent (?:financial )?(?:advis[eo]rs?|accountants?|lawyers?)|unaffiliated|consumer protection|refund polic(?:y|ies)|complaints?|income (?:claims?|disclosures?)|(?:current|past|former) (?:sellers|distributors|members)|research (?:the )?(?:seller|company|app|platform))\b/.test(spoken);
     if (!warns || !verifies)
-      return "Say plainly in the first two scenes that guaranteed or lofty returns, payments that never vary and a promise that no one loses are common warning signs of investment fraud, not proof about a particular person. Suggest researching the seller and product, including registration with the financial regulator, or asking an independent adviser before paying anything.";
+      return recruitmentOffer(prompt)
+        ? "Say plainly in the first two scenes that effortless income, paying for a kit or inventory to start and earning by signing up others are common warning signs of a pyramid-style scheme, not proof about a particular person. Suggest getting the refund policy in writing, searching for reviews and complaints, asking current and past sellers what they earned, or asking an unaffiliated accountant before paying anything."
+        : "Say plainly in the first two scenes that guaranteed or lofty returns, payments that never vary and a promise that no one loses are common warning signs of investment fraud, not proof about a particular person. Suggest researching the seller and product, including registration with the financial regulator, or asking an independent adviser before paying anything.";
   }
   // Describing an offer's promise ("the club guarantees higher returns, a warning sign") is not making it.
   const guaranteeClaim = /\b(?:guarantees?|ensures?)\s+(?:a\s+)?(?:higher|bigger|greater|positive)\s+(?:returns?|rewards?|profit)\b/;

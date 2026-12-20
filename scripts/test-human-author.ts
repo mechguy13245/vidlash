@@ -135,11 +135,17 @@ async function main() {
       "My ex sent me a long message last night. What does she really feel?",
       "The board posted a statement about the layoffs. Is it sincere or just PR?",
       "Read my sister's text and tell me what she means.",
+      // Claimed but missing text, a card, and apostrophes that open no quotation.
+      "My brother wrote to say he needs some space. I pasted it below. Is he angry with me?",
+      "My neighbor's son left a thank-you card, and I'm not sure he's sincere. Can you read what he wrote?",
     ]) assert.throws(() => prepareLesson({ id: randomUUID(), prompt: unseen, duration: 30 }), (error: unknown) => error instanceof LessonError && error.message === lessonIssues.material, unseen);
     for (const answerable of [
       "Why do people write letters to their future selves?",
       "What does Stoicism really mean?",
       "Explain this message: 'Grief has no deadline.'",
+      "My son wrote 'I'm fine' in his card. What does he really mean?",
+      "I put my savings here in a bank. Is that wise?",
+      "What should I see below the surface of a pond?",
     ]) assert.equal(prepareLesson({ id: randomUUID(), prompt: answerable, duration: 30 }), undefined, answerable);
     // A writer clarification about mentioned material asks for that material.
     responses.push(JSON.stringify({ clarify: true }));
