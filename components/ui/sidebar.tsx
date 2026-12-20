@@ -8,7 +8,7 @@
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import React, { createContext, useContext, useEffect, useId, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Menu, X } from "lucide-react";
 
 export type SidebarItem = {
@@ -81,6 +81,8 @@ export const SidebarBody = ({
 
 export const DesktopSidebar = ({ className, children }: { className?: string; children: React.ReactNode }) => {
   const { open, animate } = useSidebar();
+  // CSS reduced-motion rules don't reach framer-motion's JS animations.
+  const reduceMotion = useReducedMotion();
   return (
     <motion.aside
       className={cn(
@@ -89,7 +91,7 @@ export const DesktopSidebar = ({ className, children }: { className?: string; ch
       )}
       initial={false}
       animate={{ width: animate ? (open ? 264 : 68) : 264 }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
+      transition={{ duration: reduceMotion ? 0 : 0.22, ease: "easeOut" }}
     >
       {children}
     </motion.aside>
@@ -166,6 +168,7 @@ export function useSidebarExpanded() {
 export const SidebarLink = ({ item, className }: { item: SidebarItem; className?: string }) => {
   const { setMobileOpen } = useSidebar();
   const expanded = useSidebarExpanded();
+  const reduceMotion = useReducedMotion();
   const classes = cn(
     "group/sidebar relative m-0 flex h-9 w-full items-center gap-3 rounded-lg border-0 bg-transparent px-3 text-left font-[inherit] no-underline text-[15px] text-[#4a3f39] transition-colors hover:bg-[#f4e6df] hover:text-[#211a17]",
     item.active &&
@@ -178,6 +181,7 @@ export const SidebarLink = ({ item, className }: { item: SidebarItem; className?
       <motion.span
         initial={false}
         animate={{ opacity: expanded ? 1 : 0 }}
+        transition={reduceMotion ? { duration: 0 } : undefined}
         className={cn("flex-1 whitespace-pre transition-transform duration-150 group-hover/sidebar:translate-x-0.5", !expanded && "hidden")}
       >
         {item.label}
