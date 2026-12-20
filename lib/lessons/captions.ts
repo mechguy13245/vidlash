@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { escapeText, ink, rect } from "./art-tools";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
 import { FPS, type Cue, type Voice } from "./media-speech";
-import { joinCaptionClauses } from "./caption-phrases";
+import { joinCaptionClauses, protectedBoundaries } from "./caption-phrases";
 
 export {
   CAPTION_STYLES as captionStyles,
@@ -55,6 +55,42 @@ function words({ start, end, text }: Cue, { pcm, rate }: Recording): Caption[] {
   });
 }
 
+type Token = { text: string; start: number; end: number };
+
+// Characters per page for one consistent glyph size. On real narration,
+// nine in ten pages up to this length fit two lines at 81% of full size or
+// larger; past it Pop drops toward 60%. Pop's capitals are the widest.
+const CAPACITY = { pop: 26, marker: 38 } as const;
+
+const pageText = (tokens: Token[]) => tokens.map(token => token.text).join(" ");
+
+// Lexicographic: glyph-shrinking overflow first, then fewer pages, then balance.
+const cheaper = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/** Split a page that would shrink its glyphs, only at open word boundaries.
+ * Each new page must still show for 0.8 s and stay under 22 characters a
+ * second; when no such split exists, the page stays whole. */
+function fit(tokens: Token[], offset: number, blocked: Set<number>, capacity: number): Token[][] {
+  if (pageText(tokens).length <= capacity) return [tokens];
+  const best: ({ cost: number[]; from: number } | undefined)[] = [{ cost: [0, 0, 0], from: 0 }];
+  for (let end = 1; end <= tokens.length; end++) {
+    if (end < tokens.length && blocked.has(offset + end)) continue;
+    for (let start = 0; start < end; start++) {
+      const before = best[start];
+      if (!before) continue;
+      const chars = pageText(tokens.slice(start, end)).length;
+      const frames = tokens[end - 1].end - tokens[start].start;
+      if ((start > 0 || end < tokens.length) && (frames < 0.8 * FPS || chars > 22 * frames / FPS)) continue;
+      const cost = [before.cost[0] + Math.max(0, chars - capacity) ** 2, before.cost[1] + 1, before.cost[2] + chars ** 2];
+      const current = best[end];
+      if (!current || cheaper(cost, current.cost) < 0) best[end] = { cost, from: start };
+    }
+  }
+  const pages: Token[][] = [];
+  for (let end = tokens.length; end > 0; end = best[end]!.from) pages.unshift(tokens.slice(best[end]!.from, end));
+  return pages;
+}
+
 export function captionPages(voice: Recording, style: CaptionStyle) {
   const pages = voice.cues.flatMap(cue => {
     const { pages } = createTikTokStyleCaptions({
@@ -91,12 +127,17 @@ export function captionPages(voice: Recording, style: CaptionStyle) {
   // Keep negation and short qualifications with the statement they govern,
   // including legacy sidecars whose cue boundary split the clause. Preserve
   // every original word timestamp; only the visible page grouping changes.
-  return joinCaptionClauses(pages, page => page.tokens.map(token => token.text).join(" "))
-    .map(group => ({
-      start: group[0].start,
-      end: group.at(-1)!.end,
-      tokens: group.flatMap(page => page.tokens),
-    }));
+  const groups = joinCaptionClauses(pages, page => pageText(page.tokens)).map(group => group.flatMap(page => page.tokens));
+  if (style === "classic") return groups.map(tokens => ({ start: tokens[0].start, end: tokens.at(-1)!.end, tokens }));
+  // A retained clause can outgrow one page. Continue it on the next page at
+  // an open boundary rather than shrinking every word of it.
+  const blocked = protectedBoundaries(groups.flatMap(tokens => tokens.map(token => token.text)));
+  let offset = 0;
+  return groups.flatMap(tokens => {
+    const split = fit(tokens, offset, blocked, CAPACITY[style]);
+    offset += tokens.length;
+    return split.map(page => ({ start: page[0].start, end: page.at(-1)!.end, tokens: page }));
+  });
 }
 
 type Page = ReturnType<typeof captionPages>[number];
@@ -142,7 +183,8 @@ async function measure(value: string, index: number, style: CaptionStyle) {
 
 type WordBox = Awaited<ReturnType<typeof measure>>;
 
-async function layout(page: Page, style: CaptionStyle) {
+/** Line breaks and the shared glyph scale of one caption page. */
+export async function layout(page: Pick<Page, "tokens">, style: CaptionStyle) {
   const { gap, padX, padY } = styles[style];
   const width = (line: WordBox[]) => 2 * padX + (line.length - 1) * gap + line.reduce((n, w) => n + w.width, 0);
   const boxes = await Promise.all(page.tokens.map(({ text }, i) => measure(text, i, style)));

@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { RenderInternals } from "@remotion/renderer";
 import sharp from "sharp";
-import { renderLesson, ensurePreview, probeLesson } from "../lib/lessons/render";
+import { renderLesson, ensurePreview, probeLesson, PREVIEW_WIDTH, PREVIEW_HEIGHT } from "../lib/lessons/render";
 import { FPS, readWave } from "../lib/lessons/media-speech";
 import { hydrateLessonArtifacts, uploadLessonArtifacts } from "../lib/lessons/artifacts";
 import {
@@ -51,7 +51,7 @@ async function checkArtifacts(directory: string, request: LessonRenderRequest) {
   const streams = JSON.parse(stdout).streams as Record<string, string | number>[];
   const video = streams.find(stream => stream.codec_type === "video");
   const audio = streams.find(stream => stream.codec_type === "audio");
-  if (video?.codec_name !== "h264" || video.width !== 360 || video.height !== 640 ||
+  if (video?.codec_name !== "h264" || video.width !== PREVIEW_WIDTH || video.height !== PREVIEW_HEIGHT ||
     video.avg_frame_rate !== FPS + "/1" || Number(video.nb_frames) !== master.frames ||
     Math.abs(Number(video.duration) - master.seconds) > 0.075 ||
     audio?.codec_name !== "aac" || audio.channels !== 1 || Math.abs(Number(audio.duration) - master.seconds) > 0.075)
