@@ -202,6 +202,13 @@ for (const prompt of [
   checks++;
 }
 assert(!humanTopicContract("Explain risk and reward")!.sources.some(source => source.id === "finra-red-flags"));
+// A question in everyday words is answered as asked, not turned into a definition.
+assert.match(humanTopicContract("Moving into a smaller flat, I'm so attached to my books and photos. How do I part with them?")!.guidance, /EVERYDAY WORDS: The question does not use the word "detachment"/);
+assert.match(humanTopicContract("I feel closer to my youngest grandchild than the others. How do I stop the others feeling left out?")!.guidance, /does not use the word "love"/);
+assert.doesNotMatch(humanTopicContract("What can detachment mean?")!.guidance, /EVERYDAY WORDS/);
+assert.doesNotMatch(humanTopicContract("My son says he needs to detach from the family group chat for a while. Is that a bad sign?")!.guidance, /EVERYDAY WORDS/);
+assert.match(humanTopicContract("My neighbor's trading club pays a guaranteed 2% a week and nobody ever loses. Should I join?")!.guidance, /does not use the word "risk"/);
+checks += 5;
 // Every offer acknowledges the relationship; recruiting offers add FTC background and checks.
 const mlm = humanTopicContract("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?")!;
 assert(recruitmentOffer("A coworker says I could easily make $2,000 a month selling candles from home if I buy the $500 kit and sign up my friends. Is it legit?"));
@@ -355,6 +362,9 @@ checks += 15;
 
 // A muted viewer reads each label without the narration.
 assert.match(humanTopicIssue("Why is money important?", draft("Money can widen options, yet it has limits.", "compare|Money can help|Widen your options|Money cannot|No happiness guarantee")) ?? "", /double negative/);
+// A hyphenated "no-" compound names a claim; correcting it is not a double negative.
+assert.equal(humanTopicIssue("Explain risk and reward", draft("The no-downside claim is not accurate.", "compare|Real investments|Can lose money|No-downside claim|Not accurate")), undefined);
+checks++;
 assert.equal(humanTopicIssue("Why is money important?", draft("Money can widen options, yet it has limits.", "compare|Money can help|Widen your options|Limits|Cannot guarantee happiness")), undefined);
 assert.match(humanTopicIssue("Explain detachment to a parent", draft("A parent can help without controlling every choice.", "compare|Detachment|No control of outcomes|Control|Every decision")) ?? "", /Limited control/);
 assert.equal(humanTopicIssue("Explain detachment to a parent", draft("A parent can help without controlling every choice.", "compare|Detachment|Less controlling|Control|Every decision")), undefined);

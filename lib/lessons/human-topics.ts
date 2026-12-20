@@ -260,6 +260,16 @@ export function recruitmentOffer(prompt: string) {
   return investmentOffer(prompt) && (recruitment.test(text) || (easyIncome.test(text) && /\b(?:sell\w*|products?|distributors?|from home)\b/.test(text)));
 }
 
+const topicNames: Record<HumanTopicId, string> = { love: "love", detachment: "detachment", stoicism: "Stoicism", cynicism: "cynicism", money: "money", risk: "risk" };
+const topicWords: Record<HumanTopicId, RegExp> = {
+  love: /\b(?:lov(?:e|es|ed|ing)|heartbreak|heartbroken|heartache|grief|griev\w*|bereave\w*)\b/,
+  detachment: /\b(?:detach\w*|non[- ]?attachment)\b/,
+  stoicism: /\bstoic/,
+  cynicism: /\bcynic/,
+  money: /\b(?:money|wealth|poverty|financial)\b/,
+  risk: /\brisk/,
+};
+
 // Natural phrasings without the headline words. Each needs its own context so
 // science, engineering and spatial uses stay on their ordinary paths.
 const kin = "(?:grandkids?|grandchild(?:ren)?|grand(?:son|daughter|parent|mother|father)s?|kids?|children|child|sons?|daughters?|siblings?|brothers?|sisters?|parents?|mother|father|mom|dad|stepchild(?:ren)?|stepkids?|in-laws?)";
@@ -313,6 +323,9 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
   if (offer || (!technicalRisk && (riskTaking.test(text) || /\brisk[\s/:–—-]*(?:(?:and|versus|vs\.?)\s+)?(?:reward|return)s?\b/.test(text) ||
     (/\brisk(?:s|y|ier|iest|iness)?\b/.test(text) && /\b(?:invest\w*|financ\w*|returns?|rewards?|portfolios?|stocks?|shares?|funds?|retirement|savings|gambl\w*|bets?|choices?|decisions?|careers?|jobs?|hobb(?:y|ies)|community|neighbo\w*|afford|willing|capacity)\b/.test(text))))) topics.push("risk");
   if (!topics.length) return;
+  // A question in everyday words ("so attached to my books") asks about its
+  // situation, not for a definition of the concept it was routed to.
+  const unnamed = topics.filter(topic => !topicWords[topic].test(text));
   const selected = [...new Set([
     ...topics.flatMap(topic => notes[topic].sources),
     // Friendship background is offered only when a friendship is in question.
@@ -330,6 +343,7 @@ export function humanTopicContract(prompt: string): HumanTopicContract | undefin
       "Draw comparisons, choices and possible outcomes using the permitted diagram syntax. An arrow must not turn a conditional interpretation into inevitable causation. Labels must retain qualifications such as possible, can or one interpretation. Do not draw a verified brain mechanism, a love chemical, or human worth measured by money. Provide useful visual instructions for every scene and preserve meaning in narration alone.",
       "MUTED-VIEWER TEST: someone may see only the diagram. Each heading with its feature, and each flow step, must be true on its own and no broader, narrower, more absolute or more causal than the narration. Keep scope words such as can, may, some, less or not every; never turn 'not every outcome' into 'No control', a possible effect into a certainty, or one factor into the whole idea. Write a limitation directly, as in 'Limits|Cannot guarantee happiness', not a negative heading followed by a 'No ...' feature. A correction must be explicit in the labels, as in 'Neglect|Not healthy detachment', not an ambiguous 'Not required'.",
       ...topics.map(topic => `${topic.toUpperCase()}: ${notes[topic].claims.join(" ")} REVIEW: ${notes[topic].review}`),
+      ...(unnamed.length ? [`EVERYDAY WORDS: The question does not use the word ${unnamed.map(topic => `"${topicNames[topic]}"`).join(" or ")}. Answer the situation it describes directly and use these notes only where they help. Do not add a definition of the concept or a comparison of traditions that the question did not ask for; the conceptual review must not require one.`] : []),
       ...(offer ? [offerGuidance(recruitmentOffer(prompt))] : []),
       "SOURCE SELECTION: These are bounded background notes, not automatically applicable citations. Return sourceIds containing only IDs whose stated scope actually supports claims retained in your final lesson. A topic keyword or fictional example alone is not support. Omit unused IDs; never invent an ID or a URL. The conceptual reviewer must check claim-to-source fit and limitations.",
       ...background.map(source => `[${source.id}] ${source.title}. Supported scope: ${source.scope} Limits: ${source.limitations}`),
@@ -410,7 +424,8 @@ function labelIssue(contract: HumanTopicContract, scene: Pick<Lesson["scenes"][n
   const where = `Scene ${index + 1}`;
   if (kind === "compare" && labels.length === 4) {
     for (const [heading, feature] of [[labels[0], labels[1]], [labels[2], labels[3]]]) {
-      if (/\b(?:cannot|can't|not|no|never|isn't|doesn't|won't)\b/i.test(heading) && /^(?:no|not|never|none)\b/i.test(feature))
+      // "No-downside claim|Not accurate" names a claim and corrects it.
+      if (/\b(?:cannot|can't|not|no|never|isn't|doesn't|won't)\b/i.test(heading.replace(/\b(?:no|non|not)-\w+/gi, "")) && /^(?:no|not|never|none)\b/i.test(feature))
         return `${where} pairs a negative heading with a negative feature ("${heading}" / "${feature}"), which reads as a double negative without narration. Write the limitation directly, for example "Limits|Cannot guarantee happiness", keeping the narration's qualification.`;
       if (contract.topics.includes("risk") && /\b(?:able|ability|capacity|afford\w*)\b/i.test(heading) &&
         /\b(?:not needed|needed (?:soon|later)|years? (?:away|ahead)|long time|time horizon|later)\b/i.test(feature) &&
