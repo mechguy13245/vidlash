@@ -90,8 +90,10 @@ CREATE TABLE IF NOT EXISTS vidlash.billing_events (
   processed_at timestamptz,
   outcome text,
   attempts integer NOT NULL DEFAULT 1,
+  claim_until timestamptz,
   PRIMARY KEY (gateway, event_id)
 );
+ALTER TABLE vidlash.billing_events ADD COLUMN IF NOT EXISTS claim_until timestamptz;
 
 ALTER TABLE vidlash.billing_checkouts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE vidlash.billing_checkouts FROM PUBLIC;
