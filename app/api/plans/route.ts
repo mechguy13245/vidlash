@@ -3,7 +3,7 @@ import { billing } from "@/lib/billing/payments";
 import { json } from "@/lib/server/http";
 
 export async function GET() {
-  const checkoutAvailable = await billing().then(service => service.checkoutAvailable, () => false);
+  const checkoutAvailable = await billing().then(service => service.canCheckout(), () => false);
   const perVideo = fullVideoCredits();
   return json({
     usdPerCredit: USD_PER_CREDIT,

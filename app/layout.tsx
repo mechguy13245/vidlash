@@ -1,3 +1,4 @@
+import { ResumeLandingCheckout } from "@/lib/payments/landing-checkout";
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import "@fontsource/archivo-black/latin-400.css";
@@ -27,7 +28,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className={GeistSans.variable}>
-      <body>{children}</body>
+      <body>
+        <ResumeLandingCheckout />
+        {children}
+      </body>
     </html>
   );
 }

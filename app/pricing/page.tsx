@@ -81,6 +81,7 @@ export default function Pricing() {
                 <p><strong>${plan.priceUsd}</strong> / month</p>
                 <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
                 <p>Enough for {Math.floor(plan.credits / perVideo)} new videos with one MP4 each</p>
+                <Link className={css.primary} href={`/billing?plan=${plan.name.toLowerCase()}`}>Review {plan.name} →</Link>
               </li>
             ))}
           </ul>

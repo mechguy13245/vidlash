@@ -16,7 +16,7 @@ export default async function BillingReturn({
   return (
     <main className="page">
       <Link href="/" className="brand" aria-label="VidLash home"><Brand /></Link>
-      <CheckoutReturn checkoutId={value("checkout")} gatewayStatus={value("status")} />
+      <CheckoutReturn key={value("checkout")} checkoutId={value("checkout")} gatewayStatus={value("status")} />
     </main>
   );
 }
