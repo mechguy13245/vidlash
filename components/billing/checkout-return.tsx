@@ -22,6 +22,7 @@ export default function CheckoutReturn({ checkoutId, gatewayStatus }: { checkout
   const plan = outcome?.planName ?? "new";
   const heading =
     state === "paid" ? BILLING_COPY.paid(plan)
+    : state === "inactive" ? BILLING_COPY.inactive
     : state === "processing" ? BILLING_COPY.processing
     : state === "failed" ? BILLING_COPY.failed
     : state === "open" ? BILLING_COPY.open
@@ -35,7 +36,7 @@ export default function CheckoutReturn({ checkoutId, gatewayStatus }: { checkout
       {state === "paid" && outcome?.period && (
         <p>
           {balance !== null && <>Your balance is {balance.toLocaleString("en-US")} credits. </>}
-          Your plan renews on {formatPlanDate(outcome.period.endsAt)}.
+          Your paid period ends on {formatPlanDate(outcome.period.endsAt)}.
         </p>
       )}
       {state === "processing" && <p>{slow ? BILLING_COPY.slow : BILLING_COPY.processingDetail}</p>}

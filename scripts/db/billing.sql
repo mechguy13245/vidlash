@@ -1,6 +1,6 @@
 -- VidLash billing for the shared payments core (lib/payments). Apply as the
 -- project owner after subscription-periods.sql, in one transaction. It adds
--- the five billing tables in the vidlash schema, the vidlash_billing role's
+-- the six billing tables in the vidlash schema, the vidlash_billing role's
 -- access to VidLash's paid-month functions, and revoke_paid_month for refunds.
 -- vidlash_billing starts without a login: enable it with a private password
 -- (ALTER ROLE vidlash_billing LOGIN PASSWORD '...') and use that connection
@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS vidlash.billing_checkouts (
   updated_at timestamptz NOT NULL,
   UNIQUE (gateway, session_id)
 );
+ALTER TABLE vidlash.billing_checkouts ADD COLUMN IF NOT EXISTS launch jsonb;
+ALTER TABLE vidlash.billing_checkouts ADD COLUMN IF NOT EXISTS payment_id text;
 CREATE INDEX IF NOT EXISTS billing_checkouts_user
   ON vidlash.billing_checkouts (user_id, created_at DESC);
 
@@ -82,6 +84,14 @@ CREATE TABLE IF NOT EXISTS vidlash.billing_periods (
 CREATE INDEX IF NOT EXISTS billing_periods_user
   ON vidlash.billing_periods (user_id, livemode, ends_at DESC);
 
+CREATE TABLE IF NOT EXISTS vidlash.billing_reversals (
+  gateway text NOT NULL,
+  payment_id text NOT NULL,
+  reason text NOT NULL,
+  reversed_at timestamptz NOT NULL,
+  PRIMARY KEY (gateway, payment_id)
+);
+
 CREATE TABLE IF NOT EXISTS vidlash.billing_events (
   gateway text NOT NULL,
   event_id text NOT NULL,
@@ -125,14 +135,20 @@ GRANT SELECT, INSERT, UPDATE ON TABLE vidlash.billing_events TO vidlash_billing;
 DROP POLICY IF EXISTS billing_events_billing_role ON vidlash.billing_events;
 CREATE POLICY billing_events_billing_role ON vidlash.billing_events
   FOR ALL TO vidlash_billing USING (true) WITH CHECK (true);
+ALTER TABLE vidlash.billing_reversals ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE vidlash.billing_reversals FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE ON TABLE vidlash.billing_reversals TO vidlash_billing;
+DROP POLICY IF EXISTS billing_reversals_billing_role ON vidlash.billing_reversals;
+CREATE POLICY billing_reversals_billing_role ON vidlash.billing_reversals
+  FOR ALL TO vidlash_billing USING (true) WITH CHECK (true);
 
 -- Supabase's API roles must never reach billing rows.
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
-    REVOKE ALL ON TABLE vidlash.billing_checkouts, vidlash.billing_customers, vidlash.billing_subscriptions, vidlash.billing_periods, vidlash.billing_events FROM anon;
+    REVOKE ALL ON TABLE vidlash.billing_checkouts, vidlash.billing_customers, vidlash.billing_subscriptions, vidlash.billing_periods, vidlash.billing_events, vidlash.billing_reversals FROM anon;
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
-    REVOKE ALL ON TABLE vidlash.billing_checkouts, vidlash.billing_customers, vidlash.billing_subscriptions, vidlash.billing_periods, vidlash.billing_events FROM authenticated;
+    REVOKE ALL ON TABLE vidlash.billing_checkouts, vidlash.billing_customers, vidlash.billing_subscriptions, vidlash.billing_periods, vidlash.billing_events, vidlash.billing_reversals FROM authenticated;
   END IF;
 END $$;
 
