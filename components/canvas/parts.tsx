@@ -4,10 +4,34 @@ import type { ReactNode } from "react";
 import { LOCAL_CAPTIONS, PRESETS, studioCaptionStyle } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
 import type { Character } from "@/lib/canvas/types";
+import { EXAMPLES } from "@/lib/lessons/types";
 import CaptionPicker from "@/components/lessons/caption-picker";
 
 export const teachingStudio = process.env.NEXT_PUBLIC_VIDLASH_OFFLINE === "1" ||
   process.env.NEXT_PUBLIC_VIDLASH_STUDIO_ENGINE === "teaching";
+
+const EXAMPLE_LABELS = ["Rainbows", "Thunder", "Metal and wood", "Bread"];
+
+/** The free science examples plus two human topics. */
+const TOPIC_SUGGESTIONS = [
+  ...EXAMPLES.map((topic, i) => ({ topic, label: EXAMPLE_LABELS[i] ?? topic })),
+  { topic: "Why is money important?", label: "Money" },
+  { topic: "How does Stoicism work?", label: "Stoicism" },
+];
+
+/** Chips that only fill the prompt; nothing starts until the user submits. */
+export function TopicSuggestions() {
+  const updateBrief = useStudio((s) => s.updateBrief);
+  return (
+    <div className="vc-examples nodrag" role="group" aria-label="Suggested topics">
+      {TOPIC_SUGGESTIONS.map(({ topic, label }) => (
+        <button key={topic} type="button" title={topic} onClick={() => updateBrief({ topic })}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Keep the Style and Video controls in sync, including restored drafts. */
 export function StudioCaptionPicker() {

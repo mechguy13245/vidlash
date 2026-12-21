@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { artSteps, sceneArt } from "../lib/lessons/art";
-import { diagram } from "../lib/lessons/art-diagrams";
+import { conceptName, diagram } from "../lib/lessons/art-diagrams";
 import { teachingDiagram } from "../lib/lessons/art-teaching";
 import { illustrated } from "../lib/lessons/references/illustrated";
 import type { Lesson } from "../lib/lessons/types";
@@ -43,6 +43,46 @@ assert.deepEqual(labels("glass|en|close"), ["Water vapor", "Drops outside"]);
 assert.deepEqual(labels("boat|es|displace"), ["Agua desplazada"]);
 assert.deepEqual(labels("boat|es|balance"), ["Peso", "Empuje"]);
 assert.deepEqual(labels("boat|en|balance"), ["Weight", "Buoyancy"]);
+
+// Steps of a flow or cycle are numbered, including pictured steps. Parts of
+// one idea and the two sides of a comparison are never ranked.
+const numbers = (visual: string) => labels(visual).filter(text => /^\d\d$/.test(text));
+const neutral = "M0 -36L36 0L0 36L-36 0Z";
+const heart = 'd="M0 46C-22 31';
+for (const visual of ["core|Friendship|Shared time|Trust", "core|Grief|Meaning varies|Feelings remain",
+  "compare|Risk|Possible loss|Reward|Possible gain", "compare|Puppy photo|Dog|Bicycle photo|No dog"]) {
+  assert.deepEqual(numbers(visual), [], visual);
+}
+assert(layers("compare|Risk|Possible loss|Reward|Possible gain").join("").includes(neutral));
+assert(layers("core|Friendship|Shared time|Trust").join("").includes("M0 -31V3L22 15"), "keep the clock");
+assert.deepEqual(numbers("flow|Wait thirty seconds|Check again"), ["01", "02"]);
+assert.deepEqual(numbers("flow|Search for dog|Puppy photo"), ["01", "02"]);
+assert.deepEqual(numbers("flow|Remember it|Retell it|Share it"), ["01", "02", "03"]);
+assert.deepEqual(numbers("cycle|Plan|Talk it over|Decide|Act"), ["01", "02", "03", "04"]);
+for (const [text, name] of [
+  ["Deep care", "care"], ["Heartbreak", "grief"], ["Losing a close friend", "grief"], ["Talk it through", "conversation"],
+  ["Ask for help", "support"], ["Their decision", "choice"], ["Trust", "safety"], ["Set boundaries", "boundary"],
+  ["Daily routine", "routine"], ["Back home", "home"], ["Friends", "family"], ["Moderation", "balance"],
+  ["Feel connected", "connection"], ["Retirement", "work"], ["Judgments", "thought"], ["You", "person"],
+]) assert.equal(conceptName(text), name, text);
+// A picture of a negated or reversed concept reads as its affirmative, and
+// open word stems would match their opposites.
+for (const text of ["Stopping care", "Care less", "Lose connection", "No support", "Can't talk", "Without friends",
+  "Feeling lonely", "Careless", "Helpless", "Homeless", "Unsafe", "Possible loss", "Hearing loss", "What kind", "Whole fair"]) {
+  assert.equal(conceptName(text), undefined, text);
+}
+const count = (visual: string, marker: string) => layers(visual).join("").split(marker).length - 1;
+assert.equal(count("compare|Stopping care|Not required|Continuing care|Still possible", heart), 1);
+// A feature never lends its concept to the case it describes.
+assert.equal(count("compare|Detachment|Immune to emotional pain|Care|May feel pain", heart), 1);
+// Words that only look like science terms keep their own meaning.
+assert.equal(count("core|Neural pathways|Heartbreak activates pain signals|Injury fires pain signals", "M0 -52v104"), 0);
+assert.equal(count("core|Neural pathways|Heartbreak activates pain signals|Injury fires pain signals", heart), 1);
+assert.equal(count("flow|Initial reaction|Pause", "M-32 27L7 -27L36 28Z"), 0);
+assert.equal(count("flow|Chemical reaction|Gas", "M-32 27L7 -27L36 28Z"), 1);
+assert.equal(count("flow|Support network|Calls", "M-28 -17L-14 -7L-28 4"), 0);
+assert.equal(count("flow|Lost interest|Withdraw", 'height="92"'), 0);
+assert.equal(count("flow|Interest rate|Pay it off", 'height="92"'), 1);
 
 // Both arrows must arrive in the same layer, share an axis, and point in
 // opposite directions with equal lengths. A weight label alone isn't enough.
@@ -91,7 +131,7 @@ async function main() {
     for (let i = 1; i < count; i++)
       assert(!pictures[i - 1].equals(pictures[i]), `${tag} layer ${i}`);
   }
-  console.log("PASS countable subtraction, daytime Moon, condensation, balanced forces and caption-only fallback");
+  console.log("PASS countable subtraction, daytime Moon, condensation, balanced forces, caption-only fallback, numbered steps and unranked concept marks");
 }
 
 main().catch(error => {

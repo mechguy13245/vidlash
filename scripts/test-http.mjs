@@ -13,8 +13,7 @@ assert.match(robots, /^Allow: \/$/m);
 for (const prefix of ["/auth/", "/account", "/api/", "/studio"]) assert(robots.includes("Disallow: " + prefix));
 const sitemap = await (await fetch(base + "/sitemap.xml", bot)).text();
 const entries = Array.from(sitemap.matchAll(/<loc>([^<]+)<\/loc>/g), m => m[1]);
-assert.equal(entries.length, 1);
-assert.equal(new URL(entries[0]).pathname, "/");
+assert.deepEqual(entries.map(entry => new URL(entry).pathname), ["/", "/pricing"]);
 assert(robots.includes("Sitemap: " + entries[0] + "sitemap.xml"));
 for (const route of ["/api/health", "/studio"]) {
   const response = await fetch(base + route, bot);
@@ -242,7 +241,8 @@ const script = {
   voice: { voiceId: "narrator", speed: 1, emotion: "upbeat" },
 };
 const start = await balance();
-assert.equal(start, starterCredits - 106);
+// Includes one caption-style-only version at 5 credits instead of a full 30-credit start.
+assert.equal(start, starterCredits - 81);
 const headers = { "Idempotency-Key": randomUUID() };
 const { runId } = await json("/api/scripts", 202, { body: script, headers });
 assert.equal((await json("/api/scripts", 202, { body: script, headers })).runId, runId);
@@ -283,6 +283,6 @@ const race = await Promise.all(Array.from({ length: availableExports + 4 }, () =
 assert.equal(race.filter(r => r.status === 200).length, availableExports);
 assert.equal(race.filter(r => r.status === 402).length, 4);
 await Promise.all(race.map(r => r.arrayBuffer()));
-assert.equal(await balance(), 14, "concurrent exports cannot overdraw");
+assert.equal(await balance(), (start - 50) % 20, "concurrent exports cannot overdraw");
 await call(api + "/" + final, 200, { method: "DELETE" });
 console.log("PASS Studio preview, 50 credits for idea + export, concurrent spending");

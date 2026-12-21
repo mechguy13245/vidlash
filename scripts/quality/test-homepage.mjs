@@ -9,10 +9,17 @@ assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/, "Pass an isolated loop
 const { chromium } = createRequire(import.meta.url)("playwright-core");
 const questions = [
   "How do rainbows form?",
+  "A pizza has 8 slices. I eat 3. Show my child a picture of the pizza and how many slices are left.",
+  "Why can I see the Moon during the day?",
+  "¿Por qué flotan los barcos?",
+  "Why does water form on the outside of a cold glass?",
+  "What is AI?",
   "Why do we see lightning before we hear thunder?",
   "Why does metal feel colder than wood in the same room?",
   "What makes bread rise?",
 ];
+
+const ids = ["0", "pizza", "daytime-moon", "barcos", "condensation", "ai", "1", "2", "3"];
 
 async function check(page, mobile) {
   const posts = [], videos = [], errors = [];
@@ -57,18 +64,23 @@ async function check(page, mobile) {
   await question.fill(original);
   await button("Make video").waitFor();
   assert.equal(await options.getAttribute("aria-expanded"), "false");
-  assert.equal(await play.count(), questions.length);
+  assert.equal(await play.count(), 4);
   await fits();
   assert.deepEqual(videos, [], "No preview should download on page load");
-  if (!mobile) await page.getByText(/Custom answers may lack sources/).waitFor();
+  if (!mobile) await page.getByText(/Custom answers are checked by automated review/).waitFor();
 
   for (const [index, prompt] of questions.entries()) {
+    if (index === 4) {
+      await activate(page.getByText("More VidLash videos", { exact: true }));
+      assert.equal(await play.count(), questions.length);
+      await fits();
+    }
     const start = videos.length;
     const before = await question.inputValue();
     await activate(play.nth(index));
     await playing();
     assert.equal(await page.locator("video[src]").count(), 1);
-    assert.deepEqual([...new Set(videos.slice(start))], [`/lesson-previews/${index}.mp4`]);
+    assert.deepEqual([...new Set(videos.slice(start))], [`/lesson-previews/${ids[index]}.mp4`]);
     if (index === 0) {
       if (mobile) await activate(button("Close example"));
       else await page.keyboard.press("Escape");
@@ -83,6 +95,10 @@ async function check(page, mobile) {
     );
   }
 
+  await activate(page.getByText("Video format references", { exact: true }));
+  const legacy = page.locator('a[href^="https://res.cloudinary.com/"]');
+  assert.equal(await legacy.count(), 8);
+  assert(await legacy.first().isVisible());
   await activate(button("Undo question change"));
   assert.equal(await question.inputValue(), original);
   await activate(page.getByText(/more topics with sources/));
@@ -111,7 +127,7 @@ async function check(page, mobile) {
   await page.getByRole("combobox", { name: "Target length" }).selectOption("60");
   await page.getByRole("radio", { name: "Classic" }).check();
   await activate(options);
-  await page.getByText(/60 sec target · Classic captions/).waitFor();
+  await page.getByText(/60 sec · Classic captions/).waitFor();
   await activate(button("Use my script"));
   await page.getByRole("textbox", { name: "Narration script" }).fill("First scene.\n\nSecond scene.");
   await activate(button("Ask a question"));
@@ -123,7 +139,7 @@ async function check(page, mobile) {
   assert.equal(posts[1].duration, 60);
   assert.equal(posts[1].captionStyle, "classic");
   await question.fill("¿Por qué flotan los barcos? Explícalo en español.");
-  await page.getByText(/captions follow the script. Spanish narration and captions requested/).waitFor();
+  await page.getByText(/Classic captions · Spanish narration/).waitFor();
   assert(!(await page.locator("main").innerText()).includes("English narration and captions"));
   await question.fill("A");
   assert(await button("Make video").isDisabled());
@@ -143,7 +159,7 @@ try {
     const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
     await check(page, mobile);
     await page.close();
-    console.log(`PASS ${viewport.width}px homepage, four examples, recovery, settings and simulated submissions`);
+    console.log(`PASS ${viewport.width}px homepage, nine examples, recovery, settings and simulated submissions`);
   }
 } finally {
   await browser.close();

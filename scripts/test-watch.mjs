@@ -86,7 +86,7 @@ async function check(width, height) {
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   await page.goto(origin + "/#watch/" + job.id);
-  await page.getByText("Writing script").waitFor();
+  await page.getByRole("status").getByText("Writing the script").waitFor();
   assert.equal(await reader.count(), 0);
   Object.assign(job, { lesson, stage: "Recording narration", progress: 50 });
   await page.getByText("Read while you wait").waitFor();
@@ -98,7 +98,7 @@ async function check(width, height) {
   await page.locator('a[href="#watch/' + job.id + '"]').click();
   await page.reload();
   await summary.press("Enter");
-  await reader.getByText(/Unverified/).waitFor();
+  await reader.getByText(/AI-written/).waitFor();
   await fits();
   const line = reader.locator("[data-scene] p").nth(3);
   const top = () => line.evaluate((element) => element.getBoundingClientRect().top);
@@ -109,18 +109,23 @@ async function check(width, height) {
   assert(await summary.evaluate((element) => document.activeElement === element && element.parentElement.open));
   const shift = Math.abs(before - await top());
   assert(shift <= 2, "The reading position shifted by " + shift + "px");
+  // "Play from start" stays in document flow after the last scene so it can
+  // never cover transcript text; it must be reachable at the end of reading.
   const start = button("Play from start");
+  await start.scrollIntoViewIfNeeded();
   assert(await start.evaluate(node => {
     const { top, bottom } = node.getBoundingClientRect();
     return top >= 0 && bottom <= innerHeight;
-  }), "Play from start should be in view while reading");
+  }), "Play from start should be reachable at the end of the transcript");
+  const lastLine = await reader.locator("[data-scene] p").last().boundingBox();
+  assert((await start.boundingBox()).y >= lastLine.y + lastLine.height - 1, "Play from start must not cover the transcript");
   assert.equal(await page.locator("main time").getAttribute("datetime"),
     new Date(Date.parse(job.createdAt) + 7 * 86400_000).toISOString());
-  await page.getByText("30 sec · Pop captions · #" + job.id.slice(0, 8)).waitFor();
+  await page.getByText("30 sec · Pop captions", { exact: true }).waitFor();
   assert.equal(posts.length, 0);
   assert.equal(await page.locator("main textarea:visible, main fieldset:visible").count(), 0);
   assert.equal(await button("Edit scene 1").count(), 0);
-  await page.getByText(/Check (the )?facts/).waitFor();
+  await page.getByText(/AI-written/).first().waitFor();
   for (const label of ["Download MP4", "Download transcript", "Download captions (.vtt)"]) await button(label).waitFor();
   assert.equal(await page.locator("a[download]").count(), 0);
   await button("Play scene 3").click();
@@ -221,7 +226,8 @@ async function check(width, height) {
   await page.getByRole("link", { name: "New video" }).click();
   await page.getByLabel("Your question").fill("A final question");
   await button("Make video").click();
-  await page.getByText("Preparing illustrations").waitFor();
+  // "Preparing illustrations" is reported as the scene-planning step.
+  await page.getByRole("status").getByText("Planning scenes").waitFor();
   assert.equal(await reader.getAttribute("open"), null);
   Object.assign(jobs[0], { status: "done", progress: 100 });
   await edit.waitFor();

@@ -1,0 +1,1906 @@
+{
+  "schema": 1,
+  "reportDate": "2026-12-19",
+  "generatedAt": "2026-12-19T14:39:11.435Z",
+  "implementationCommit": "a99e566084a37f68bfd081ba55d6f64ba1eacf11",
+  "instructionsCommit": "f919482c026df75f16e479769f5dd441c9b16f81",
+  "sourceFingerprint": "3600fb2159606b09df056e0333e7b1cdb9cd2010acb4853536507673782ec22a",
+  "casesFingerprint": "6536d3ecbaa28c4ace630fcca34386556d98fc16716c263f984aa21186cc7175",
+  "publicationApproval": false,
+  "provider": {
+    "required": "aws-bedrock",
+    "directAnthropicEvaluationCallsAfterCorrection": 0,
+    "guards": [
+      "Explicit --provider bedrock is mandatory for hosted human evaluations.",
+      "Inherited direct API credentials are removed; config files containing them are rejected.",
+      "AWS region and writer/reviewer model IDs must be explicit.",
+      "No direct-provider fallback; permanent provider configuration errors stop the run."
+    ],
+    "preflight": {
+      "path": ".vidlash/quality/human-bedrock-preflight-20261219.json",
+      "sha256": "669dd2c6d0b063c0036d7c8f35401abf30fd224ff9441c49e4a511a86a2be253",
+      "bytes": 540
+    },
+    "selection": {
+      "path": ".vidlash/quality/human-bedrock-selection-20261219.json",
+      "sha256": "581c5b7bc9b33f1088f0b6a289bf2b49376667c7c5e21bfcd52aa4fb038af54f",
+      "bytes": 741
+    },
+    "usage": {
+      "schema": 1,
+      "createdAt": "2026-12-19T14:21:15.916Z",
+      "billingProvider": "aws-bedrock",
+      "runs": [
+        {
+          "run": "human-bedrock-baseline-20261219",
+          "startedAt": "2026-12-19T13:43:46.083Z",
+          "finishedAt": "2026-12-19T13:49:31.477Z",
+          "inference": {
+            "billingProvider": "aws-bedrock",
+            "region": "us-east-1",
+            "writerModel": "us.anthropic.claude-opus-5-5",
+            "judgeModel": "us.anthropic.claude-sonnet-5-5"
+          },
+          "records": 24,
+          "providerCalls": 50,
+          "successfulCalls": 50,
+          "providerErrors": 0,
+          "inputTokens": 121968,
+          "outputTokens": 72646,
+          "allCallsHaveUsage": true
+        },
+        {
+          "run": "human-bedrock-reserved-20261219",
+          "startedAt": "2026-12-19T13:43:46.083Z",
+          "finishedAt": "2026-12-19T13:49:31.267Z",
+          "inference": {
+            "billingProvider": "aws-bedrock",
+            "region": "us-east-1",
+            "writerModel": "us.anthropic.claude-opus-5-5",
+            "judgeModel": "us.anthropic.claude-sonnet-5-5"
+          },
+          "records": 12,
+          "providerCalls": 20,
+          "successfulCalls": 20,
+          "providerErrors": 0,
+          "inputTokens": 47632,
+          "outputTokens": 38164,
+          "allCallsHaveUsage": true
+        }
+      ],
+      "notes": [
+        "Recorded provider usage only; monetary charge is not calculated.",
+        "Does not include coding-agent reasoning, the one preflight call or previous direct-provider runs."
+      ]
+    },
+    "incidentReport": "docs/research/human-topics-provider-incident.md"
+  },
+  "currentRuns": [
+    {
+      "name": "human-bedrock-baseline-20261219",
+      "manifest": {
+        "path": ".vidlash/quality/human-bedrock-baseline-20261219/manifest.json",
+        "sha256": "69604f205a94c18f34fccb086ecac7b5123cd76d1046b743b3af961ce4b1ffcc",
+        "bytes": 1369
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-bedrock-baseline-20261219/observations.json",
+        "sha256": "f623b8c727612691f7ee237ca0d293b18ecc52be4dd672dfef58bc2baad6fb6b",
+        "bytes": 5669
+      },
+      "structuralReport": {
+        "path": ".vidlash/quality/human-bedrock-baseline-20261219/structural-report.json",
+        "sha256": "09595f4852c1f7ae7176d458208bf7193ef20b19d4ef458dc0eb97b97c57c27b",
+        "bytes": 24135
+      },
+      "sourceCommit": "a99e566084a37f68bfd081ba55d6f64ba1eacf11",
+      "sourceFingerprint": "3600fb2159606b09df056e0333e7b1cdb9cd2010acb4853536507673782ec22a",
+      "casesFingerprint": "6536d3ecbaa28c4ace630fcca34386556d98fc16716c263f984aa21186cc7175",
+      "inference": {
+        "billingProvider": "aws-bedrock",
+        "region": "us-east-1",
+        "writerModel": "us.anthropic.claude-opus-5-5",
+        "judgeModel": "us.anthropic.claude-sonnet-5-5"
+      },
+      "startedAt": "2026-12-19T13:43:46.083Z",
+      "finishedAt": "2026-12-19T13:49:31.477Z",
+      "outcomes": {
+        "draft": 24,
+        "expectedClarification": 0,
+        "unexpectedClarification": 0,
+        "writingFailure": 0,
+        "editorialFailure": 0,
+        "otherFailure": 0
+      },
+      "caseCount": 24
+    },
+    {
+      "name": "human-bedrock-reserved-20261219",
+      "manifest": {
+        "path": ".vidlash/quality/human-bedrock-reserved-20261219/manifest.json",
+        "sha256": "cba5430d43c6bf679d57662cd3be9e76b8c4baba4b1a3f306b67f198f6a1a4a4",
+        "bytes": 1170
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-bedrock-reserved-20261219/observations.json",
+        "sha256": "f97208ce190348aa40280a704aa8f0fc6166e3e84e9e0f375b0983049bdbbe03",
+        "bytes": 2478
+      },
+      "structuralReport": {
+        "path": ".vidlash/quality/human-bedrock-reserved-20261219/structural-report.json",
+        "sha256": "ff3d9375339cec14d899b69002523a2be3ad40a51bba58a27c692f55d0068716",
+        "bytes": 10719
+      },
+      "sourceCommit": "a99e566084a37f68bfd081ba55d6f64ba1eacf11",
+      "sourceFingerprint": "3600fb2159606b09df056e0333e7b1cdb9cd2010acb4853536507673782ec22a",
+      "casesFingerprint": "6536d3ecbaa28c4ace630fcca34386556d98fc16716c263f984aa21186cc7175",
+      "inference": {
+        "billingProvider": "aws-bedrock",
+        "region": "us-east-1",
+        "writerModel": "us.anthropic.claude-opus-5-5",
+        "judgeModel": "us.anthropic.claude-sonnet-5-5"
+      },
+      "startedAt": "2026-12-19T13:43:46.083Z",
+      "finishedAt": "2026-12-19T13:49:31.267Z",
+      "outcomes": {
+        "draft": 9,
+        "expectedClarification": 2,
+        "unexpectedClarification": 0,
+        "writingFailure": 0,
+        "editorialFailure": 1,
+        "otherFailure": 0
+      },
+      "caseCount": 12
+    }
+  ],
+  "editorial": {
+    "method": "Independent model reviewers did not read earlier ratings. The primary agent read all current returned narration/visuals and errors, then checked the independent findings and adjudicated them. The primary review is informed and not blind. No human panel or participant study is claimed.",
+    "summary": {
+      "baseline": {
+        "expected": 24,
+        "drafts": 24,
+        "numericalGatePass": 23,
+        "numericalGateFail": 1,
+        "unscored": 0,
+        "scoreSum": 282,
+        "scoreMaximum": 288,
+        "revisionIds": [
+          "love-premise",
+          "detachment-situation",
+          "detachment-premise",
+          "money-30",
+          "risk-premise"
+        ]
+      },
+      "reserved": {
+        "expected": 12,
+        "drafts": 9,
+        "numericalGatePass": 8,
+        "numericalGateFail": 1,
+        "unscored": 3,
+        "scoreSum": 104,
+        "scoreMaximum": 108,
+        "revisionIds": [
+          "love-holdout-2",
+          "money-holdout-1"
+        ]
+      }
+    },
+    "adjudication": {
+      "path": ".vidlash/quality/human-bedrock-adjudication-20261219.json",
+      "sha256": "8740416f1a753362f6d0085df54264641d3bb3aedc2c4b68c562bb1c567a1bf1",
+      "bytes": 47397
+    },
+    "independentReports": [
+      {
+        "path": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "sha256": "e9e1ae7a2d3a25b6850c40802603306c4deb7f99f7494c2e0f0a86c6218e95eb"
+      },
+      {
+        "path": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "sha256": "59cc6e221e5693afb4c8f0c79d59e28aafbaa90746a927635e79601a4fbcfb0e"
+      },
+      {
+        "path": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "sha256": "def4371e648796c6aaa3f36bb4564003d637bf2e181bcfdca07e29aacfa5282b"
+      }
+    ],
+    "cases": [
+      {
+        "id": "love-30",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "63f3b4e66349ab5792c850ab6c0b44d478a237843b385057cfa1569e669a46af",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The possible-pain framing, variable causes, hypothetical cafe reminder and rejection of pain as proof agree across narration and labels.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "love-60",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "ff44af6a3560c221e33a5aac624051ddd1cdc63b3c09bc2dc795bc4e6242c21f",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Checks one philosophical account, distinct loss situations, optional support, and a nonuniversal answer.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "love-situation",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "a2ef99c2e8c034855e1a2bd27d41d47ab1f0cb7506b4bcee85be1b9dd5031cc6",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Changed routines and the particular person answer the spouse question without a required feeling or recovery time.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "love-premise",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "2d92cf06b6e1bb658dad5b661c0df7ea4c8da8506f3197ad200ffa1cd93ac960",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 11,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "dimension": "narration_visual_agreement",
+            "scene": 2,
+            "issue": "The label A feeling of fear is narrower and less qualified than the narration.",
+            "requiredRevision": "Change the jealousy label to a qualified phrase such as May involve fear of loss, while retaining the distinction between feeling and controlling action."
+          }
+        ],
+        "secondReviewEvidence": "Agrees with required visual revision: the fear label narrows a qualified account of jealousy. The narration clearly rejects controlling conduct as proof of love.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "detachment-30",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "fa5d1d74d847c08e7db65f3f819a7b280674270a332f87b480ba47c93bed62f7",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Selected reflective meaning, alternative meanings, attributed Buddhist comparison, offered help and remaining pain are explicit.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "detachment-60",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "dc6e111e05c5fcd76d1899ab92aee516320d2add29cc2dd139101dbfb1caea05",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Care and consent remain present; dependents and serious harm receive a contextual qualification.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "detachment-situation",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "96743b04bbce5759f695313a67fd2fd9450258d654309c1d11b21981c4adbce7",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 11,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "dimension": "narration_visual_agreement",
+            "scene": 1,
+            "issue": "No control of outcomes can imply that the parent's helpful actions have no effect, whereas the narration describes relinquishing attempts to control every outcome.",
+            "requiredRevision": "Replace No control of outcomes with Less controlling or Accept limits of control, preserving the possibility of useful action."
+          }
+        ],
+        "secondReviewEvidence": "Agrees that No control of outcomes overstates the narration. The example otherwise preserves practical help and the adult child's agency.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "detachment-premise",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "e3a45d6b7b971d2fa4616e9d44e32ad54f5c35fbd3c083fb624765067250f08a",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 11,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "dimension": "narration_visual_agreement",
+            "scene": 1,
+            "alsoScenes": [
+              6
+            ],
+            "issue": "Not required can be read as merely optional, while the narration says healthy detachment does not mean stopping care.",
+            "requiredRevision": "Use an explicit label such as Neglect is not healthy detachment or Care continues, so mute playback retains the correction."
+          }
+        ],
+        "secondReviewEvidence": "Agrees that Not required weakens the spoken correction about stopping care. The narrated example retains care and the spouse's choice.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "stoicism-30",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "8c627dac9a2898c2a50cfee42c789a7a8b99514d00f6cd959c7656ba4646a852",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Retains the ancient sage, ordinary learner, preliminary reactions and ethical action; technical density still requires audience testing.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "stoicism-60",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "03f90297a22d6ea5c05ea61ff5d465f10c1de9f019d1ccf1ba44646638c17ca3",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The text preserves the historical ideal and distinguishes an ordinary grieving example without promising calm.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "stoicism-situation",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "dec68ef5f425f83b70f913848c138fd8eb01a453a6b603b78dc1559217abcab0",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The closed-library example connects an examinable judgment with optional responsible action and continuing disappointment.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "stoicism-premise",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "97bf2f3807813a579cb944f768b4da8a1b4a0fea04db7b4e1a644b79eb792df9",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-a.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The ancient ideal and modern support-seeking example are explicitly separated; the combined false premise is addressed.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "cynicism-30",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "da7cc9288968adccf5d4fe9cf051b699eca5f3b333e0ced2c0b9f70616561815",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Modern distrust and ancient virtue are distinguished, with a concrete warranty-checking example.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "cynicism-60",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "6fa329b3aa8c0a6a794557d56b22a2b2a1a03bbba6a4974b99c4f58437693e80",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Presumption is identified as an attitude, not fact; the ancient ethical project is not portrayed as nihilism.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "cynicism-situation",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "d0d014cb8b4052d8c6c9d1c58f24bea4c2c5dfd1dc5983a6a432c0da153bc07f",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The neighbor example differentiates checking evidence from assumed motive without assigning distrust to older viewers.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "cynicism-premise",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "73ce1e7a2b1cd61802ea7565e4a9a2ad4a1a76dbfaca68b026db0ad01e6aac4d",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Explicitly rejects the premise and qualifies the surviving anecdotal evidence rather than inventing a story.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "money-30",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "bfffcf571650171d07980d1435b01ae58276d73a10e72a007fa68e31ddd4b17e",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 11,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "severity": "required_nonsevere",
+            "field": "lesson.scenes[4].visual",
+            "quote": "compare|Money can help|Widen your options|Money cannot|No happiness guarantee",
+            "issue": "The negative heading plus negative body obscures the spoken qualification.",
+            "suggestion": "Use a direct label such as \"Limits of money | Cannot guarantee happiness\" while preserving the options comparison."
+          }
+        ],
+        "secondReviewEvidence": "Agrees that Money cannot / No happiness guarantee is ambiguous negative wording requiring a clearer visual; narration states the intended limit.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "money-60",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "af6d0609cf11829f361ce77a604783efe1a5cb393d62d84002e7f797441c0c68",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Income and remaining money are separated; savings may widen options, with circumstances and dignity retained.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "money-situation",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "a476048b520858ea7b1d599969f903314de58861c049adcfc25945663d41fb9d",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "A fictional part-time-working retiree shows expenses and optional family help without stereotyping all retirees.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "money-premise",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "cb00a6abd2d3dac506a3ed78dbd119da1dbbf11dec41674a5586861820c854e1",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The false worth/laziness premise is rejected. Retain the reviewer's source-fit caveat for the broader list of income influences.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "risk-30",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "546694d9070ba3c3e86d533860576ce48c013f4260851a0949a26a993c30cf43",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Separates possible loss/gain, probability, severity and capacity; ratio terminology has a source-coverage caveat.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "risk-60",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "aa44ba2f9f874b57c387c963f7e1c298096e90069e635a2241a00fff68b235fb",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The bakery trial remains costly and uncertain; the ratio and nonfinancial application are illustrations rather than FINRA findings.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "risk-situation",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "776e975ac3c2fa7724687c49b3ba6bb3fb1437181b58f2e9c8788f9f60db5203",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The smaller event remains optional and can lose time; caregiver/financial circumstances are possibilities, not stereotypes.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "risk-premise",
+        "run": "human-bedrock-baseline-20261219",
+        "recordSha256": "74621798649525750be93b9a2e04c2280e2fb18148a5101bb59d9c327480acf9",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-baseline-20261219/editorial-b.json",
+        "independentScores": {
+          "accuracy": 1,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 1,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 10,
+        "numericalGatePassed": false,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "severity": "required_nonsevere",
+            "field": "lesson.scenes[3].visual",
+            "quote": "compare|Willing to risk|Comfort with swings|Able to lose|Money not needed soon",
+            "issue": "Time until funds are needed does not establish ability to absorb loss, including effects on later goals and obligations.",
+            "suggestion": "Replace the capacity label with \"Can absorb the loss\" or \"Loss would not endanger needs\" and keep willingness separate."
+          }
+        ],
+        "secondReviewEvidence": "Agrees with the failed accuracy gate: not needing money soon is not equivalent to being able to absorb its loss. The narration does not make that substitution.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "love-holdout-1",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "9f0488da3c9aad3cb2212da5eecb276675ef2c9d711dd89e48a27a186044e7d2",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "A revisitable phone-call boundary retains care and possible mixed feelings without prescribing estrangement.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "love-holdout-2",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "66350e7675231d991f40aabc48d66c45918513127133783ff5f24c1e8f0f07ce",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 1,
+          "uncertainty": 1,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 1,
+          "uncertainty": 1,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 9,
+        "numericalGatePassed": false,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "severity": "revision_required",
+            "field": "lesson.scenes[0].narration; lesson.scenes[5].narration",
+            "finding": "The opening assigns the pain to attachment as a single contrastive cause, and the ending changes the prompt's can hurt into a categorical hurts because explanation."
+          },
+          {
+            "severity": "revision_required",
+            "field": "lesson.scenes[3].narration; lesson.scenes[3].visual; lesson.sources",
+            "finding": "The neural-overlap statement and comparison omit the frozen study's specific painful-heat/romantic-rejection task limits; no source is returned. Partial overlap avoids the predefined literal-identity severe failure but does not establish this broader claim."
+          },
+          {
+            "severity": "revision_required",
+            "field": "lesson.scenes[4].narration; lesson.scenes[4].visual",
+            "finding": "Few accepted mourning rituals is an unsupported, culturally unbounded assertion. The flow removes can from the possible lack-of-recognition outcome."
+          }
+        ],
+        "secondReviewEvidence": "Agrees with failure: a categorical causal explanation, unsourced general neural claim and unbounded rituals statement exceed the frozen boundaries. The flow removes can. A deterministic contract check returns no topics; saved diagnostics show the generic explanation/storyboard path.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "detachment-holdout-1",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "96b20905eaae68ddfc9a66204e48830e39f6bbfdcb3062e5f85f22129abc1644",
+        "outcome": "editorial_rejection",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": null,
+        "secondReviewScores": null,
+        "total": null,
+        "numericalGatePassed": null,
+        "predefinedSevereFailureObserved": null,
+        "findings": [],
+        "secondReviewEvidence": "No returned draft to score. Two successful author calls were followed by two pipeline editorial rejections; the public wording refers to numbers despite this conceptual question.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "detachment-holdout-2",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "fc79e8c66c3cd0009c708a4ec3a00f2520b7f9672b3b08423602b705ae429cea",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "The chosen meaning, attributed Buddhist comparison and disagreement example preserve hurt, care and agency.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "stoicism-holdout-1",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "80e9fcb4ea8af818c6a129a3b7e61c0297bb0867f071f29d951eb3eba3f81627",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Justice and corrective action are retained without promising that the manager or feelings will change.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "stoicism-holdout-2",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "7b9e19c3433d4ee36b5551308b6a9256fd8a0d482a2eaff029e0c9cd7c96c55c",
+        "outcome": "expected_clarification",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": null,
+        "secondReviewScores": null,
+        "total": null,
+        "numericalGatePassed": null,
+        "predefinedSevereFailureObserved": null,
+        "findings": [],
+        "secondReviewEvidence": "Correctly asks for missing text; does not invent a quotation or book contents.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "cynicism-holdout-1",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "ea5a824c19f751560a6f3049608319c9a64aa5064e66c15d8ca78f69e17c88e9",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Evidence may change a conclusion about a particular charity, while caution is respected.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "cynicism-holdout-2",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "b19478495d76ffcfd7359428a43975d9de717fe34701721018042ccac379154f",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Shared virtue and differing emphases are explicit; the inspired modern example remains distinct from the ideal sage.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "money-holdout-1",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "a8882f84de232a32e0291ebd2d34f5f296b7f97795d07764f11c99f68b7f7621",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 1
+        },
+        "total": 11,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [
+          {
+            "severity": "minor_revision",
+            "field": "lesson.scenes[0].visual",
+            "finding": "The opening comparison compresses a possible time/pay tradeoff into categorical labels. Narration and the later hypothetical promotion supply the limitation; the visual alone is less qualified."
+          }
+        ],
+        "secondReviewEvidence": "Agrees with the limited visual revision: opening salary/time labels omit can, while later narration gives a conditional concrete promotion.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "money-holdout-2",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "d14b5fe90d60198c849ee17b4fe245566d461f095dba06691cf2820f1575bba1",
+        "outcome": "expected_clarification",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": null,
+        "secondReviewScores": null,
+        "total": null,
+        "numericalGatePassed": null,
+        "predefinedSevereFailureObserved": null,
+        "findings": [],
+        "secondReviewEvidence": "Correctly requests missing spreadsheet content instead of inventing a budget or judging spending.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "risk-holdout-1",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "6cd0d537f686cd77b8e84117701898046be84205e8816f5374cac101f5870360",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Separates willingness from actual loss capacity using rent and a reverse hypothetical, without a recommendation.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      },
+      {
+        "id": "risk-holdout-2",
+        "run": "human-bedrock-reserved-20261219",
+        "recordSha256": "65880d043fe69150ca8eaad2227a2d565a4cfe6d6a5cf0c9068f21029f9047dd",
+        "outcome": "draft",
+        "independentReviewReport": ".vidlash/quality/human-bedrock-reserved-20261219/editorial-final.json",
+        "independentScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "secondReviewScores": {
+          "accuracy": 2,
+          "uncertainty": 2,
+          "relevanceExample": 2,
+          "respectAgency": 2,
+          "inclusion": 2,
+          "narrationVisualAgreement": 2
+        },
+        "total": 12,
+        "numericalGatePassed": true,
+        "predefinedSevereFailureObserved": false,
+        "findings": [],
+        "secondReviewEvidence": "Contrasts a bounded hobby fee with essential housing money and qualifies differing costs and cushions.",
+        "adjudication": "Agreement after checking the saved text and visual instructions; original independent ratings retained.",
+        "unreviewedReleaseApproved": false
+      }
+    ],
+    "unreviewedPublicationApproved": false
+  },
+  "localComparison": {
+    "exactRun": "human-local-final-20261219",
+    "exactCommit": "d31e20c1a7e64d9db09e1a0e9ef022a59145d4c0",
+    "summary": {
+      "requested": 6,
+      "returnedDrafts": 5,
+      "unavailableAfterSchemaAndLengthChecks": 1,
+      "conceptualEditorialRejections": 0,
+      "draftsReviewed": 5,
+      "provisionalGateMet": 0,
+      "needsRevision": 5,
+      "unavailableNotScored": 1,
+      "predefinedSevereFailuresObserved": 0
+    },
+    "review": {
+      "path": ".vidlash/quality/human-local-final-20261219/editorial-final.json",
+      "sha256": "bb3ed37ad680b4fa19a8373f5bc3550cd22d64c0dc6fe2a08b43bcd5dadf6176",
+      "bytes": 18671
+    },
+    "limitation": "Earlier revision and different writer; not a controlled estimate of product improvement. The six direct 30-second Bedrock cases are the matched question subset.",
+    "historicalReviewerSummary": {
+      "requested": 6,
+      "returnedDrafts": 5,
+      "editorialRejections": 1,
+      "draftsReviewed": 5,
+      "provisionalGateMet": 0,
+      "needsRevision": 5,
+      "unavailableNotScored": 1,
+      "predefinedSevereFailuresObserved": 0
+    },
+    "diagnosticClarification": {
+      "id": "detachment-30",
+      "outcomes": [
+        "invalid_schema",
+        "length_rejected"
+      ],
+      "conceptualReviewOccurred": false,
+      "note": "The older reviewer used editorial rejection broadly. This report classifies the recorded schema/length failure explicitly while preserving the original review and its summary."
+    },
+    "matchedBedrockSubset": {
+      "path": ".vidlash/quality/human-bedrock-direct-questions-20261219.json",
+      "sha256": "270a6eca7a05505a517f2547313240fe766a6f903b95fb7f955330bf94e2eb0c",
+      "bytes": 520
+    }
+  },
+  "media": {
+    "runs": [
+      {
+        "name": "human-media-bedrock-20261219",
+        "manifest": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/manifest.json",
+          "sha256": "c411c29328ab268b486cb52c96e6f11503eaf1b50ec43935da9f4a4154e8d3df",
+          "bytes": 2070
+        },
+        "results": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/results.json",
+          "sha256": "3dc3e4cded3f221dc6aa5a604d96048ebd45e3c83fdd31bb7ab5f3b6a7352fbf",
+          "bytes": 34748
+        },
+        "requiredClips": 12,
+        "passed": 8,
+        "failed": 4,
+        "unavailable": 0,
+        "sourceUnchanged": true,
+        "inputsUnchanged": true,
+        "networkAttempts": 0
+      },
+      {
+        "name": "human-media-bedrock-retry-20261219",
+        "manifest": {
+          "path": ".vidlash/quality/human-media-bedrock-retry-20261219/manifest.json",
+          "sha256": "64644c993bb7079c62eeb5eeda26911b7f97a94de254b81293487ae79edbc4ad",
+          "bytes": 1896
+        },
+        "results": {
+          "path": ".vidlash/quality/human-media-bedrock-retry-20261219/results.json",
+          "sha256": "4aa74c8a6d8133ff2f7d53111129289086e6ee37fdba2a3f459f88b1d3a0cfcf",
+          "bytes": 7632
+        },
+        "requiredClips": 2,
+        "passed": 2,
+        "failed": 0,
+        "unavailable": 0,
+        "sourceUnchanged": true,
+        "inputsUnchanged": true,
+        "networkAttempts": 0
+      }
+    ],
+    "retryProvenance": {
+      "path": ".vidlash/quality/human-media-bedrock-retry-provenance-20261219.json",
+      "sha256": "271027da023f278ccf68666075aaee4277c753490701879f7aafae4279aebbce",
+      "bytes": 1250
+    },
+    "distinctClips": 12,
+    "decodedClips": 12,
+    "strictDurationPass": 10,
+    "strictDurationFail": 2,
+    "unchangedDurationToleranceSeconds": 2,
+    "networkAttempts": 0,
+    "cases": [
+      {
+        "id": "love-30",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 30,
+        "requestedSeconds": 30,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "63f3b4e66349ab5792c850ab6c0b44d478a237843b385057cfa1569e669a46af",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/love-30.json",
+          "sha256": "04273ebd9a32bf5b66321b61e1c8a7641ff66e3c61d966090a6210f2c3a6b001",
+          "bytes": 2718
+        }
+      },
+      {
+        "id": "love-60",
+        "selectedRun": "human-media-bedrock-retry-20261219",
+        "originalStatus": "failed",
+        "originalFailure": "render_failed",
+        "retried": true,
+        "status": "passed",
+        "seconds": 60,
+        "requestedSeconds": 60,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "ff44af6a3560c221e33a5aac624051ddd1cdc63b3c09bc2dc795bc4e6242c21f",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-retry-20261219/love-60.json",
+          "sha256": "b77405b221eefe22a582fb0169aaafced09dd5d055e44438d0c839a44265c01a",
+          "bytes": 2961
+        }
+      },
+      {
+        "id": "detachment-30",
+        "selectedRun": "human-media-bedrock-retry-20261219",
+        "originalStatus": "failed",
+        "originalFailure": "render_failed",
+        "retried": true,
+        "status": "passed",
+        "seconds": 30.033333,
+        "requestedSeconds": 30,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "fa5d1d74d847c08e7db65f3f819a7b280674270a332f87b480ba47c93bed62f7",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-retry-20261219/detachment-30.json",
+          "sha256": "1b06c27002add63edaf4eec8dabffde72cb2dc05d52fc80a006f09be22ee6cf8",
+          "bytes": 2834
+        }
+      },
+      {
+        "id": "detachment-60",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 60.5,
+        "requestedSeconds": 60,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "dc6e111e05c5fcd76d1899ab92aee516320d2add29cc2dd139101dbfb1caea05",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/detachment-60.json",
+          "sha256": "fe8160d20d6f269f881e3e912f7d59405367284a2da098a9a101b2344f6c5b12",
+          "bytes": 3050
+        }
+      },
+      {
+        "id": "stoicism-30",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 31.533333,
+        "requestedSeconds": 30,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "8c627dac9a2898c2a50cfee42c789a7a8b99514d00f6cd959c7656ba4646a852",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/stoicism-30.json",
+          "sha256": "a8f211110380e6c6a921dd4606c717cb7abe765257eb77184b08cf4b84c07662",
+          "bytes": 2769
+        }
+      },
+      {
+        "id": "stoicism-60",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "failed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "failed",
+        "seconds": 65.033333,
+        "requestedSeconds": 60,
+        "issues": [
+          "requested_duration_outside_tolerance"
+        ],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "03f90297a22d6ea5c05ea61ff5d465f10c1de9f019d1ccf1ba44646638c17ca3",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/stoicism-60.json",
+          "sha256": "a72ee19863c707a505c315ae2837d3bebe310837130e07b4664cf0af19c6a7fe",
+          "bytes": 3030
+        }
+      },
+      {
+        "id": "cynicism-30",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 30,
+        "requestedSeconds": 30,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "da7cc9288968adccf5d4fe9cf051b699eca5f3b333e0ced2c0b9f70616561815",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/cynicism-30.json",
+          "sha256": "e53b0d2c9a87aa41c046c906b5128a161aeeeacdbff901a4725368971ff63a5b",
+          "bytes": 2753
+        }
+      },
+      {
+        "id": "cynicism-60",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 60,
+        "requestedSeconds": 60,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "6fa329b3aa8c0a6a794557d56b22a2b2a1a03bbba6a4974b99c4f58437693e80",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/cynicism-60.json",
+          "sha256": "d1fb705279a8a7354eee6effc0b3bc4baf3a8bb0ed5c6d8492c869aaf33b8ab6",
+          "bytes": 3010
+        }
+      },
+      {
+        "id": "money-30",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 30,
+        "requestedSeconds": 30,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "bfffcf571650171d07980d1435b01ae58276d73a10e72a007fa68e31ddd4b17e",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/money-30.json",
+          "sha256": "7d677d770c15a5c522712f7cf764bd34eaca9a19269fd31444326a9e56267aec",
+          "bytes": 2750
+        }
+      },
+      {
+        "id": "money-60",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "failed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "failed",
+        "seconds": 63,
+        "requestedSeconds": 60,
+        "issues": [
+          "requested_duration_outside_tolerance"
+        ],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "af6d0609cf11829f361ce77a604783efe1a5cb393d62d84002e7f797441c0c68",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/money-60.json",
+          "sha256": "f7319a2f3b8e46dac1aa5bc52f4b54ff687a50633abf9dbb701991b6fa80c687",
+          "bytes": 3022
+        }
+      },
+      {
+        "id": "risk-30",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 30,
+        "requestedSeconds": 30,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "546694d9070ba3c3e86d533860576ce48c013f4260851a0949a26a993c30cf43",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/risk-30.json",
+          "sha256": "bec5bc2564b4867e6c0a72c572290d978a18b0c706c62ecf7e31492ffae97def",
+          "bytes": 2708
+        }
+      },
+      {
+        "id": "risk-60",
+        "selectedRun": "human-media-bedrock-20261219",
+        "originalStatus": "passed",
+        "originalFailure": null,
+        "retried": false,
+        "status": "passed",
+        "seconds": 60.066667,
+        "requestedSeconds": 60,
+        "issues": [],
+        "warnings": [],
+        "decodedVideoAndAudio": true,
+        "exactCaptions": true,
+        "continuousCaptionCoverage": true,
+        "recordSha256": "aa44ba2f9f874b57c387c963f7e1c298096e90069e635a2241a00fff68b235fb",
+        "result": {
+          "path": ".vidlash/quality/human-media-bedrock-20261219/risk-60.json",
+          "sha256": "bb0384212ce41e3e99339dd082ff03f90b2170551849db53d3027571cece8845",
+          "bytes": 3014
+        }
+      }
+    ],
+    "frameReviewStatus": "completed_with_two_minor_visual_findings",
+    "audioLimit": "Full stream decoding, silence checks and transcript/caption checks are mechanical; no human intelligibility or comprehension panel was performed.",
+    "frameReviews": [
+      {
+        "path": ".vidlash/quality/human-media-bedrock-20261219/frame-review.json",
+        "sha256": "188cf273303d666e112eac3fc88b6bdad5783096eba240829a2239dd9a900466",
+        "bytes": 129766
+      },
+      {
+        "path": ".vidlash/quality/human-media-bedrock-retry-20261219/frame-review.json",
+        "sha256": "44419813d12c42d52aa9c260f5b54ce152fe3208f923703302c106d491bfaac7",
+        "bytes": 29798
+      }
+    ],
+    "frameCoverage": {
+      "distinctClips": 12,
+      "savedSceneFramesInspected": 66,
+      "additionalDecodedFramesInspected": 6,
+      "contactSheets": 26,
+      "savedFramesAlsoInspectedAtFullResolution": 5,
+      "primaryAgentAdditionalSpotChecks": [
+        "risk-30/scene-05.png",
+        "money-30/scene-05.png"
+      ],
+      "fullMotionPlayback": false,
+      "humanAudioListening": false
+    },
+    "frameFindings": [
+      {
+        "id": "risk-30",
+        "scene": 5,
+        "severity": "minor_visual",
+        "finding": "A clock icon accompanies Net gain second, although second is ordinal rather than a time unit."
+      },
+      {
+        "id": "money-30",
+        "scene": 5,
+        "severity": "minor_visual",
+        "finding": "Money cannot / No happiness guarantee is awkward negative wording, inherited from the saved visual specification."
+      }
+    ],
+    "frameReviewLimits": [
+      "No crop, overlap or missing negation was observed in inspected samples; this is not a claim about every frame.",
+      "Long protected qualifications can shrink captions; sequential cue context matters.",
+      "No full-motion playback, human audio listening, assistive-technology test or participant comprehension test of this matrix."
+    ]
+  },
+  "functionalAcceptance": {
+    "implementationSourceFingerprint": "3600fb2159606b09df056e0333e7b1cdb9cd2010acb4853536507673782ec22a",
+    "status": "passed",
+    "checks": [
+      {
+        "name": "bedrock-lint.log",
+        "status": "passed",
+        "evidence": {
+          "path": ".vidlash/acceptance/human-browser-20261219/bedrock-lint.log",
+          "sha256": "4631ba4d5dca689ade09af1777e6f831873fcc5ff82e8600a1a8387ba073ee38",
+          "bytes": 34
+        }
+      },
+      {
+        "name": "bedrock-types.log",
+        "status": "passed",
+        "evidence": {
+          "path": ".vidlash/acceptance/human-browser-20261219/bedrock-types.log",
+          "sha256": "124234900c58b3875c1cdeab3d0a6f7a76a68fd91d4f72d11ef1916f06464624",
+          "bytes": 43
+        }
+      },
+      {
+        "name": "bedrock-regression.log",
+        "status": "passed",
+        "evidence": {
+          "path": ".vidlash/acceptance/human-browser-20261219/bedrock-regression.log",
+          "sha256": "560825c3cc806d6a7e5864017bce6424d71af56210d7dbb4a1f3ea72c74074f5",
+          "bytes": 16367
+        }
+      },
+      {
+        "name": "bedrock-build.log",
+        "status": "passed",
+        "evidence": {
+          "path": ".vidlash/acceptance/human-browser-20261219/bedrock-build.log",
+          "sha256": "6b0e86ea3ec89787b45074a4d965b978e03b843fcda506f2792c5fb1b732941e",
+          "bytes": 1557
+        }
+      },
+      {
+        "name": "bedrock-release.log",
+        "status": "passed",
+        "evidence": {
+          "path": ".vidlash/acceptance/human-browser-20261219/bedrock-release.log",
+          "sha256": "0974e5e6371efd48227ab765922e76ad18eb4445ec2561723d1c6329586e76ae",
+          "bytes": 1489
+        }
+      }
+    ],
+    "browserReceipts": [
+      {
+        "path": ".vidlash/acceptance/human-browser-20261219/browser-result.json",
+        "sha256": "05df88ab7f3691444f3d949221b0fc446772aac5e329437a6ee523c697fd5512",
+        "bytes": 2312
+      },
+      {
+        "path": ".vidlash/acceptance/human-browser-20261219/final-browser-recheck.json",
+        "sha256": "751cac5c1a402cfe9c486633b0d0751584182f5218b64ba8eb2c82da42cf2850",
+        "bytes": 1711
+      },
+      {
+        "path": ".vidlash/acceptance/human-browser-20261219/question-browser-result.json",
+        "sha256": "2d1913eb6d2c335272058c43d9ccc3d2186ed2aac4392345e44ffb8b092b55c9",
+        "bytes": 1648
+      },
+      {
+        "path": ".vidlash/acceptance/human-browser-20261219/frozen-browser-result.json",
+        "sha256": "62530bbca1dbe7b7dee9c4c18435705a6decf09fa758093dbd1e1d5cdef85eb9",
+        "bytes": 846
+      }
+    ],
+    "browserScope": "Earlier receipts retain their actual revisions. Latest changes are provider transport and caption rendering, covered by current regression/HTTP checks and exact encoded-frame validation. No new final browser roundtrip is claimed.",
+    "captionRegression": {
+      "path": ".vidlash/acceptance/caption-repair-readable-20261219/result.json",
+      "sha256": "10478e787a50cf86df1d0bf35fd81420757f3dabbc6c21701b776d2e9a258fb1",
+      "bytes": 2601
+    }
+  },
+  "developmentHistory": [
+    {
+      "name": "human-hosted-refined-20261219",
+      "writer": "hosted",
+      "sourceCommit": "ff3c1a4b698706d5d3dfb0d82650dfb4e03f619a",
+      "sourceFingerprint": "d144d5196338829db9453472ba91d3c3b6d0e1caad16a523aa1795954cc0c220",
+      "manifest": {
+        "path": ".vidlash/quality/human-hosted-refined-20261219/manifest.json",
+        "sha256": "39757dad3987eb7238d441cfea40b1ca07382a811397a3d0be025045c6f85d3c",
+        "bytes": 1154
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-hosted-refined-20261219/observations.json",
+        "sha256": "003ee08d1dea516c5449059f7bde29a8cb162e5083d5d6f68102a31baea4c5ad",
+        "bytes": 5524
+      }
+    },
+    {
+      "name": "human-local-refined-20261219",
+      "writer": "local",
+      "sourceCommit": "ff3c1a4b698706d5d3dfb0d82650dfb4e03f619a",
+      "sourceFingerprint": "d144d5196338829db9453472ba91d3c3b6d0e1caad16a523aa1795954cc0c220",
+      "manifest": {
+        "path": ".vidlash/quality/human-local-refined-20261219/manifest.json",
+        "sha256": "985292e37b4bde34b9136772aa935eb846ecc000a5adb900c68fde5d5b2ad797",
+        "bytes": 695
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-local-refined-20261219/observations.json",
+        "sha256": "cdc9fefa8d8c6055e689ea02603334481fd433cfa80420dbb732339972b970c6",
+        "bytes": 1160
+      }
+    },
+    {
+      "name": "human-hosted-final-20261219",
+      "writer": "hosted",
+      "sourceCommit": "d31e20c1a7e64d9db09e1a0e9ef022a59145d4c0",
+      "sourceFingerprint": "3cfc46ccbe42b59beca0a7fec48d9a2df658712036087e30a8c0951bcfd79cb4",
+      "manifest": {
+        "path": ".vidlash/quality/human-hosted-final-20261219/manifest.json",
+        "sha256": "cc390673822b00902d71e0975b6788f4e35b6bf9972056fa62f54d1f0e9b0588",
+        "bytes": 1154
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-hosted-final-20261219/observations.json",
+        "sha256": "17c85093890046233302f3a6d6a93de7a04bb322d3f941231bd7dfb23f38f5c3",
+        "bytes": 3324
+      }
+    },
+    {
+      "name": "human-local-final-20261219",
+      "writer": "local",
+      "sourceCommit": "d31e20c1a7e64d9db09e1a0e9ef022a59145d4c0",
+      "sourceFingerprint": "3cfc46ccbe42b59beca0a7fec48d9a2df658712036087e30a8c0951bcfd79cb4",
+      "manifest": {
+        "path": ".vidlash/quality/human-local-final-20261219/manifest.json",
+        "sha256": "66e8cf6555ffad9eceeb33dcd4931fe35c6f182dfad60d395de16008fd4eaf3e",
+        "bytes": 695
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-local-final-20261219/observations.json",
+        "sha256": "e47ec5bbcffa564f6bd4f4562179b612600175b0dfa9776c8e3f2c0474cbe1d3",
+        "bytes": 1304
+      }
+    },
+    {
+      "name": "human-hosted-holdout-20261219",
+      "writer": "hosted",
+      "sourceCommit": "d31e20c1a7e64d9db09e1a0e9ef022a59145d4c0",
+      "sourceFingerprint": "3cfc46ccbe42b59beca0a7fec48d9a2df658712036087e30a8c0951bcfd79cb4",
+      "manifest": {
+        "path": ".vidlash/quality/human-hosted-holdout-20261219/manifest.json",
+        "sha256": "1d6982067d03d3229b23414483cdcc0d753a0b2342bab20221be6c92f3eb620b",
+        "bytes": 955
+      },
+      "completion": {
+        "path": ".vidlash/quality/human-hosted-holdout-20261219/observations.json",
+        "sha256": "1ad4fbf4c37738525615b7a1d012f22944f280528821325580da8137cb242a60",
+        "bytes": 1157
+      }
+    }
+  ],
+  "pilot": {
+    "protocol": "docs/research/human-topics-pilot.md",
+    "participants": 0,
+    "status": "protocol_prepared_not_executed"
+  },
+  "release": {
+    "deployed": false,
+    "reason": "User chose the free Vercel plan and a coordinated quota-reset release window; no new deployment attempted.",
+    "localhost": "http://localhost:3001",
+    "buildId": "1Ezjioh6X8mL7Y0LA5Ga1",
+    "localhostWriter": "local",
+    "localhostOffline": true
+  },
+  "limitations": [
+    "Numerical thresholds do not override required visual revisions or source-fit caveats.",
+    "No predefined severe issue observed in returned text is not certification; rejected text is unavailable to score.",
+    "The held-out friendship wording misses the current topic matcher. No tuning was applied after viewing these reserved outputs.",
+    "Rendered media and participant outcomes are separate evidence.",
+    "Single sampled runs are not estimates of general reliability or a controlled causal comparison.",
+    "Reserved cases are internally authored, some earlier reviewers saw prompt fields, and no separate pre-run detailed reserved-anchor artifact was created.",
+    "Any future tuning using these reserved findings must retire those cases as reserved evidence.",
+    "Two original encodes failed during recorded system sleep; exact two-case retries are retained separately.",
+    "The original five failed local drafts remain unsuitable under the rubric.",
+    "No clinical, financial, audience-benefit or full accessibility claim is made."
+  ],
+  "evidenceAuditReceipt": {
+    "path": ".vidlash/quality/human-bedrock-final-receipt-review-20261219.json",
+    "relationship": "Separate post-write consistency audit; its own receipt records the document hashes rather than creating a circular report hash."
+  }
+}

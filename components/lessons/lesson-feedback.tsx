@@ -1,15 +1,18 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Check, CircleHelp, Flag, ThumbsUp } from "lucide-react";
-import type { LessonFeedback, LessonScene } from "@/lib/lessons/types";
+import { Check, CircleHelp, Flag, HeartCrack, ImageOff, ThumbsUp } from "lucide-react";
+import { FEEDBACK, type LessonFeedback, type LessonScene } from "@/lib/lessons/types";
 import styles from "./feedback.module.css";
 
-const choices = [
-  { value: "helpful", label: "Helpful", Icon: ThumbsUp },
-  { value: "unclear", label: "Unclear", Icon: CircleHelp },
-  { value: "inaccurate", label: "Inaccurate", Icon: Flag },
-] as const;
+const choices = {
+  helpful: { label: "Helpful", Icon: ThumbsUp },
+  unclear: { label: "Unclear", Icon: CircleHelp },
+  inaccurate: { label: "Inaccurate", Icon: Flag },
+  // The stored value stays "emotionally-inappropriate"; only the wording changed.
+  "emotionally-inappropriate": { label: "Insensitive tone", Icon: HeartCrack },
+  "misleading-visuals": { label: "Misleading visuals", Icon: ImageOff },
+} satisfies Record<LessonFeedback, { label: string; Icon: typeof ThumbsUp }>;
 
 type Choice = LessonFeedback | null;
 
@@ -81,7 +84,8 @@ export default function Feedback({ id, feedback, scenes, pending, onCorrect }: P
         )}
       </div>
       <div className={styles.options}>
-        {choices.map(({ value, label, Icon }) => {
+        {FEEDBACK.map(value => {
+          const { label, Icon } = choices[value];
           const active = selected === value;
           const Mark = active ? Check : Icon;
           return (

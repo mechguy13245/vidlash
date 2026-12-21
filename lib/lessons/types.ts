@@ -23,7 +23,7 @@ export type Lesson = {
   matched?: boolean;
   mode: "sample" | "generated" | "notes" | "calculated" | "reference";
 };
-export const FEEDBACK = ["helpful", "unclear", "inaccurate"] as const;
+export const FEEDBACK = ["helpful", "unclear", "inaccurate", "emotionally-inappropriate", "misleading-visuals"] as const;
 export type LessonFeedback = (typeof FEEDBACK)[number];
 export type LessonJob = {
   feedback?: LessonFeedback;
@@ -41,6 +41,8 @@ export type LessonJob = {
   sceneStarts?: number[];
   seconds?: number;
   error?: string;
+  /** Set on a failed job only when its store recorded a refund of this job's own charge. */
+  refunded?: true;
   createdAt: string;
   lesson?: Lesson;
 };

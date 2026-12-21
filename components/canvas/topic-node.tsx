@@ -5,7 +5,7 @@ import { TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
 import { topicIssue } from "@/lib/lessons/messages";
 import { EXAMPLES } from "@/lib/lessons/types";
-import { Chips, Credits, teachingStudio, NodeShell } from "./parts";
+import { Chips, Credits, teachingStudio, NodeShell, TopicSuggestions } from "./parts";
 import { IdeaPricing, useStartIdea } from "./studio-billing";
 
 function TopicNode() {
@@ -36,13 +36,7 @@ function TopicNode() {
         onChange={(e) => updateBrief({ topic: e.target.value })}
       />
       {issue && <p id="topic-error" className="vc-warn" role="status">{issue}</p>}
-      <div className="vc-examples nodrag">
-        {EXAMPLES.map((ex, i) => (
-          <button key={ex} type="button" onClick={() => updateBrief({ topic: ex })}>
-            {["Rainbows", "Thunder", "Metal and wood", "Bread"][i]}
-          </button>
-        ))}
-      </div>
+      <TopicSuggestions />
 
       <span className="vc-label">Length</span>
       <Chips

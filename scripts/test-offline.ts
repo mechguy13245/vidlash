@@ -1,12 +1,28 @@
 /** Verify that fake keys plus live flags cannot defeat the offline switch. */
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { mock } from "node:test";
 import { z } from "zod";
+import { lessonIssues } from "../lib/lessons/messages";
 import { checkSharedProject } from "./test-shared-project";
 
 async function main() {
   await checkSharedProject();
+  // The job store below must never open this checkout's own library.
+  const data = await mkdtemp(path.join(tmpdir(), "vidlash-offline-"));
+  try {
+    await offline(data);
+  } finally {
+    await rm(data, { recursive: true, force: true });
+  }
+}
+
+async function offline(data: string) {
   Object.assign(process.env, {
+    VIDLASH_DATA_DIR: data,
+    VIDLASH_TRACE_EXPORT: "",
     VIDLASH_OFFLINE: "1",
     VIDLASH_AI_LIVE: "1",
     VIDLASH_MEDIA_LIVE: "1",
@@ -95,6 +111,39 @@ async function main() {
   );
   const shorter = await writeLesson({ ...req, prompt: "Make it shorter" }, example);
   await assert.rejects(writeLesson({ ...req, prompt: "Make it shorter" }, shorter), /shortest length/);
+
+  // A failed idea says its credits came back only when its own charge was refunded.
+  const jobs = await import("../lib/lessons/jobs");
+  const { store } = await import("../lib/server/store");
+  const failing = async () => { throw new LessonError(lessonIssues.render); };
+  const owner = crypto.randomUUID(), other = crypto.randomUUID();
+  const charged = { ...req, id: crypto.randomUUID() };
+  assert.equal((await jobs.startIdea(owner, charged)).refunded, undefined);
+  assert.equal(await store.balance(owner), 0);
+  assert(await jobs.work(failing));
+  const failed = jobs.getJob(owner, charged.id);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.refunded, true);
+  assert.equal(jobs.listJobs(owner)[0].refunded, true);
+  assert.equal(await store.balance(owner), 30);
+  assert.throws(() => jobs.getJob(other, charged.id), /not found/);
+  assert.deepEqual(jobs.listJobs(other), []);
+  // Fixtures and already-billed Studio renders carry no charge of their own.
+  const unpaid = { ...req, id: crypto.randomUUID() };
+  jobs.enqueue(owner, unpaid);
+  assert(await jobs.work(failing));
+  assert.equal(jobs.getJob(owner, unpaid.id).status, "failed");
+  assert.equal(jobs.getJob(owner, unpaid.id).refunded, undefined);
+  assert.equal(await store.balance(owner), 30);
+  // A finished video never carries the flag.
+  const finished = { ...req, id: crypto.randomUUID() };
+  await jobs.startIdea(owner, finished);
+  assert(await jobs.work(async (_lesson, dir) => {
+    for (const file of ["video.mp4", "captions.vtt", "poster.jpg"]) await writeFile(path.join(dir, file), "0123456789");
+  }));
+  assert.equal(jobs.getJob(owner, finished.id).status, "done");
+  assert.equal(jobs.getJob(owner, finished.id).refunded, undefined);
+  assert.equal(await store.balance(owner), 0);
   assert.equal(attempted.mock.callCount(), 0);
   attempted.mock.restore();
   process.env.VIDLASH_LESSON_MODEL = "test";
@@ -126,9 +175,10 @@ async function main() {
   const match = await writeLesson(related);
   assert.deepEqual(match, { ...exact, matched: true });
   replies.push("CUSTOM", "CLARIFY");
+  // A clarification about material the person mentioned asks for that material.
   await assert.rejects(
     writeLesson({ ...related, prompt: related.prompt + " Use the photo on my desk." }),
-    /Please give/,
+    { message: lessonIssues.material },
   );
   assert.equal(endpoint.mock.callCount(), 5);
   const answer = JSON.stringify({ title: exact.title, scenes: exact.scenes });
@@ -148,7 +198,7 @@ async function main() {
   assert.deepEqual(replies, []);
   endpoint.mock.restore();
   console.log(
-    "PASS offline provider guards, memory store, fallback handling, scripts, revisions and restricted file list. Zero fetch attempts.",
+    "PASS offline provider guards, memory store, refund flags, fallback handling, scripts, revisions and restricted file list. Zero fetch attempts.",
   );
 }
 main().catch((error) => {

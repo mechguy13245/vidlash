@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { Lesson } from "./types";
 import { elevenNarration, elevenVoice, hasElevenLabs } from "../media/tts";
+import { joinCaptionClauses } from "./caption-phrases";
 
 const run = promisify(execFile);
 export const FPS = 30;
@@ -37,7 +38,7 @@ export function readWave(data: Buffer) {
 
 // Keep short clauses intact. Balance the end of the sentence so the final
 // word never flashes by in a caption of its own.
-function phrases(text: string) {
+export function captionPhrases(text: string) {
   const words = text.split(/\s+/);
   // Minimize awkward breaks, including a stranded last word and a
   // preposition separated from the noun at the beginning of the next cue.
@@ -58,7 +59,7 @@ function phrases(text: string) {
   }
   const pages: string[] = [];
   for (let i = 0; i < words.length; i = next[i]) pages.push(words.slice(i, next[i]).join(" "));
-  return pages;
+  return joinCaptionClauses(pages, page => page).map(group => group.join(" "));
 }
 
 function weight(text: string) {
@@ -69,7 +70,7 @@ function weight(text: string) {
 /** Use the measured length of each spoken scene. Find nearby low-energy
  * gaps for phrase changes so a pause delays the next caption. */
 function align(text: string, pcm: Buffer, rate: number, frames: number): Cue[] {
-  const pages = phrases(text);
+  const pages = captionPhrases(text);
   const weights = pages.map(weight);
   const total = weights.reduce((a, b) => a + b, 0);
   const frameBytes = rate / FPS * 2;
@@ -115,7 +116,7 @@ function align(text: string, pcm: Buffer, rate: number, frames: number): Cue[] {
   });
 }
 
-type Profile = { command: string; settings: string[]; output: string };
+export type Profile = { command: string; settings: string[]; output: string };
 const padding = 7;
 const normalize = (text: string) => text.trim().replace(/\s+/g, " ");
 const macVoice = () => process.platform === "darwin" && !process.env.VIDLASH_ESPEAK_PATH;
@@ -174,22 +175,49 @@ async function recordingProfile(lines: string[], target: number, timed: boolean,
   const wpm = Math.round(words * 60 / target);
   const spanish = spanishNarration(text);
   const preferred = profile(wpm, timed && macVoice() ? estimateRate(text, words, target, lines.length) : undefined, spanish);
-  if (!parentDir) return preferred;
+  if (!parentDir) return { profile: preferred, reused: false };
 
   // A small edit can otherwise cross a rate boundary and invalidate every
   // unchanged recording. Recover the parent's settings from its exact keys,
   // without reading other libraries or storing narration in a manifest.
   const keys = new Set(await readdir(path.join(/*turbopackIgnore: true*/ parentDir, ".voice")).catch(() => []));
-  if (!keys.size) return preferred;
+  if (!keys.size) return { profile: preferred, reused: false };
   const profiles = macVoice()
     ? [...nativeRates.map(([rate]) => profile(wpm, rate, spanish)), profile(wpm, 65, spanish)]
     : Array.from({ length: 51 }, (_, index) => profile(135 + index, undefined, spanish));
   for (const candidate of profiles) {
     const matches = lines.filter(line => keys.has(waveKey(candidate, line))).length;
-    if (matches >= lines.length / 2) return candidate;
+    if (matches >= lines.length / 2) return { profile: candidate, reused: true };
   }
-  return preferred;
+  return { profile: preferred, reused: false };
 }
+
+/**
+ * The pre-recording rate is an estimate. When the measured speech would
+ * overrun the requested length, choose the slowest supported setting that
+ * fits, within the existing rate range. Never trims or skips any words.
+ */
+export function fasterProfile(current: Profile, spoken: number, budget: number): Profile | undefined {
+  if (budget <= 0 || spoken <= budget) return;
+  const speed = Number(current.settings[3]);
+  if (current.command === "/usr/bin/say") {
+    const ratio = nativeRates.find(([rate]) => rate === speed)?.[1];
+    const faster = nativeRates.filter(([, candidate]) => ratio !== undefined && candidate < ratio);
+    if (ratio === undefined || !faster.length) return;
+    const needed = ratio * budget / spoken;
+    const fits = faster.filter(([, candidate]) => candidate <= needed);
+    const [rate] = fits.length
+      ? fits.reduce((slowest, candidate) => candidate[1] > slowest[1] ? candidate : slowest)
+      : faster.reduce((fastest, candidate) => candidate[1] < fastest[1] ? candidate : fastest);
+    return withSpeed(current, rate);
+  }
+  const wpm = Math.min(185, Math.ceil(speed * spoken / budget));
+  return Number.isFinite(speed) && wpm > speed ? withSpeed(current, wpm) : undefined;
+}
+
+// Keep the engine, voice and output format; change only the speed argument.
+const withSpeed = (current: Profile, speed: number): Profile =>
+  ({ ...current, settings: current.settings.map((value, index) => index === 3 ? String(speed) : value) });
 
 export function narrate(narration: string, dir: string, index: number, wpm: number, parentDir?: string) {
   return synthesize(normalize(narration), dir, index, profile(wpm), parentDir);
@@ -283,25 +311,40 @@ export async function recordVoices(lesson: Lesson, dir: string, seconds: number,
   const timed = lesson.mode !== "sample" && lesson.mode !== "notes";
   const prepared = await preparedNarration(lines);
   const live = !prepared && process.env.VIDLASH_LESSON_VOICE === "elevenlabs" && hasElevenLabs();
-  const selected = !prepared && !live ? await recordingProfile(lines, seconds, timed, parentDir) : undefined;
+  const chosen = !prepared && !live ? await recordingProfile(lines, seconds, timed, parentDir) : undefined;
   const batchSize = live ? 2 : 6;
-  const recordings = new Map<string, Promise<Voice>>();
-  const voices: Voice[] = [];
-  for (let i = 0; i < lines.length; i += batchSize) {
-    const batch = lines.slice(i, i + batchSize).map((line, j) => {
-      if (!recordings.has(line)) {
-        const cached = prepared?.get(line);
-        const recording = cached ? Promise.resolve(cached)
-          : selected ? synthesize(line, dir, i + j, selected, parentDir)
-          : recordEleven(line, parentDir);
-        recordings.set(line, recording);
+  const record = async (selected: Profile | undefined) => {
+    const recordings = new Map<string, Promise<Voice>>();
+    const recorded: Voice[] = [];
+    for (let i = 0; i < lines.length; i += batchSize) {
+      const batch = lines.slice(i, i + batchSize).map((line, j) => {
+        if (!recordings.has(line)) {
+          const cached = prepared?.get(line);
+          const recording = cached ? Promise.resolve(cached)
+            : selected ? synthesize(line, dir, i + j, selected, parentDir)
+            : recordEleven(line, parentDir);
+          recordings.set(line, recording);
+        }
+        return recordings.get(line)!;
+      });
+      // Always wait for all file writers before an error can trigger directory cleanup.
+      for (const result of await Promise.allSettled(batch)) {
+        if (result.status === "rejected") throw result.reason;
+        recorded.push(result.value);
       }
-      return recordings.get(line)!;
-    });
-    // Always wait for all file writers before an error can trigger directory cleanup.
-    for (const result of await Promise.allSettled(batch)) {
-      if (result.status === "rejected") throw result.reason;
-      voices.push(result.value);
+    }
+    return recorded;
+  };
+  const measured = (recorded: Voice[]) => recorded.reduce((sum, voice) => sum + voice.frames - padding, 0);
+  let voices = await record(chosen?.profile);
+  // Correct a measured overrun of more than one second. A revision that reuses
+  // its parent's recordings keeps the parent's voice settings instead.
+  const budget = seconds * FPS - 3 * lines.length;
+  if (chosen && timed && !chosen.reused && measured(voices) - budget > FPS) {
+    const faster = fasterProfile(chosen.profile, measured(voices), budget);
+    if (faster) {
+      const retimed = await record(faster);
+      if (measured(retimed) < measured(voices)) voices = retimed;
     }
   }
 
@@ -309,7 +352,7 @@ export async function recordVoices(lesson: Lesson, dir: string, seconds: number,
   // silent frames per scene. With very short scripts, prefer ending early to
   // adding long stretches of silence. Each occurrence has its own final cue.
   const count = voices.length;
-  const spoken = voices.reduce((sum, voice) => sum + voice.frames - padding, 0);
+  const spoken = measured(voices);
   const maxPause = Math.round((timed ? 1.2 : 0.9) * FPS);
   const pause = Math.max(3 * count, Math.min(maxPause * count, seconds * FPS - spoken));
   // A prediction needs a beat of silence *before* the next scene.

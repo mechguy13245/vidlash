@@ -123,7 +123,7 @@ class MemoryStore implements Store {
     const record: ProjectRecord = {
       id: p.id,
       userId: p.userId,
-      title: p.title ?? "Untitled explainer",
+      title: p.title ?? "Untitled video",
       brief: p.brief,
       character: p.character,
       voice: p.voice,
@@ -292,7 +292,7 @@ class PostgresStore extends PostgresCredits implements Store {
     const { db, projects } = await this.db();
     const rows = await db
       .insert(projects)
-      .values({ ...p, title: p.title ?? "Untitled explainer" })
+      .values({ ...p, title: p.title ?? "Untitled video" })
       .onConflictDoNothing({ target: projects.id })
       .returning();
     const project = rows[0] ?? await this.getProject(p.id);

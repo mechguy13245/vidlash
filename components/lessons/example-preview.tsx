@@ -1,30 +1,24 @@
+"use client";
+
 import Image from "next/image";
-import { useRef, useState } from "react";
-import { ArrowUpRight, CloudLightning, Croissant, Play, Rainbow, Thermometer, X } from "lucide-react";
-import { EXAMPLES } from "@/lib/lessons/types";
-import styles from "./studio.module.css";
+import { useId, useRef, useState } from "react";
+import { ArrowUpRight, Play, X } from "lucide-react";
+import type { LessonPreview } from "@/lib/lesson-previews";
 import ui from "./composer.module.css";
 
-const posters = [
-  { title: "How do rainbows form?", Icon: Rainbow, position: "center 15%" },
-  { title: "Why does thunder come after lightning?", Icon: CloudLightning, position: "center 30%" },
-  { title: "Why does metal feel colder than wood?", Icon: Thermometer, position: "top" },
-  { title: "What makes bread rise?", Icon: Croissant, position: "center 20%" },
-];
-
 type Props = {
-  index: number;
-  disabled: boolean;
-  onChoose: (question: string) => void;
+  example: LessonPreview;
+  disabled?: boolean;
+  onChoose?: (question: string) => void;
 };
 
-export default function ExamplePreview({ index, disabled, onChoose }: Props) {
+export default function ExamplePreview({ example, disabled, onChoose }: Props) {
+  const headingId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const player = useRef<HTMLVideoElement>(null);
-  const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
-  const { title, Icon, position } = posters[index];
-  const poster = `/api/examples/${index}`;
+  const { id, title, question, language } = example;
+  const asset = `/lesson-previews/${id}`;
 
   function watch() {
     const video = player.current;
@@ -32,10 +26,9 @@ export default function ExamplePreview({ index, disabled, onChoose }: Props) {
     setFailed(false);
     if (!dialog.current?.open) dialog.current?.showModal();
     // Attach only the chosen file and play within the tap so sound is allowed.
-    if (!missing) video.poster = poster;
-    video.src = `/lesson-previews/${index}.mp4`;
+    video.src = asset + ".mp4";
     void video.play().catch((error) => {
-      // Some browsers require a second tap on the native play button.
+      // When autoplay is refused, the native Play control remains available.
       if (error.name !== "NotAllowedError" && error.name !== "AbortError") setFailed(true);
     });
   }
@@ -46,7 +39,6 @@ export default function ExamplePreview({ index, disabled, onChoose }: Props) {
     video.pause();
     video.removeAttribute("src");
     video.load();
-    setFailed(false);
   }
 
   return (
@@ -54,36 +46,34 @@ export default function ExamplePreview({ index, disabled, onChoose }: Props) {
       <button
         type="button"
         disabled={disabled}
-        className={styles.sample}
+        className={ui.sample}
         aria-label={`Watch ${title}`}
         aria-haspopup="dialog"
         onClick={watch}
       >
-        <span className={`${styles.art} ${ui.poster}`}>
-          {missing ? <Icon size={54} aria-hidden="true" /> : (
-            <Image src={poster} alt="" width={240} height={240} style={{ objectPosition: position }}
-              unoptimized loading="eager" onError={() => setMissing(true)} />
-          )}
+        <span className={ui.poster}>
+          <Image src={asset + ".jpg"} alt="" width={360} height={640} unoptimized />
           <span className={ui.play}><Play size={15} aria-hidden="true" fill="currentColor" /></span>
         </span>
-        <span className={styles.sampleTitle}>{title}</span>
+        <span className={ui.sampleTitle} lang={language}>{title}</span>
       </button>
       <dialog
         ref={dialog}
         className={ui.preview}
         closedby="any"
-        aria-labelledby={`example-${index}`}
+        aria-labelledby={headingId}
         onClose={stop}
       >
         <header>
-          <h2 id={`example-${index}`}>{title}</h2>
-          <button className={styles.icon} type="button" aria-label="Close example" onClick={() => dialog.current?.close()}>
+          <h2 id={headingId} lang={language}>{title}</h2>
+          <button className={ui.closePreview} type="button" aria-label="Close example" onClick={() => dialog.current?.close()}>
             <X size={20} aria-hidden="true" />
           </button>
         </header>
         <video
           ref={player}
           aria-label={title}
+          lang={language}
           controls
           playsInline
           preload="none"
@@ -93,19 +83,21 @@ export default function ExamplePreview({ index, disabled, onChoose }: Props) {
         {failed && (
           <div className={ui.failure}>
             <p role="status">Couldn’t play this example.</p>
-            <button type="button" className={styles.secondary} onClick={watch}>Try again</button>
+            <button type="button" className={ui.previewAction} onClick={watch}>Try again</button>
           </div>
         )}
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={() => {
-            dialog.current?.close();
-            onChoose(EXAMPLES[index]);
-          }}
-        >
-          Use this question <ArrowUpRight size={16} aria-hidden="true" />
-        </button>
+        {onChoose && (
+          <button
+            type="button"
+            className={ui.previewAction}
+            onClick={() => {
+              dialog.current?.close();
+              onChoose(question);
+            }}
+          >
+            Use this question <ArrowUpRight size={16} aria-hidden="true" />
+          </button>
+        )}
       </dialog>
     </>
   );

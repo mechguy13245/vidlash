@@ -88,7 +88,7 @@ function initial() {
     pendingScriptId: undefined,
     assets: IDLE_ASSETS,
     video: IDLE_VIDEO,
-    title: "Untitled explainer",
+    title: "Untitled video",
     brief: { topic: "", duration: 30, tone: "funny", language: "en" } as Brief,
     scriptStatus: "idle" as const,
     script: null,
@@ -150,7 +150,8 @@ export const useStudio = create<State>()(
             scriptStatus: "ready",
             pendingScriptId: undefined,
             scriptStage: "",
-            title: cur.title === "Untitled explainer" || cur.title === cur.script?.title ? script.title : cur.title,
+            // Older projects were saved with the previous placeholder title.
+            title: cur.title === "Untitled video" || cur.title === "Untitled explainer" || cur.title === cur.script?.title ? script.title : cur.title,
           }));
         } catch (error) {
           if (get().pendingScriptId === runId) scriptFailed(error);

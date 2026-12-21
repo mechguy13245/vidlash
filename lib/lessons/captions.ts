@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { escapeText, ink, rect } from "./art-tools";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
 import { FPS, type Cue, type Voice } from "./media-speech";
+import { joinCaptionClauses, protectedBoundaries } from "./caption-phrases";
 
 export {
   CAPTION_STYLES as captionStyles,
@@ -54,8 +55,44 @@ function words({ start, end, text }: Cue, { pcm, rate }: Recording): Caption[] {
   });
 }
 
+type Token = { text: string; start: number; end: number };
+
+// Characters per page for one consistent glyph size. On real narration,
+// nine in ten pages up to this length fit two lines at 81% of full size or
+// larger; past it Pop drops toward 60%. Pop's capitals are the widest.
+const CAPACITY = { pop: 26, marker: 38 } as const;
+
+const pageText = (tokens: Token[]) => tokens.map(token => token.text).join(" ");
+
+// Lexicographic: glyph-shrinking overflow first, then fewer pages, then balance.
+const cheaper = (a: number[], b: number[]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+
+/** Split a page that would shrink its glyphs, only at open word boundaries.
+ * Each new page must still show for 0.8 s and stay under 22 characters a
+ * second; when no such split exists, the page stays whole. */
+function fit(tokens: Token[], offset: number, blocked: Set<number>, capacity: number): Token[][] {
+  if (pageText(tokens).length <= capacity) return [tokens];
+  const best: ({ cost: number[]; from: number } | undefined)[] = [{ cost: [0, 0, 0], from: 0 }];
+  for (let end = 1; end <= tokens.length; end++) {
+    if (end < tokens.length && blocked.has(offset + end)) continue;
+    for (let start = 0; start < end; start++) {
+      const before = best[start];
+      if (!before) continue;
+      const chars = pageText(tokens.slice(start, end)).length;
+      const frames = tokens[end - 1].end - tokens[start].start;
+      if ((start > 0 || end < tokens.length) && (frames < 0.8 * FPS || chars > 22 * frames / FPS)) continue;
+      const cost = [before.cost[0] + Math.max(0, chars - capacity) ** 2, before.cost[1] + 1, before.cost[2] + chars ** 2];
+      const current = best[end];
+      if (!current || cheaper(cost, current.cost) < 0) best[end] = { cost, from: start };
+    }
+  }
+  const pages: Token[][] = [];
+  for (let end = tokens.length; end > 0; end = best[end]!.from) pages.unshift(tokens.slice(best[end]!.from, end));
+  return pages;
+}
+
 export function captionPages(voice: Recording, style: CaptionStyle) {
-  return voice.cues.flatMap(cue => {
+  const pages = voice.cues.flatMap(cue => {
     const { pages } = createTikTokStyleCaptions({
       captions: words(cue, voice),
       combineTokensWithinMilliseconds: style === "classic" ? Infinity : style === "marker" ? 1350 : 1100,
@@ -86,6 +123,20 @@ export function captionPages(voice: Recording, style: CaptionStyle) {
       end: toFrame(tokens[tokens.length - 1].toMs),
       tokens: tokens.map(t => ({ text: t.text.trim(), start: toFrame(t.fromMs), end: toFrame(t.toMs) })),
     }));
+  });
+  // Keep negation and short qualifications with the statement they govern,
+  // including legacy sidecars whose cue boundary split the clause. Preserve
+  // every original word timestamp; only the visible page grouping changes.
+  const groups = joinCaptionClauses(pages, page => pageText(page.tokens)).map(group => group.flatMap(page => page.tokens));
+  if (style === "classic") return groups.map(tokens => ({ start: tokens[0].start, end: tokens.at(-1)!.end, tokens }));
+  // A retained clause can outgrow one page. Continue it on the next page at
+  // an open boundary rather than shrinking every word of it.
+  const blocked = protectedBoundaries(groups.flatMap(tokens => tokens.map(token => token.text)), { split: true });
+  let offset = 0;
+  return groups.flatMap(tokens => {
+    const split = fit(tokens, offset, blocked, CAPACITY[style]);
+    offset += tokens.length;
+    return split.map(page => ({ start: page[0].start, end: page.at(-1)!.end, tokens: page }));
   });
 }
 
@@ -132,7 +183,8 @@ async function measure(value: string, index: number, style: CaptionStyle) {
 
 type WordBox = Awaited<ReturnType<typeof measure>>;
 
-async function layout(page: Page, style: CaptionStyle) {
+/** Line breaks and the shared glyph scale of one caption page. */
+export async function layout(page: Pick<Page, "tokens">, style: CaptionStyle) {
   const { gap, padX, padY } = styles[style];
   const width = (line: WordBox[]) => 2 * padX + (line.length - 1) * gap + line.reduce((n, w) => n + w.width, 0);
   const boxes = await Promise.all(page.tokens.map(({ text }, i) => measure(text, i, style)));
@@ -153,14 +205,30 @@ async function layout(page: Page, style: CaptionStyle) {
       lines = await Promise.all([parts.slice(0, cut), parts.slice(cut)].map(async part => [await measure(part.join(""), 0, style)]));
     }
   }
-  const rows = lines.map(line => {
-    const top = Math.min(...line.map(w => w.top));
-    const height = Math.max(...line.map(w => w.bottom)) - top + padY * 2;
-    return { line, height, baseline: padY - top, width: width(line) };
-  });
-  const height = rows.reduce((n, row) => n + row.height, 0) + (rows.length - 1) * 8;
-  const scale = Math.min(1, SAFE_HEIGHT / height, SAFE_WIDTH / Math.max(...rows.map(r => r.width)));
-  return { rows, height, scale };
+  const arrange = (lines: WordBox[][]) => {
+    const rows = lines.map(line => {
+      const top = Math.min(...line.map(w => w.top));
+      const height = Math.max(...line.map(w => w.bottom)) - top + padY * 2;
+      return { line, height, baseline: padY - top, width: width(line) };
+    });
+    const height = rows.reduce((n, row) => n + row.height, 0) + (rows.length - 1) * 8;
+    const scale = Math.min(1, SAFE_HEIGHT / height, SAFE_WIDTH / Math.max(...rows.map(r => r.width)));
+    return { rows, height, scale };
+  };
+  const original = arrange(lines);
+  let best = original;
+  // A retained qualification can need more room than a short pop fragment.
+  // Use at most three rows, inside the same safe band, only when that makes
+  // the actual glyphs materially larger. Short captions keep their layout.
+  if (boxes.length >= 6 && boxes.length <= 24 && original.scale < 0.8) {
+    for (let first = 1; first < boxes.length - 1; first++) {
+      for (let second = first + 1; second < boxes.length; second++) {
+        const candidate = arrange([boxes.slice(0, first), boxes.slice(first, second), boxes.slice(second)]);
+        if (candidate.scale > best.scale) best = candidate;
+      }
+    }
+  }
+  return best.scale >= original.scale * 1.12 ? best : original;
 }
 
 function draw(geometry: Awaited<ReturnType<typeof layout>>, style: CaptionStyle, active: number, step: number) {

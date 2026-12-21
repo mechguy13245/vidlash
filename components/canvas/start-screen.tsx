@@ -5,15 +5,13 @@ import { useEffect, useState } from "react";
 import { IDEA_COST } from "@/lib/billing/pricing";
 import { TONES } from "@/lib/canvas/presets";
 import { useStudio } from "@/lib/canvas/store";
+import { topicIssue } from "@/lib/lessons/messages";
 import { CharacterPicker, LocalPortraitNotice } from "./character-node";
-import { Chips, Credits, teachingStudio as teaching } from "./parts";
+import { Chips, Credits, TopicSuggestions, teachingStudio as teaching } from "./parts";
 import { IdeaPricing, useStartIdea } from "./studio-billing";
 
-import { EXAMPLES } from "@/lib/lessons/types";
-import { topicIssue } from "@/lib/lessons/messages";
-
 /**
- * The first screen of a new explainer: everything we need from the user, on
+ * The first screen of a new video: everything we need from the user, on
  * one page. Submitting opens the canvas with the topic and character filled in
  * and the script already being written.
  */
@@ -57,10 +55,15 @@ export default function StartScreen() {
         }}
       >
         <header className="vc-start-head">
-          <h1>What’s your topic?</h1>
-          <IdeaPricing />
-          {teaching && <p className="vc-hint">Illustrations with system narration.</p>}
-          {unavailable && <p role="note">Studio is unavailable. <Link href="/">Use the video creator</Link></p>}
+          <p className="vc-eyebrow">Advanced studio</p>
+          <h1>What’s your video about?</h1>
+          {/* What Studio adds over Quick video, true for both engines. */}
+          <p className="vc-start-lede">
+            More control than Quick video: edit the script scene by scene, check each scene’s
+            {teaching ? " illustration, then preview the video with system narration" : " image, then preview the narrated video"}
+            {" "}before you download.
+          </p>
+          {unavailable && <p role="note">Studio is unavailable. <Link href="/">Use Quick video</Link></p>}
         </header>
 
         <section className="vc-start-section">
@@ -86,13 +89,7 @@ export default function StartScreen() {
           />
           {error && <p className="vc-warn" role="alert">{error}</p>}
           {issue && <p role="status" className="vc-warn" id="start-error">{issue}</p>}
-          <div className="vc-examples">
-            {EXAMPLES.map((ex, i) => (
-              <button key={ex} type="button" onClick={() => updateBrief({ topic: ex })}>
-                {["Rainbows", "Thunder", "Metal and wood", "Bread"][i]}
-              </button>
-            ))}
-          </div>
+          <TopicSuggestions />
         </section>
 
         {teaching && <LocalPortraitNotice />}
@@ -113,10 +110,13 @@ export default function StartScreen() {
           </details>
         )}
 
-        <button type="submit" className="vc-primary vc-start-go" disabled={!ready}
-          aria-describedby="vc-idea-pricing" aria-haspopup={needsPlan ? "dialog" : undefined}>
-          {needsPlan ? "View plans" : "Write script"} <Credits n={IDEA_COST} toStart={needsPlan} />
-        </button>
+        <div className="vc-start-submit">
+          <button type="submit" className="vc-primary vc-start-go" disabled={!ready}
+            aria-describedby="vc-idea-pricing" aria-haspopup={needsPlan ? "dialog" : undefined}>
+            {needsPlan ? "View plans" : "Write script"} <Credits n={IDEA_COST} toStart={needsPlan} />
+          </button>
+          <IdeaPricing />
+        </div>
       </form>
     </div>
   );

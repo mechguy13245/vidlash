@@ -1,12 +1,15 @@
 /** All prices are set on the server. A preview is included in the start price. */
 export const USD_PER_CREDIT = 0.10;
 export const IDEA_COST = 30;
+/** A caption-style-only version reuses the narration and timing; frames are redrawn. */
+export const STYLE_COST = 5;
 export const EXPORT_COST = 20;
 export const TEXT_EXPORT_COST = 1;
 export const STARTING_CREDITS = IDEA_COST;
 
 export const COST = {
   script: IDEA_COST,
+  style: STYLE_COST,
   voice: 0,
   visuals: 0,
   render: 0,
@@ -23,6 +26,10 @@ export function videoCost(scenes: number) {
 }
 export function fullVideoCredits(scenes = 6) {
   return IDEA_COST + videoCost(scenes) + EXPORT_COST;
+}
+/** Credits to start a lesson job: a new idea or version, or a caption-style change. */
+export function startCost(captionOnly?: boolean) {
+  return captionOnly ? STYLE_COST : IDEA_COST;
 }
 export type ExportFile = "video.mp4" | "transcript.txt" | "captions.vtt";
 export function exportCost(file: ExportFile) {

@@ -28,9 +28,18 @@
   background: #f4e6df;
   color: #ab1027;
 }
+/* The Creator's focus ring. */
 .vc-app :is(button, a, summary):focus-visible {
-  outline: 3px solid #ac1b34;
-  outline-offset: 2px;
+  outline: 3px solid var(--red);
+  outline-offset: 4px;
+}
+/* Navs scroll and clip horizontally, so their rings sit inside. */
+.vc-app nav :is(a, button):focus-visible {
+  outline-offset: -3px;
+}
+/* Red on the dark credits box is too faint; use its light accent. */
+.vc-app .vc-credits-box :focus-visible {
+  outline-color: #f4b183;
 }
 .vc-canvas .react-flow {
   --xy-edge-stroke-default: #c9a79c;
@@ -89,6 +98,10 @@
   background: var(--field);
   outline: none;
 }
+.vc-title:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
 .vc-demo {
   padding: 4px 10px;
   border-radius: 999px;
@@ -111,7 +124,7 @@
   white-space: nowrap;
 }
 
-/* Buttons */
+/* Buttons: the Creator's shape (12px corners, semibold), not pills. */
 .vc-primary,
 .vc-secondary,
 .vc-ghost {
@@ -119,8 +132,9 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border-radius: 999px;
-  font-weight: 700;
+  border-radius: 12px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   text-decoration: none;
   white-space: nowrap;
 }
@@ -130,15 +144,17 @@
   padding: 12px 18px;
   border: 0;
   background: var(--red);
-  color: #fff5e9;
+  color: #fff;
 }
+/* The only greyed-out state; "View plans" is always enabled. */
 .vc-app .vc-primary:disabled {
   opacity: 1;
-  color: #665c56;
-  background: #ede7df;
+  color: #6c625d;
+  background: #eee9e3;
+  cursor: not-allowed;
 }
 .vc-primary:hover:not(:disabled) {
-  background: #a91a30;
+  background: #a2192f;
 }
 .vc-primary-small {
   width: auto;
@@ -164,15 +180,14 @@
   color: var(--ink);
   background: var(--rose-light);
 }
+/* The price inside a button, as in the Creator: a divider and the button's
+ * own text color. A tinted pill on red fell below 4.5:1. */
 .vc-credits {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.22);
-  font-size: 11px;
-}
-.vc-secondary .vc-credits {
-  background: var(--rose-light);
-  color: var(--red);
+  padding-left: 9px;
+  border-left: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 /* Node shell */
@@ -265,9 +280,13 @@
   color: var(--ink);
   resize: vertical;
 }
+/* Like the Creator's prompt: the edge turns ink on focus (a faint pink ring was ~1.6:1). */
 .vc-field:focus {
-  outline: 2px solid rgba(200, 32, 58, 0.35);
-  border-color: var(--red);
+  outline: 2px solid var(--ink);
+  outline-offset: -1px;
+}
+.vc-field[aria-invalid="true"]:focus {
+  outline-color: var(--red);
 }
 .vc-field-small {
   padding: 7px 10px;
@@ -338,11 +357,12 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+/* Option chips use the Creator's 10px control corners. */
 .vc-chips button,
 .vc-examples button {
   padding: 6px 12px;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--field);
   font-size: 12px;
   font-weight: 600;
@@ -414,8 +434,9 @@
 }
 .vc-scene-list {
   max-height: clamp(270px, 100svh - 334px, 600px);
-  margin: 0;
-  padding: 0 4px 0 0;
+  /* Same content box as before, with room for focus rings inside the scroll area. */
+  margin: 0 -8px;
+  padding: 0 12px 0 8px;
   overflow-y: auto;
   list-style: none;
 }
@@ -838,7 +859,8 @@
 .vc-panels .vc-scene-list {
   max-height: none;
   overflow: visible;
-  padding-right: 0;
+  margin: 0;
+  padding: 0;
 }
 .vc-panels .vc-row {
   flex-wrap: wrap;
@@ -1041,7 +1063,7 @@
 }
 .vc-asset-redo {
   padding: 6px 0;
-  border-radius: 999px;
+  border-radius: 10px;
   background: var(--rose-light);
   font-size: 12px;
   font-weight: 700;
@@ -1103,22 +1125,39 @@
 .vc-app .vc-examples button { min-height: 36px; font-size: 13px; border-style: solid; color: #544c47; }
 .vc-app .vc-warn { font-size: 14px; }
 .vc-field[aria-invalid="true"] { border-color: var(--red); }
+/* Headings match the Creator: Geist, 650 weight, tight tracking. */
 .vc-app .vc-start-head h1, .vc-app .vc-node-head h2 {
   font-family: inherit;
   text-transform: none;
-  letter-spacing: -.03em;
+  letter-spacing: -.025em;
   font-weight: 650;
+  text-wrap: balance;
 }
 .vc-app .vc-node-head h2 { font-size: 17px; }
-.vc-start-head h1 {
-  margin: 0 0 6px;
-  font-size: clamp(26px, 3.4vw, 36px);
+.vc-app .vc-start-head h1 {
+  margin: 0 0 8px;
+  font-size: clamp(28px, 3.4vw, 38px);
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.045em;
 }
 .vc-start-head p {
   margin: 0;
   color: var(--muted);
+}
+/* The Creator's eyebrow label. */
+.vc-start-head .vc-eyebrow {
+  margin-bottom: 10px;
+  color: var(--red);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.vc-start-head .vc-start-lede {
+  max-width: 60ch;
+  font-size: 15px;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 .vc-start,
 .vc-start-card,
@@ -1131,7 +1170,7 @@
   cursor: pointer;
   padding-block: 10px;
   border-block: 1px solid var(--line);
-  font-weight: 650;
+  font-weight: 600;
 }
 .vc-start-options[open] summary {
   margin-bottom: 10px;
@@ -1172,17 +1211,56 @@
   padding-block: 14px;
   font-size: 16px;
 }
+/* The facts, then "How credits work" on its own line so its focus ring
+ * doesn't cover the text. */
 .vc-idea-pricing {
+  display: grid;
+  justify-items: start;
+  /* Keeps the link's 7px focus ring clear of the line above. */
+  gap: 6px;
   line-height: 1.5;
-  text-wrap: pretty;
 }
-.vc-idea-pricing strong {
-  display: block;
-  margin-top: 4px;
-  color: var(--ink);
+.vc-idea-pricing p {
+  margin: 0;
+  text-wrap: pretty;
 }
 .vc-start .vc-idea-pricing {
   font-size: 14px;
+}
+/* Button and its price line, like the Creator's hint under the prompt. */
+.vc-start-submit {
+  display: grid;
+  gap: 10px;
+}
+.vc-start-submit .vc-idea-pricing {
+  margin: 0;
+  justify-items: center;
+  text-align: center;
+}
+.vc-start-submit .vc-idea-pricing p {
+  text-wrap: balance;
+}
+.vc-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.vc-link:hover {
+  color: var(--red);
+}
+@media (pointer: coarse) {
+  .vc-link {
+    min-height: 44px;
+  }
 }
 @media (max-width: 640px) {
   .vc-start {
@@ -1194,7 +1272,7 @@
   }
   .vc-start .vc-examples button {
     min-height: 44px;
-    border-radius: 12px;
+    border-radius: 10px;
     padding: 6px 10px;
     font-size: 12px;
     text-align: left;

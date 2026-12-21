@@ -125,7 +125,7 @@ async function main() {
       "What does the arrow in our diagram show?",
       "Describe the image I just uploaded.",
     ]) {
-      await assert.rejects(writeLesson({ ...req, prompt }), /Paste the relevant text/);
+      await assert.rejects(writeLesson({ ...req, prompt }), /Paste the words or describe what you saw or heard/);
     }
     for (const prompt of ["What does this mean?", "Which one is best?"])
       await assert.rejects(writeLesson({ ...req, prompt }), /Add a subject/);

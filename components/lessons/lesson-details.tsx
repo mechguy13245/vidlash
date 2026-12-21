@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, createRef, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Component, createRef, useEffect, useId, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from "react";
 import {
   ArrowUpRight,
   ChevronDown,
@@ -17,18 +17,20 @@ import {
 } from "lucide-react";
 import type { LessonJob } from "@/lib/lessons/types";
 import type { useBilling } from "@/components/billing/use-billing";
-import { exportCost, type ExportFile } from "@/lib/billing/pricing";
+import { exportCost, startCost, type ExportFile } from "@/lib/billing/pricing";
 import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
 import { CAPTION_STYLES, normalizeCaptionStyle, type CaptionStyle } from "@/lib/lessons/caption-styles";
 import { lessonMessage, lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import type { Submit } from "./lesson-studio";
 import CaptionPicker from "./caption-picker";
-import { captionName, libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
+import { captionName, libraryLocation, refundNote, versionGroups, videoInfo, waitHint } from "./lesson-info";
 import Feedback from "./lesson-feedback";
 import IdeaButton from "./idea-button";
+import VideoProgress from "./video-progress";
 import styles from "./studio.module.css";
 
-type Billing = Pick<ReturnType<typeof useBilling>, "exportFile" | "exporting" | "paid" | "loading">;
+type Billing = Pick<ReturnType<typeof useBilling>, "exportFile" | "exporting" | "paid" | "loading"> &
+  Partial<Pick<ReturnType<typeof useBilling>, "balance" | "openPlans">>;
 
 type Props = {
   job: LessonJob;
@@ -101,32 +103,61 @@ function VideoPlayer({
   player: RefObject<HTMLVideoElement | null>;
 }) {
   const [failed, setFailed] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const speedId = useId();
+  const speeds = [0.75, 1, 1.25, 1.5, 2];
   const path = `/api/lessons/${id}`;
+  useImperativeHandle<HTMLVideoElement | null, HTMLVideoElement | null>(player, () => videoRef.current);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.defaultPlaybackRate = playbackRate;
+    video.playbackRate = playbackRate;
+    video.preservesPitch = true;
+  }, [failed, playbackRate]);
   return (
-    <div className={styles.player}>
-      {failed ? (
-        <div role="alert">
-          <p>Video won’t play.</p>
-          <button className={styles.secondary} onClick={() => setFailed(false)}>
-            Retry playback
-          </button>
-        </div>
-      ) : (
-        /* Captions are part of the MP4. A second native track would overlay
-           them when the viewer has automatic subtitles enabled. */
-        <video
-          ref={player}
-          controls
-          controlsList="nodownload"
-          playsInline
-          preload="metadata"
-          aria-label={title}
-          aria-details="video-transcript"
-          onError={() => setFailed(true)}
-          poster={`${path}/poster.jpg`}
-          src={`${path}/video.mp4`}
-        />
-      )}
+    <div className={styles.playerArea}>
+      <div className={styles.player}>
+        {failed ? (
+          <div role="alert">
+            <p>Video won’t play.</p>
+            <button type="button" className={styles.secondary} onClick={() => setFailed(false)}>
+              Retry playback
+            </button>
+          </div>
+        ) : (
+          /* Captions are part of the MP4. A second native track would overlay
+             them when the viewer has automatic subtitles enabled. */
+          <video
+            ref={videoRef}
+            controls
+            controlsList="nodownload"
+            playsInline
+            preload="metadata"
+            aria-label={title}
+            aria-details="video-transcript"
+            onError={() => setFailed(true)}
+            onRateChange={(event) => setPlaybackRate(event.currentTarget.playbackRate)}
+            poster={`${path}/poster.jpg`}
+            src={`${path}/video.mp4`}
+          />
+        )}
+      </div>
+      <div className={styles.viewPreference}>
+        <label htmlFor={speedId}>Playback speed</label>
+        <select
+          id={speedId}
+          value={playbackRate}
+          disabled={failed}
+          aria-describedby={`${speedId}-help`}
+          onChange={(event) => setPlaybackRate(Number(event.target.value))}
+        >
+          {!speeds.includes(playbackRate) && <option value={playbackRate}>{playbackRate}×</option>}
+          {speeds.map((speed) => <option key={speed} value={speed}>{speed === 1 ? "1× (normal)" : `${speed}×`}</option>)}
+        </select>
+        <p id={`${speedId}-help`}>Changes playback speed only.</p>
+      </div>
     </div>
   );
 }
@@ -226,12 +257,14 @@ function StopRender({ pending, cancel }: Pick<Props, "pending" | "cancel">) {
 }
 
 type ReaderProps = { ready: boolean; children: ReactNode };
+type ReaderState = { textSize: "standard" | "large" | "largest" };
 type ReadingPosition = { element: Element; top: number } | null;
 
 // Keep the same native disclosure, focus and visible paragraph when the player
 // arrives above it. Capture the position before React changes the layout.
-class Reader extends Component<ReaderProps, object, ReadingPosition> {
+class Reader extends Component<ReaderProps, ReaderState, ReadingPosition> {
   private panel = createRef<HTMLDetailsElement>();
+  state: ReaderState = { textSize: "standard" };
 
   getSnapshotBeforeUpdate(previous: ReaderProps): ReadingPosition {
     const panel = this.panel.current;
@@ -243,7 +276,7 @@ class Reader extends Component<ReaderProps, object, ReadingPosition> {
     return null;
   }
 
-  componentDidUpdate(_previous: ReaderProps, _state: object, position?: ReadingPosition) {
+  componentDidUpdate(_previous: ReaderProps, _state: ReaderState, position?: ReadingPosition) {
     if (position) {
       window.scrollBy({ top: position.element.getBoundingClientRect().top - position.top, behavior: "instant" });
     }
@@ -251,11 +284,28 @@ class Reader extends Component<ReaderProps, object, ReadingPosition> {
 
   render() {
     return (
-      <details ref={this.panel} className={styles.transcript} id="video-transcript">
+      <details ref={this.panel} className={styles.transcript} id="video-transcript" data-text-size={this.state.textSize}>
         <summary>
           {this.props.ready ? "Scenes and captions" : "Read while you wait"}
           <ChevronDown size={17} aria-hidden="true" />
         </summary>
+        <div className={styles.viewPreference}>
+          <label htmlFor="transcript-text-size">Transcript text size</label>
+          <select
+            id="transcript-text-size"
+            value={this.state.textSize}
+            aria-describedby="transcript-size-help"
+            onChange={(event) => {
+              const textSize = event.target.value;
+              if (textSize === "standard" || textSize === "large" || textSize === "largest") this.setState({ textSize });
+            }}
+          >
+            <option value="standard">Standard</option>
+            <option value="large">Large</option>
+            <option value="largest">Largest</option>
+          </select>
+          <p id="transcript-size-help">Adjusts the transcript below.</p>
+        </div>
         {this.props.children}
       </details>
     );
@@ -263,6 +313,10 @@ class Reader extends Component<ReaderProps, object, ReadingPosition> {
 }
 
 export default function LessonDetails({ job, jobs, generation, billing, pending, getCredits, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
+  // A caption-style-only version costs less than a new idea; offer plans only
+  // when the balance can't cover this particular start.
+  const creditsFor = (cost: number) =>
+    typeof billing.balance === "number" && billing.openPlans ? (billing.balance < cost ? billing.openPlans : undefined) : getCredits;
   const canRevise = generation || job.lesson?.mode === "sample" || job.lesson?.mode === "reference";
   const [draft, setDraft] = useState(() => readLessonDraft(job.id));
   const [storageBlocked, setStorageBlocked] = useState(false);
@@ -299,13 +353,19 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
     const issue = lengthIssue(value, supplied ? 2000 : 1000, supplied ? "script" : "text") ||
       (value.trim().length < (supplied ? 1 : 2) && (supplied ? "Enter the narration." : "Enter at least 2 characters."));
     const missingParent = job.parentId && !parent && !supplied;
+    // Announce the refund with the failure; keep it visible beside other alerts.
+    const refunded = refundNote(job);
     return (
       <div className={styles.center}>
         <CircleAlert size={34} aria-hidden="true" />
         <h1>Video unfinished</h1>
         {requestError || (!missingParent && (
-          <p role="alert">{lessonMessage(job.error, job.captionOnly ? "Try again or choose a different style." : "Try again or change the text below.")}</p>
+          <p role="alert">
+            {lessonMessage(job.error, job.captionOnly ? "Try again or choose a different style." : "Try again or change the text below.")}
+            {refunded && <span className={styles.refunded}> {refunded}</span>}
+          </p>
         ))}
+        {refunded && (requestError || missingParent) && <p className={styles.refunded}>{refunded}</p>}
         {missingParent ? (
           <p role="alert">
             The original video is unavailable. <a href="#new">Start a new video</a>.
@@ -352,7 +412,8 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
             {issue && <p id="retry-error" role="status" data-invalid="true">{issue}</p>}
             <div className={styles.reviseActions}>
               {!retryAvailable && (
-                <IdeaButton label="Try again" pending={pending} disabled={!!issue} getCredits={getCredits} />
+                <IdeaButton label="Try again" pending={pending} disabled={!!issue}
+                  cost={startCost(job.captionOnly && !supplied)} getCredits={creditsFor(startCost(job.captionOnly && !supplied))} />
               )}
               {parent && (
                 <a href={`#watch/${parent.id}`} className={styles.secondary}>
@@ -369,19 +430,12 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
   const ready = job.status === "done" && !!lesson;
   const waiting = !ready && (
     <div className={styles.center}>
-      <LoaderCircle className={styles.spin} size={32} aria-hidden="true" />
       <h1>{parent ? "Updating your video" : "Making your video"}</h1>
       <p className={styles.original}>{parent?.lesson?.title || job.prompt}</p>
       {parent && <p>{job.captionOnly ? captionName(job.captionStyle) : job.prompt}</p>}
-      <div className={styles.progress}>
-        <div>
-          <span role="status">{progressText(job)}</span>
-          {job.status !== "queued" && <span>{Math.round(job.progress)}%</span>}
-        </div>
-        <progress value={job.status === "queued" ? undefined : job.progress} max={100} aria-label="Video progress" />
-      </div>
+      <VideoProgress job={job} />
       {requestError}
-      <p>Return to <a href="#videos" aria-label="Open My videos">My videos</a> {libraryLocation} within 7 days.</p>
+      <p>{waitHint(job)} You can leave this page — it keeps working. Find it in <a href="#videos">My videos</a>.</p>
       <div className={styles.actions}>
         {parent && (
           <a className={styles.secondary} href={`#watch/${parent.id}`}>
@@ -471,10 +525,10 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
       </p>
       {lesson.mode === "generated" && (
         <p>
-          Unverified. Check facts {links.length ? (
-            <>against <a href={links[0]} target="_blank" rel="noopener noreferrer">the related reading</a>.</>
+          AI-written — review {links.length ? (
+            <>before sharing. Compare it with <a href={links[0]} target="_blank" rel="noopener noreferrer">the related reading</a>.</>
           ) : (
-            <>in <button
+            <><button
               type="button"
               className={styles.inlineLink}
               onClick={() => {
@@ -492,11 +546,12 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
         <ExportButton billing={billing} job={job} file="video.mp4" />
         <ExportButton billing={billing} job={job} file="transcript.txt" />
         <p>
-          {!billing.loading && (billing.paid ? "Each download uses credits. " : "Exports require a paid plan. ")}
-          Available in <a href="#videos" aria-label="Open My videos">My videos</a> {libraryLocation} until{" "}
+          Saved {libraryLocation} for 7 days, until{" "}
           <time dateTime={expires.toISOString()}>
             {expires.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
-          </time>.
+          </time>{" "}
+          — download to keep a copy.
+          {!billing.loading && (billing.paid ? " Each download uses credits." : " Exports require a paid plan.")}
         </p>
       </div>
     </>
@@ -596,7 +651,8 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
               : captionOnly ? "Keeps narration and timing" : editing ? `${narration.length} / 2,000` : "Original saved")}
           </span>
           {ready && !retryAvailable && (
-            <IdeaButton label="New version" pending={pending} disabled={!valid} getCredits={getCredits} />
+            <IdeaButton label="New version" pending={pending} disabled={!valid}
+              cost={startCost(captionOnly)} getCredits={creditsFor(startCost(captionOnly))} />
           )}
         </div>
       </form>
@@ -639,7 +695,7 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
           {lesson?.scenes.some((scene) => scene.narration.trim()) && (
             <Reader ready={ready}>
               {!ready && lesson.mode === "generated" && (
-                <p className={styles.caution}>Unverified. Check the narration in each scene.</p>
+                <p className={styles.caution}>AI-written — review before sharing.</p>
               )}
               {lesson.scenes.map((scene, i) => (
                 <div key={i} data-scene>

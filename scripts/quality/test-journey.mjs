@@ -100,7 +100,8 @@ async function journey(browser, width, height, question) {
     await click("Play scene 3");
     await page.waitForFunction(() => {
       const v = document.querySelector("main video");
-      return v && !v.paused && v.currentTime > 4 && v.videoWidth === 360 && v.readyState >= 3;
+      // The watermarked preview plays, never the 1080-wide master.
+      return v && !v.paused && v.currentTime > 4 && v.videoWidth > 0 && v.videoWidth < 1080 && v.readyState >= 3;
     });
     console.log(width, "playing scene 3 at", await page.locator("main video").evaluate(v => v.currentTime));
   };
@@ -154,7 +155,9 @@ async function journey(browser, width, height, question) {
     await click("Test Starter");
     await billing.waitFor({ state: "hidden" });
     const first = await files(1);
-    await button("228 credits, view plans").waitFor();
+    // 30 welcome credits spent on the idea, then a 990-credit test Starter month,
+    // minus the MP4 (20), captions (1) and transcript (1).
+    await button("968 credits, view plans").waitFor();
     await click("Helpful");
     await page.getByText("Saved", { exact: true }).waitFor();
     await page.reload();
@@ -180,7 +183,8 @@ async function journey(browser, width, height, question) {
     await play();
     await fits("revised");
     const second = await files(2);
-    await button("176 credits, view plans").waitFor();
+    // A caption-style-only version costs 5 credits; the files cost 22 again.
+    await button("941 credits, view plans").waitFor();
     assert.equal(first.duration, second.duration);
     assert.equal(first.vtt, second.vtt);
     assert.equal(first.transcript, second.transcript);
@@ -191,7 +195,8 @@ async function journey(browser, width, height, question) {
     assert.equal(await button("Helpful").getAttribute("aria-pressed"), "true");
     await click("Clear feedback");
     await page.getByText("Cleared", { exact: true }).waitFor();
-    await activate(link("My videos"));
+    // The footer repeats "My videos"; use the header navigation.
+    await activate(page.getByRole("navigation", { name: "Video tools" }).getByRole("link", exact("My videos")));
     await page.getByRole("heading", exact("My videos")).waitFor();
     await page.waitForFunction(() => {
       const posters = [...document.querySelectorAll("main li img")];

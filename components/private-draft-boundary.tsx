@@ -17,7 +17,7 @@ export default function PrivateDraftBoundary({ children, clear }: { children: Re
   if (!ended) return children;
   return (
     <main className="page">
-      <h1 className="normal-case [font-family:inherit]">Your browser draft was cleared</h1>
+      <h1 className="normal-case [font-family:inherit] [font-weight:650] tracking-[-0.045em] leading-[1.1] text-balance">Your browser draft was cleared</h1>
       <p role="status">Sign-out was requested in another tab. Your saved videos have not been deleted.</p>
       {/* A full navigation starts a new editor session after the account action. */}
       <button type="button" onClick={() => {

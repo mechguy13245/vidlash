@@ -37,13 +37,16 @@ function binary(type: "ffmpeg" | "ffprobe") {
   };
 }
 
-const previewWidth = 360;
-const previewHeight = 640;
+/** The watermarked in-page preview. Two thirds of the master's width keeps
+ * text sharp in a 360–420 pixel player on a 2× or 3× screen; 360 × 640 was
+ * upscaled more than twofold. Paid MP4 masters stay WIDTH × HEIGHT. */
+export const PREVIEW_WIDTH = 720;
+export const PREVIEW_HEIGHT = 1280;
 
 async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>, source?: string, preview?: string) {
   const { file, env } = binary("ffmpeg");
-  const width = preview ? previewWidth : WIDTH;
-  const height = preview ? previewHeight : HEIGHT;
+  const width = preview ? PREVIEW_WIDTH : WIDTH;
+  const height = preview ? PREVIEW_HEIGHT : HEIGHT;
   const child = spawn(
     file,
     [
@@ -111,23 +114,25 @@ async function encode(dir: string, rate: number, images: AsyncGenerator<Buffer>,
 
 // Remotion ships a minimal FFmpeg without drawtext/overlay. Burn the label
 // into the downscaled RGB frames, keeping at most one frame in this loop.
+// The badge keeps the same share of the frame at any preview size.
 async function* previewFrames(dir: string) {
-  const badgeWidth = 120, badgeHeight = 22;
+  const unit = PREVIEW_WIDTH / 360;
+  const [badgeWidth, badgeHeight, top, right] = [120, 22, 6, 8].map(n => Math.round(n * unit));
   const badge = await sharp(Buffer.from(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${badgeWidth}" height="${badgeHeight}">
-      <rect width="100%" height="100%" rx="11" fill="#10223b" opacity=".86"/>
-      <text x="60" y="15" text-anchor="middle" font-family="sans-serif" font-weight="bold"
-        font-size="12" fill="white">VidLash <tspan fill="#95efd2">Preview</tspan></text>
+      <rect width="100%" height="100%" rx="${badgeHeight / 2}" fill="#10223b" opacity=".86"/>
+      <text x="${badgeWidth / 2}" y="${15 * unit}" text-anchor="middle" font-family="sans-serif" font-weight="bold"
+        font-size="${12 * unit}" fill="white">VidLash <tspan fill="#95efd2">Preview</tspan></text>
     </svg>`,
   )).ensureAlpha().raw().toBuffer();
   const { file, env } = binary("ffmpeg");
   const decoder = spawn(file, [
     "-nostdin", "-v", "error", "-xerror", "-threads", "2", "-i", "video.mp4",
-    "-vf", `scale=${previewWidth}:${previewHeight}`, "-c:v", "rawvideo", "-pix_fmt", "rgb24",
+    "-vf", `scale=${PREVIEW_WIDTH}:${PREVIEW_HEIGHT}`, "-c:v", "rawvideo", "-pix_fmt", "rgb24",
     "-threads", "1", "-f", "image2pipe", "pipe:1",
   ], { cwd: dir, env, stdio: ["ignore", "pipe", "ignore"], timeout: 120_000 });
   const closed = once(decoder, "close").catch(() => [1]);
-  const bytes = previewWidth * previewHeight * 3;
+  const bytes = PREVIEW_WIDTH * PREVIEW_HEIGHT * 3;
   let frame = Buffer.allocUnsafe(bytes), filled = 0;
   try {
     for await (const chunk of decoder.stdout) {
@@ -137,7 +142,7 @@ async function* previewFrames(dir: string) {
         offset += length;
         if (filled < bytes) continue;
         for (let y = 0; y < badgeHeight; y++) {
-          let pixel = ((y + 6) * previewWidth + previewWidth - badgeWidth - 8) * 3;
+          let pixel = ((y + top) * PREVIEW_WIDTH + PREVIEW_WIDTH - badgeWidth - right) * 3;
           for (let x = 0; x < badgeWidth; x++) {
             const i = (y * badgeWidth + x) * 4;
             const alpha = badge[i + 3] / 255;

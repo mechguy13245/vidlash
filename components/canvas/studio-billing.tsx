@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 import { useBilling } from "@/components/billing/use-billing";
-import { EXPORT_COST, IDEA_COST, formatCreditUSD, fullVideoCredits } from "@/lib/billing/pricing";
+import { EXPORT_COST, IDEA_COST, fullVideoCredits } from "@/lib/billing/pricing";
 import { hasScriptRetry } from "@/lib/canvas/api-engine";
 import { useStudio } from "@/lib/canvas/store";
 
@@ -54,20 +54,25 @@ export function useStartIdea() {
   return { start, loading, needsPlan };
 }
 
+/** One short line under the start button. The plans view has the full price list. */
 export function IdeaPricing() {
-  const { balance, paid } = useStudioBilling();
-  const total = fullVideoCredits();
+  const { balance, paid, openPlans } = useStudioBilling();
+  // A paid plan that covers the script but not script + one MP4.
+  const shortfall = paid && balance !== null && balance >= IDEA_COST ? Math.max(0, fullVideoCredits() - balance) : 0;
   return (
-    <p id="vc-idea-pricing" className="vc-hint vc-idea-pricing">
-      {IDEA_COST} credits per idea include the script, voice, images and previews.
-      {" "}Each MP4 download requires a paid plan and costs {EXPORT_COST} credits.
-      {" "}<strong>One idea with one download costs {total} credits ({formatCreditUSD(total)}).</strong>
-      {balance !== null && balance >= IDEA_COST && !paid && (
-        <strong>Your free plan covers the preview. Upgrade to download.</strong>
-      )}
-      {balance !== null && balance >= IDEA_COST && paid && balance < total && (
-        <strong>You can preview this idea. You’ll need {total - balance} more credits to download it.</strong>
-      )}
-    </p>
+    <div className="vc-hint vc-idea-pricing">
+      {/* Only the facts describe the buttons, not the "How credits work" label. */}
+      <p id="vc-idea-pricing">
+        {IDEA_COST} credits include the script, voice, images and previews.{" "}
+        {shortfall
+          ? `You’ll need ${shortfall} more credits to download the MP4.`
+          : paid
+            ? `Each MP4 download costs ${EXPORT_COST} credits.`
+            : "MP4 downloads need a paid plan."}
+      </p>
+      <button type="button" className="vc-link nodrag" aria-haspopup="dialog" onClick={openPlans}>
+        How credits work
+      </button>
+    </div>
   );
 }

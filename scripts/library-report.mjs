@@ -2,6 +2,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { FEEDBACK } from "../lib/lessons/types.ts";
 
 const file = resolve(process.env.VIDLASH_DATA_DIR || ".vidlash", "lessons.db");
 if (!existsSync(file)) {
@@ -29,7 +30,7 @@ function summarize(group) {
     total: group.length,
     ready: successful.length,
     feedback: Object.fromEntries(
-      ["helpful", "unclear", "inaccurate"].map((value) => [
+      FEEDBACK.map((value) => [
         value,
         successful.filter((row) => row.feedback === value).length,
       ]),

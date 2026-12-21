@@ -2,9 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
-import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, fullVideoCredits, type ExportFile } from "@/lib/billing/pricing";
+import { PLAN_COUNT_NOTE, REFUND_NOTE } from "@/components/marketing/pricing-copy";
+import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, STYLE_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, fullVideoCredits, type ExportFile } from "@/lib/billing/pricing";
 import { BILLING_COPY, formatPlanDate, openBillingPortal, startCheckout, useBillingStatus } from "@/lib/payments/client";
 import css from "./billing.module.css";
+
+// Lets a control outside the component that owns billing (the composer's
+// "How credits work") open the same dialog. The newest mounted owner answers.
+const planOpeners: (() => void)[] = [];
+
+/** Opens the plans dialog. Returns false when no billing owner is mounted. */
+export function showPlans() {
+  const open = planOpeners.at(-1);
+  open?.();
+  return !!open;
+}
 
 type Account = {
   balance: number;
@@ -88,6 +100,14 @@ export function useBilling() {
       locked.current = false;
     }
   }
+
+  useEffect(() => {
+    planOpeners.push(openPlans);
+    return () => {
+      const index = planOpeners.lastIndexOf(openPlans);
+      if (index >= 0) planOpeners.splice(index, 1);
+    };
+  }, [openPlans]);
 
   async function testMonth(planId: string) {
     if (locked.current || !account?.sandbox) return;
@@ -190,7 +210,7 @@ export function useBilling() {
           <strong>{account.balance.toLocaleString("en-US")} {account.sandbox ? "test " : ""}credits</strong>
           {current && account.period ? <> · {current.name} until {new Date(account.period.endsAt).toLocaleDateString("en-US")}</> : " · Free preview plan"}
         </p>}
-        <p>Starting an idea or a new version costs {IDEA_COST} credits ({formatCreditUSD(IDEA_COST)}). Playback is included.</p>
+        <p>Starting an idea or a new version costs {IDEA_COST} credits ({formatCreditUSD(IDEA_COST)}). Changing only the caption style costs {STYLE_COST} credits ({formatCreditUSD(STYLE_COST)}). Playback is included. {REFUND_NOTE}</p>
         <p>Exports require a paid plan. Each MP4 costs {EXPORT_COST} credits ({formatCreditUSD(EXPORT_COST)}). Each transcript or caption file costs {TEXT_EXPORT_COST} credit ({formatCreditUSD(TEXT_EXPORT_COST)}).</p>
         <div className={css.plans}>
           {DEFAULT_PLANS.map(plan => (
@@ -207,7 +227,7 @@ export function useBilling() {
             </section>
           ))}
         </div>
-        <p className={css.note}>Video counts assume one start and one MP4 export per video. New versions and extra files use credits. Unused credits carry over. Exporting always requires an active plan.</p>
+        <p className={css.note}>{PLAN_COUNT_NOTE}</p>
         {billing?.subscription?.cancelAtPeriodEnd && billing.current && (
           <p className={css.note}>Your plan is cancelled and ends on {formatPlanDate(billing.current.endsAt)}.</p>
         )}

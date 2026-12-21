@@ -2,7 +2,7 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { RenderInternals } from "@remotion/renderer";
-import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import sharp from "sharp";
@@ -10,7 +10,7 @@ import { type Lesson } from "../lib/lessons/types";
 import { prepareLesson } from "../lib/lessons/author";
 import { sampleLesson } from "../lib/lessons/samples";
 import { narrate } from "../lib/lessons/media-speech";
-import { probeLesson, renderLesson } from "../lib/lessons/render";
+import { ensurePreview, PREVIEW_HEIGHT, PREVIEW_WIDTH, probeLesson, renderLesson } from "../lib/lessons/render";
 
 async function check(lesson: Lesson, duration: 30 | 60, dir: string, parentDir?: string) {
   const startTime = Date.now();
@@ -92,6 +92,7 @@ async function check(lesson: Lesson, duration: 30 | 60, dir: string, parentDir?:
     .join(" ");
   assert.equal(transcript, lesson.scenes.map((s) => s.narration).join(" "));
   assert(Math.abs(last / 1000 - probe.seconds) < 0.001);
+  await checkPreview(dir, probe, ffmpeg);
   if (parentDir) {
     const old = await readdir(path.join(parentDir, ".voice"));
     const current = await readdir(path.join(dir, ".voice"));
@@ -120,6 +121,50 @@ async function check(lesson: Lesson, duration: 30 | 60, dir: string, parentDir?:
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
+}
+
+// The watermarked in-page preview: every frame and the audio, at the sharper
+// preview size, with the badge burned into the top right corner. The master
+// on disk is left untouched.
+async function checkPreview(dir: string, master: Awaited<ReturnType<typeof probeLesson>>, ffmpeg: string) {
+  const before = await readFile(path.join(dir, "video.mp4"));
+  const startTime = Date.now();
+  await ensurePreview(dir);
+  const seconds = (Date.now() - startTime) / 1000;
+  assert((await readFile(path.join(dir, "video.mp4"))).equals(before));
+  const env = { NODE_ENV: process.env.NODE_ENV, DYLD_LIBRARY_PATH: path.dirname(ffmpeg), LD_LIBRARY_PATH: path.dirname(ffmpeg) };
+  const ffprobe = RenderInternals.getExecutablePath({ type: "ffprobe", logLevel: "error", binariesDirectory: null, indent: false });
+  const probe = spawnSync(ffprobe, [
+    "-v", "error", "-show_entries", "stream=codec_type,codec_name,width,height,nb_frames,duration,channels", "-of", "json",
+    path.join(dir, "preview.mp4"),
+  ], { env, encoding: "utf8" });
+  assert.equal(probe.status, 0, probe.stderr);
+  const streams: Record<string, string | number>[] = JSON.parse(probe.stdout).streams;
+  const video = streams.find((s) => s.codec_type === "video")!;
+  const audio = streams.find((s) => s.codec_type === "audio")!;
+  assert.deepEqual([video.codec_name, video.width, video.height], ["h264", PREVIEW_WIDTH, PREVIEW_HEIGHT]);
+  assert.equal(Number(video.nb_frames), master.frames);
+  assert(Math.abs(Number(video.duration) - master.seconds) <= 0.075);
+  assert.deepEqual([audio.codec_name, audio.channels], ["aac", 1]);
+  const first = spawnSync(ffmpeg, ["-v", "error", "-i", path.join(dir, "preview.mp4"), "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "pipe:1"],
+    { env, maxBuffer: 32 * 1024 * 1024 });
+  // Compared with the poster (the master's first frame), only the badge in the
+  // top right corner changes: its pill and "VidLash Preview" lettering.
+  const unit = PREVIEW_WIDTH / 360;
+  const [width, height, top, right] = [120, 22, 6, 8].map((n) => Math.round(n * unit));
+  const poster = await sharp(path.join(dir, "poster.jpg")).resize(PREVIEW_WIDTH, PREVIEW_HEIGHT).removeAlpha().raw().toBuffer();
+  const shown = await sharp(first.stdout).removeAlpha().raw().toBuffer();
+  const change = (left: number) => {
+    let sum = 0;
+    for (let y = top; y < top + height; y++) {
+      for (let i = (y * PREVIEW_WIDTH + left) * 3; i < (y * PREVIEW_WIDTH + left + width) * 3; i++) sum += Math.abs(shown[i] - poster[i]);
+    }
+    return sum / (width * height * 3);
+  };
+  const badge = change(PREVIEW_WIDTH - width - right), beside = change(PREVIEW_WIDTH - 2 * width - 2 * right);
+  assert(badge > 12 && badge > 4 * beside, `The preview watermark is missing (${badge.toFixed(1)} vs ${beside.toFixed(1)})`);
+  const { size } = await stat(path.join(dir, "preview.mp4"));
+  console.log("preview", PREVIEW_WIDTH + "x" + PREVIEW_HEIGHT, (size / 1e6).toFixed(2) + " MB", seconds.toFixed(2) + "s to encode");
 }
 
 async function checkRestyle(root: string) {

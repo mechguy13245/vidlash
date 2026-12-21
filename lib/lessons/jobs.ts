@@ -1,5 +1,5 @@
 import "server-only";
-import { IDEA_COST } from "../billing/pricing";
+import { startCost } from "../billing/pricing";
 import { ensureSignupGrant, refundIdea } from "../server/credits";
 import { store, usingMemoryStore } from "../server/store";
 import { beginTrace, renderPhase } from "../server/traces";
@@ -11,7 +11,7 @@ import { mkdir, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { type LessonRequest, LessonError, prepareLesson, writeLesson } from "./author";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
-import type { Lesson, LessonJob, LessonFeedback } from "./types";
+import { FEEDBACK, type Lesson, type LessonJob, type LessonFeedback } from "./types";
 
 // This directory holds private data created after installation. Keep all
 // runtime paths out of static Next.js dependency tracing, including startup.
@@ -105,6 +105,8 @@ export function getJob(owner: string, id: string) {
 // Store at most one voluntary response on the owned job. It shares the
 // deletion, expiry and access rules of the video and contains no free text.
 export function setFeedback(owner: string, id: string, feedback: LessonFeedback | null) {
+  if (feedback !== null && !FEEDBACK.includes(feedback))
+    throw new LessonError("Choose a feedback option or clear the rating.", 400);
   return exclusive(() => {
     const job = getJob(owner, id);
     if (job.status !== "done") throw new LessonError("Only finished videos can receive feedback.", 409);
@@ -145,10 +147,11 @@ export async function startIdea(owner: string, body: LessonRequest) {
   if (!row) throw new LessonError("This request is no longer available.", 409);
   if (row.state !== "holding" || !row.charge) return job;
   const charge = row.charge;
+  const cost = startCost(body.captionOnly);
   await ensureSignupGrant(owner);
   const result = await store.spend({
-    userId: owner, delta: -IDEA_COST, kind: "spend",
-    reason: job.parentId ? "New version" : "New idea", idempotencyKey: "idea:" + charge,
+    userId: owner, delta: -cost, kind: "spend",
+    reason: body.captionOnly ? "Caption style" : job.parentId ? "New version" : "New idea", idempotencyKey: "idea:" + charge,
   });
   const accepted = exclusive(() => {
     if (!result.ok) {
@@ -159,7 +162,7 @@ export async function startIdea(owner: string, body: LessonRequest) {
     return entry(owner, job.id)?.charge === charge;
   });
   if (!result.ok)
-    throw new LessonError(`This needs ${IDEA_COST} credits. You have ${result.balance}.`, 402);
+    throw new LessonError(`This needs ${cost} credits. You have ${result.balance}.`, 402);
   if (!accepted) {
     if (!result.replayed) await refundIdea(charge);
     throw new LessonError("This request is no longer available.", 409);
@@ -489,7 +492,10 @@ export async function work(render: Render, onProgress?: (job: LessonJob) => Prom
         ? error.message
         : lessonIssues.render;
     const failed = exclusive(() => {
-      const saved = save(row, { ...job, status: "failed", stage: "Couldn’t finish", error: message });
+      // The refund is queued in this transaction, so the flag commits with it
+      // or not at all. Jobs without a charge of their own never claim one.
+      const refunded = row.charge ? true : undefined;
+      const saved = save(row, { ...job, status: "failed", stage: "Couldn’t finish", error: message, refunded });
       if (saved) queueRefund(row.charge);
       queueCleanup(row.token!);
       db().prepare("DELETE FROM draining WHERE token=?").run(row.token);

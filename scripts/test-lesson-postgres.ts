@@ -1,5 +1,6 @@
 // Local PostgreSQL engine only. No database service or credentials are used.
 import assert from "node:assert/strict";
+import { STYLE_COST } from "../lib/billing/pricing";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -11,7 +12,8 @@ import {
   REQUIRED_LESSON_ARTIFACTS, lessonArtifactPrefix, validateArtifactManifest,
   type ArtifactManifest, type ClaimedLesson,
 } from "../lib/lessons/connected-types";
-import type { Lesson } from "../lib/lessons/types";
+import { lessonIssues } from "../lib/lessons/messages";
+import { FEEDBACK, type Lesson, type LessonFeedback } from "../lib/lessons/types";
 
 process.env.VIDLASH_OFFLINE = "1";
 process.env.VIDLASH_LESSON_MODEL = "off";
@@ -145,8 +147,20 @@ async function main() {
   assert(!JSON.stringify(await store.getJob("alice", request.id)).includes("vidlash/lessons/"));
   assert.equal((await store.ownedArtifacts("alice", request.id)).manifest["video.mp4"].size, 100);
   await assert.rejects(store.ownedArtifacts("mallory", request.id), status(404));
-  await store.setFeedback("alice", request.id, "helpful");
-  assert.equal((await store.getJob("alice", request.id)).feedback, "helpful");
+  for (const feedback of FEEDBACK) {
+    assert.equal(await store.setFeedback("alice", request.id, feedback), feedback);
+    // Replaying a selection is harmless; values survive fresh store instances.
+    assert.equal(await store.setFeedback("alice", request.id, feedback), feedback);
+    assert.equal((await new PostgresLessonStore(() => database).getJob("alice", request.id)).feedback, feedback);
+    await assert.rejects(store.setFeedback("mallory", request.id, feedback), status(404));
+    await assert.rejects(store.setFeedback("bob", request.id, feedback), status(409));
+    assert.equal((await store.getJob("alice", request.id)).feedback, feedback);
+    assert.equal((await store.getJob("bob", request.id)).feedback, undefined);
+  }
+  await assert.rejects(store.setFeedback("alice", request.id, "private free text" as LessonFeedback), status(400));
+  assert.equal((await store.getJob("alice", request.id)).feedback, "misleading-visuals");
+  await assert.rejects(store.setFeedback("mallory", request.id, null), status(404));
+  await store.setFeedback("alice", request.id, null);
   await store.setFeedback("alice", request.id, null);
   assert.equal((await store.getJob("alice", request.id)).feedback, undefined);
 
@@ -179,7 +193,12 @@ async function main() {
   await pg.query("UPDATE vidlash.lesson_attempts SET lease_until=now()-interval '1 second' WHERE id=$1", [secondAttempt.attemptId]);
   await store.recoverJobs();
   await store.recoverJobs();
-  assert.equal((await store.getJob("alice", paid.id)).status, "failed");
+  const interrupted = await store.getJob("alice", paid.id);
+  assert.equal(interrupted.status, "failed");
+  assert.equal(interrupted.refunded, true);
+  assert.equal((await store.listJobs("alice"))[0].refunded, true);
+  await assert.rejects(store.getJob("bob", paid.id), status(404));
+  assert.deepEqual(await store.listJobs("bob"), []);
   assert.equal(await balance("alice"), 30);
   assert.equal(await count("SELECT count(*)::int AS n FROM public.credit_ledger WHERE kind='refund'"), 2);
   await clean();
@@ -192,7 +211,33 @@ async function main() {
   const studioAttempt = await claim();
   await store.failJob(studioAttempt.attemptId, "private provider diagnostic");
   assert.equal((await store.getJob("studio", studio.id)).error, "Couldn't finish the video. Try again or edit the script.");
+  assert.equal((await store.getJob("studio", studio.id)).refunded, undefined, "Studio owns its own refund");
   assert.equal(await count("SELECT count(*)::int AS n FROM public.credit_ledger"), 0);
+  await clean();
+
+  // A retry is not a refund. The final failure is, once the ledger holds it.
+  await reset();
+  const retried = body();
+  await store.startIdea("alice", retried);
+  assert(await store.failJob((await claim()).attemptId, lessonIssues.render, { retryable: true }));
+  assert.equal((await store.getJob("alice", retried.id)).status, "queued");
+  assert.equal((await store.getJob("alice", retried.id)).refunded, undefined);
+  assert.equal(await balance("alice"), 0);
+  await clean();
+  assert(await store.failJob((await claim()).attemptId, lessonIssues.render));
+  assert.equal((await store.getJob("alice", retried.id)).status, "failed");
+  assert.equal((await store.getJob("alice", retried.id)).refunded, true);
+  assert.equal(await balance("alice"), 30);
+  await clean();
+  // Without this job's own debit in the ledger there is nothing to return or claim.
+  const unbilled = body();
+  await store.startIdea("alice", unbilled);
+  await pg.query(`DELETE FROM public.credit_ledger WHERE idempotency_key =
+    'idea:' || (SELECT charge::text FROM vidlash.lesson_jobs WHERE id=$1)`, [unbilled.id]);
+  assert(await store.failJob((await claim()).attemptId, lessonIssues.render));
+  assert.equal((await store.getJob("alice", unbilled.id)).status, "failed");
+  assert.equal((await store.getJob("alice", unbilled.id)).refunded, undefined);
+  assert.equal(await count("SELECT count(*)::int AS n FROM public.credit_ledger WHERE kind='refund'"), 1);
   await clean();
 
   await reset();
@@ -203,7 +248,11 @@ async function main() {
   await publish(parent);
   const revision = body({ parentId: original.id, captionOnly: true, captionStyle: "classic" });
   await assert.rejects(store.startIdea("bob", revision), status(404));
+  const beforeStyle = await balance("alice");
   await store.startIdea("alice", revision);
+  // A caption-style-only version reuses narration and drawings, so it costs less.
+  assert.equal(await balance("alice"), beforeStyle - STYLE_COST);
+  assert.equal(await count("SELECT count(*)::int AS n FROM public.credit_ledger WHERE user_id='alice' AND reason='Caption style' AND delta=$1", [-STYLE_COST]), 1);
   await assert.rejects(store.deleteJob("alice", original.id), status(409));
   const child = await claim();
   assert.deepEqual(child.parentManifest, artifacts(parent.attemptId));
@@ -308,7 +357,7 @@ async function main() {
   assert.throws(() => validateArtifactManifest(attempt, { ...valid, "../leak": valid["video.mp4"] }));
   assert.throws(() => validateArtifactManifest(attempt, { ...valid, "video.mp4": { ...valid["video.mp4"], size: 0 } }));
   assert.throws(() => validateArtifactManifest(attempt, { ...valid, "video.mp4": { ...valid["video.mp4"], pathname: "https://example.invalid/private" } }));
-  console.log("PASS PostgreSQL migration/grants, atomic billing and rollback, ownership, duplicate/FIFO admission, lease fencing and two attempts, parent reuse, refunds, cancellation, cleanup retries and lost acknowledgements, expiry, and private artifact validation");
+  console.log("PASS PostgreSQL migration/grants, atomic billing and rollback, ownership, duplicate/FIFO admission, lease fencing and two attempts, parent reuse, refunds and refund flags, cancellation, cleanup retries and lost acknowledgements, expiry, and private artifact validation");
 }
 
 main().finally(() => pg.close()).catch(error => {

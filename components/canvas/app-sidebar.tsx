@@ -56,7 +56,7 @@ function Panel() {
   const hasWork = useStudio((s) => Boolean(s.script) || s.brief.topic.trim().length > 0);
 
   const { setMobileOpen } = useSidebar();
-  const studio: SidebarItem[] = [
+  const create: SidebarItem[] = [
     { label: "Quick video", icon: <Zap className={icon} />, href: "/" },
     { label: "Advanced studio", icon: <Clapperboard className={icon} />, href: "/studio", active: true },
   ];
@@ -74,13 +74,13 @@ function Panel() {
       <button
         type="button"
         onClick={() => {
-          if (hasWork && !window.confirm("Start a new explainer? This clears the current studio draft.")) return;
+          if (hasWork && !window.confirm("Start a new video? This clears the current studio draft.")) return;
           reset();
           setMobileOpen(false);
         }}
-        title={expanded ? undefined : "New explainer"}
+        title={expanded ? undefined : "New video"}
         className={cn(
-          "group mt-5 flex h-12 shrink-0 items-center gap-3 rounded-2xl border-2 border-dashed border-[#c8203a]/50 bg-[#fff3ef] font-semibold text-[#c8203a] transition-colors hover:border-[#c8203a] hover:bg-[#ffe9e3]",
+          "group mt-5 flex h-12 shrink-0 items-center gap-3 rounded-xl border-2 border-dashed border-[#c8203a]/50 bg-[#fff3ef] font-semibold text-[#c8203a] transition-colors hover:border-[#c8203a] hover:bg-[#ffe9e3]",
           expanded ? "px-2.5" : "justify-center px-0",
         )}
       >
@@ -89,14 +89,14 @@ function Panel() {
         </span>
         {expanded && (
           <span className="flex flex-1 items-center justify-between">
-            New explainer
+            New video
             <PenLine className="size-4 opacity-60" />
           </span>
         )}
       </button>
 
-      <nav className="mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" aria-label="Studio">
-        <Group label="Studio" items={studio} />
+      <nav className="mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden" aria-label="Video tools">
+        <Group label="Create" items={create} />
         <Group label="Yours" items={yours} />
       </nav>
 
@@ -148,7 +148,7 @@ function CreditsBox() {
   const { balance, loading, paid, signedIn, sandbox, openPlans } = useStudioBilling();
   const { setMobileOpen } = useSidebar();
   const expanded = useSidebarExpanded();
-  const plan = loading || !signedIn ? "Studio credits" : paid ? "Paid plan" : "Free plan";
+  const plan = loading || !signedIn ? "Balance" : paid ? "Paid plan" : "Free plan";
   const label = sandbox ? `Sandbox · ${plan}` : plan;
   const display = balance?.toLocaleString("en-US") ?? "—";
 
@@ -156,7 +156,7 @@ function CreditsBox() {
     <section
       aria-label={`${label}, ${display} credits`}
       title={expanded ? undefined : `${label} · ${display} credits`}
-      className={cn("mt-3 shrink-0 rounded-2xl bg-[#211a17] text-[#faf7f2]", expanded ? "p-4" : "py-3 text-center text-xs")}
+      className={cn("vc-credits-box mt-3 shrink-0 rounded-2xl bg-[#211a17] text-[#faf7f2]", expanded ? "p-4" : "py-3 text-center text-xs")}
     >
       <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-[#f4b183]">
         <WalletMinimal className="size-4" />
