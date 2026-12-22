@@ -12,6 +12,7 @@ import {
   postgresJsClient,
   type BillingLog,
   type BillingService,
+  type CreditGrant,
   type PaidPeriod,
   type SqlClient,
 } from "@/lib/payments";
@@ -43,6 +44,13 @@ function planCredits(planId: string) {
 // Local runs keep app data in memory, so their paid months grant credits in
 // the same in-memory ledger. Hosted runs never use this store.
 const memoryHooks = {
+  async creditsChanged(grant: CreditGrant, delta: number) {
+    const kind = delta > 0 ? "purchase" : "adjust";
+    await ledger.addLedger({
+      userId: grant.userId, delta, kind, reason: "Credit pack",
+      idempotencyKey: `credit-pack:${grant.gateway}:${grant.paymentId}:${kind}`,
+    });
+  },
   async periodRecorded(period: PaidPeriod) {
     const plan = planCredits(period.planId);
     await ledger.addLedger({
@@ -69,6 +77,16 @@ const memoryHooks = {
 // functions (scripts/db/subscription-periods.sql and billing.sql). Test-mode
 // payments stay in the billing tables and never touch real credits.
 export const paidMonthHooks = {
+  async creditsChanged(tx: SqlClient, grant: CreditGrant, delta: number) {
+    if (!grant.live) return;
+    const kind = delta > 0 ? "purchase" : "adjust";
+    const reason = delta > 0 ? "Purchased credits" : "Reversed credit purchase";
+    await tx.query(
+      `INSERT INTO public.credit_ledger (user_id, delta, kind, reason, idempotency_key)
+       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (idempotency_key) DO NOTHING`,
+      [grant.userId, delta, kind, reason, `credit-pack:${grant.gateway}:${grant.paymentId}:${kind}`],
+    );
+  },
   async periodRecorded(tx: SqlClient, period: PaidPeriod) {
     if (!period.live) return;
     // record_paid_month refuses periods that start in the future; a few

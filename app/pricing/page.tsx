@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
 import Link from "next/link";
 import { ArrowRight, Gift, Info, RotateCcw } from "lucide-react";
 import Brand from "@/components/brand";
@@ -81,12 +82,14 @@ export default function Pricing() {
                 <p><strong>${plan.priceUsd}</strong> / month</p>
                 <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
                 <p>Enough for {Math.floor(plan.credits / perVideo)} new videos with one MP4 each</p>
-                <Link className={css.primary} href={`/billing?plan=${plan.name.toLowerCase()}`}>Review {plan.name} →</Link>
+                <Link className={css.primary} href={`/billing/start?plan=${plan.name.toLowerCase()}`}>Checkout {plan.name} →</Link>
               </li>
             ))}
           </ul>
           <p className={css.note}>{PLAN_COUNT_NOTE}</p>
         </section>
+
+        <CreditPackCards />
 
         <section aria-labelledby="terms-title">
           <h2 id="terms-title">Good to know</h2>

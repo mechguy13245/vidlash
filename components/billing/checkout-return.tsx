@@ -38,7 +38,7 @@ export default function CheckoutReturn({
     };
   }, [state]);
   const plan = outcome?.planName ?? "new";
-  if (state === "paid" && outcome?.period) {
+  if (state === "paid" && (outcome?.period || outcome?.credits)) {
     const credits = DEFAULT_PLANS.find(
       (item) => item.id === outcome.planId,
     )?.credits;
@@ -118,7 +118,7 @@ export default function CheckoutReturn({
           <span className={success.label}>
             {outcome.live ? "Payment confirmed" : "Test payment confirmed"}
           </span>
-          <h1>{BILLING_COPY.paid(plan)}</h1>
+          <h1>{outcome.credits ? `+${outcome.credits.toLocaleString("en-US")} credits added` : BILLING_COPY.paid(plan)}</h1>
           {outcome.live && credits && (
             <div className={success.credits}>
               +{credits.toLocaleString("en-US")} credits
@@ -129,10 +129,10 @@ export default function CheckoutReturn({
               ? "Your video workspace is ready."
               : `Your balance is ${balance.toLocaleString("en-US")} credits.`}
           </p>
-          <div className={success.period}>
+          {outcome.period && (<div className={success.period}>
             <span>Paid through</span>
             <strong>{formatPlanDate(outcome.period.endsAt)}</strong>
-          </div>
+          </div>)}
           <Link className={success.action} href="/">
             Start creating <span aria-hidden="true">→</span>
           </Link>

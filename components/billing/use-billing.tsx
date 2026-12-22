@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { PLAN_COUNT_NOTE, REFUND_NOTE } from "@/components/marketing/pricing-copy";
 import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, STYLE_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, fullVideoCredits, type ExportFile } from "@/lib/billing/pricing";
-import { BILLING_COPY, formatPlanDate, openBillingPortal, startCheckout, useBillingStatus } from "@/lib/payments/client";
+import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
+import { BILLING_COPY, formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payments/client";
 import css from "./billing.module.css";
 
 // Lets a control outside the component that owns billing (the composer's
@@ -73,21 +74,6 @@ export function useBilling() {
     void refresh();
     void refreshBilling();
   }, [refresh, refreshBilling]);
-
-  // Leaves VidLash for the hosted checkout. The return page turns the plan on.
-  async function subscribe(planId: string) {
-    if (locked.current) return;
-    locked.current = true;
-    setRedirecting(true);
-    setProblem("");
-    const failure = await startCheckout(planId);
-    if (failure) {
-      setProblem(failure.message);
-      setRedirecting(false);
-      locked.current = false;
-      void refreshBilling();
-    }
-  }
 
   async function manageBilling() {
     if (locked.current) return;
@@ -190,8 +176,6 @@ export function useBilling() {
   }
 
   const current = DEFAULT_PLANS.find(plan => plan.id === account?.period?.planId);
-  const checkoutReady = !!billing?.checkoutAvailable && !account?.sandbox;
-  const holdsPlan = !!billing?.current || ["active", "on_hold", "past_due", "paused"].includes(billing?.subscription?.status ?? "");
   const panel = visible ? (
     <dialog className={css.dialog} aria-labelledby="billing-title"
       ref={node => { if (node && !node.open) node.showModal(); }}
@@ -220,10 +204,10 @@ export function useBilling() {
               <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
               <small>Enough for {Math.floor(plan.credits / fullVideoCredits())} new videos with one MP4 each</small>
               {account?.sandbox && <button type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>Test {plan.name}</button>}
-              {checkoutReady && account && !holdsPlan && (
-                <button type="button" disabled={redirecting} aria-label={`Subscribe to ${plan.name}`} onClick={() => void subscribe(plan.id)}>Subscribe</button>
-              )}
-              {checkoutReady && billing?.current?.planId === plan.id && <small>Your current plan</small>}
+              <a className="button" href={`/billing/start?plan=${plan.name.toLowerCase()}`}>
+                Checkout {plan.name}
+              </a>
+              {billing?.current?.planId === plan.id && <small>Your current plan</small>}
             </section>
           ))}
         </div>
@@ -234,16 +218,15 @@ export function useBilling() {
         {billing?.subscription?.status === "on_hold" && (
           <p className={css.alert}>Your last renewal payment failed. Update your card in Manage billing to keep exporting.</p>
         )}
-        {checkoutReady && billing?.canManage && (
+        {billing?.canManage && (
           <p><button type="button" disabled={redirecting} onClick={() => void manageBilling()}>Manage billing</button></p>
         )}
         <p className={css.note}>
           {account?.sandbox
             ? "Local test only. No payment or automatic renewal."
-            : checkoutReady
-              ? BILLING_COPY.usdOnly + (billing?.live ? "" : " " + BILLING_COPY.testMode)
-              : "Checkout is not available yet. Prices are in USD."}
+            : BILLING_COPY.usdOnly}
         </p>
+        <CreditPackCards />
         {account?.ledger?.length ? <details className={css.history}>
           <summary>Recent activity</summary>
           <ul>{account.ledger.map(row => <li key={row.id}><span>{row.reason}</span><strong>{row.delta > 0 ? "+" : ""}{row.delta}</strong></li>)}</ul>
