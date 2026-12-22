@@ -204,8 +204,8 @@ export function useBilling() {
               <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
               <small>Enough for {Math.floor(plan.credits / fullVideoCredits())} new videos with one MP4 each</small>
               {account?.sandbox && <button type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>Test {plan.name}</button>}
-              <a className="button" href={`/billing/start?plan=${plan.name.toLowerCase()}`}>
-                Checkout {plan.name}
+              <a className="button" href={`/billing/start?plan=${plan.name.toLowerCase()}`} aria-label={`Get started with ${plan.name}`}>
+                Get started
               </a>
               {billing?.current?.planId === plan.id && <small>Your current plan</small>}
             </section>
