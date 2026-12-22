@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
 import Link from "next/link";
 import { ArrowRight, Gift, Info, RotateCcw } from "lucide-react";
 import Brand from "@/components/brand";
@@ -88,8 +87,6 @@ export default function Pricing() {
           </ul>
           <p className={css.note}>{PLAN_COUNT_NOTE}</p>
         </section>
-
-        <CreditPackCards />
 
         <section aria-labelledby="terms-title">
           <h2 id="terms-title">Good to know</h2>

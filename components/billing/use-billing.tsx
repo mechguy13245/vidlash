@@ -226,7 +226,7 @@ export function useBilling() {
             ? "Local test only. No payment or automatic renewal."
             : BILLING_COPY.usdOnly}
         </p>
-        <CreditPackCards />
+        {billing?.signedIn && billing.current && <CreditPackCards />}
         {account?.ledger?.length ? <details className={css.history}>
           <summary>Recent activity</summary>
           <ul>{account.ledger.map(row => <li key={row.id}><span>{row.reason}</span><strong>{row.delta > 0 ? "+" : ""}{row.delta}</strong></li>)}</ul>

@@ -2,9 +2,7 @@ import { DEFAULT_PLANS } from "../../lib/billing/pricing";
 import { PlanReview } from "../../lib/payments/plan-review";
 export async function BillingView({
   searchParams,
-  autoCheckout = false,
 }: {
-  autoCheckout?: boolean;
   searchParams: Promise<{ plan?: string }>;
 }) {
   const selected = (await searchParams).plan ?? "";
@@ -13,9 +11,7 @@ export async function BillingView({
     <PlanReview
       app="VidLash"
       selected={typeof selected === "string" ? selected : ""}
-      autoCheckout={autoCheckout}
       site="https://www.vidlash.si"
-      login="/login"
       summary={
         plan
           ? plan.credits.toLocaleString("en-US") +
