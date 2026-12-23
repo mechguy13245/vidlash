@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { login, signInWithGoogle, signup } from "@/app/login/actions";
 import { savePendingTopic } from "@/lib/pending-topic";
-import { authPreviews } from "@/lib/lesson-previews";
+import { authPreviews, moreAuthPreviews } from "@/lib/lesson-previews";
 import ExamplePreview from "@/components/lessons/example-preview";
 import VideoFormatReferences from "./video-format-references";
 import { authMessage } from "@/lib/auth-messages";
@@ -34,7 +34,14 @@ export default function AuthSectionTwo({
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             {authPreviews.map((example) => <ExamplePreview key={example.id} example={example} />)}
           </div>
-          <Link href="/#examples" className="mt-4 inline-block text-sm font-semibold underline underline-offset-4">See more VidLash videos</Link>
+          <details className="mt-4">
+            <summary className="w-fit cursor-pointer text-sm font-semibold underline underline-offset-4">
+              More VidLash videos
+            </summary>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4">
+              {moreAuthPreviews.map((example) => <ExamplePreview key={example.id} example={example} />)}
+            </div>
+          </details>
           <VideoFormatReferences />
         </section>
       </div>

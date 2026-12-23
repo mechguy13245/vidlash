@@ -38,7 +38,13 @@ try {
       assert.equal(await page.locator("video[src]").count(), 0, "video downloaded before interaction");
       const previews = page.getByRole("button", {name: /^Watch /});
       assert.equal(await previews.count(), 2);
-      for (const [index, id] of ["pizza", "daytime-moon"].entries()) {
+      const more = page.getByText("More VidLash videos", { exact: true });
+      if (mobile) await more.tap();
+      else await more.click();
+      const ids = ["pizza", "daytime-moon", "0", "barcos", "condensation", "ai", "1", "2", "3"];
+      assert.equal(await previews.count(), ids.length);
+      assert.equal(files.length, 0, "opening the gallery downloaded a video");
+      for (const [index, id] of ids.entries()) {
         const trigger = previews.nth(index);
         if (mobile) await trigger.tap();
         else await trigger.click();
@@ -55,7 +61,6 @@ try {
       const references = page.getByText("Video format references", {exact: true});
       await references.click();
       assert.equal(await page.locator('a[href^="https://res.cloudinary.com/"]').count(), 8);
-      assert.equal(await page.getByRole("link", {name: "See more VidLash videos"}).getAttribute("href"), "/#examples");
     }
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);

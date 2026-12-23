@@ -27,3 +27,5 @@ export const morePreviews: LessonPreview[] = [
 ];
 
 export const authPreviews = featuredPreviews.slice(1, 3);
+export const moreAuthPreviews = [...featuredPreviews, ...morePreviews]
+  .filter(preview => !authPreviews.some(item => item.id === preview.id));
