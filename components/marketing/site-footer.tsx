@@ -15,7 +15,6 @@ export default function SiteFooter({ current }: { current: "home" | "pricing" })
                 same-page link changes with a hashchange event. */}
             {current === "home" ? <a href="#videos">My videos</a> : <Link href="/#videos">My videos</Link>}
           </li>
-          <li><Link href="/studio" prefetch={false}>Advanced studio</Link></li>
         </ul>
       </nav>
     </footer>

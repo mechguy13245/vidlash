@@ -60,6 +60,7 @@ async function check(page, mobile) {
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   await Promise.all([page.waitForResponse(`${origin}/api/lessons`), page.goto(origin)]);
+  assert.equal(await page.getByRole("link", { name: "Advanced studio" }).count(), 0);
   const header = page.getByRole("banner");
   const account = header.getByRole("link", { name: "My Account", exact: true });
   const headerBox = await header.boundingBox();

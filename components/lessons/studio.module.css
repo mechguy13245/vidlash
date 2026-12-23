@@ -36,7 +36,7 @@
 .shell :is(a,button) { touch-action: manipulation; }
 .shell svg { flex-shrink: 0; }
 .header { border-bottom: 1px solid var(--line); }
-.nav, .nav nav, .navAction, .studioLink, .bar, .options, .duration,
+.nav, .nav nav, .navAction, .bar, .options, .duration,
 .primary, .secondary, .inkButton, .alert, .actions, .entry, .confirm, .icon,
 .breadcrumb, .breadcrumb a, .formHead, .formHead button, .reviseActions, .versions,
 .transcript summary, .transcript a, .loading { display: flex; align-items: center; }
@@ -65,7 +65,7 @@
 }
 .credits svg { color: var(--red); }
 .credits:hover { color: var(--red); }
-.navAction, .studioLink, .breadcrumb a {
+.navAction, .breadcrumb a {
   gap: 7px;
   min-height: 42px;
   font-weight: 550;
@@ -74,18 +74,6 @@
 }
 
 .navAction:hover, .breadcrumb a:hover { color: var(--red); }
-.studioLink { gap: 0; }
-.studioLink span { margin-right: .23em; }
-.studioLink svg { margin-right: 7px; }
-.studioLink { position: relative; }
-.studioLink::before {
-  content: "";
-  height: 18px;
-  width: 1px;
-  background-color: var(--line);
-  margin-right: 26px;
-}
-.studioLink:hover { color: var(--red); }
 .accountLink {
   align-items: center;
   gap: 7px;
@@ -347,7 +335,6 @@
   .nav nav { gap: 16px; }
   .shell .credits:has(.unit) { gap: 4px; }
   .shell .credits:has(.unit) svg { display: none; }
-  .studioLink::before { margin-right: 16px; }
   .main { width: calc(100% - 50px); }
   .sampleGrid { gap: 14px; }
   .hero p { font-size: 16px; }
@@ -359,11 +346,7 @@
   .shell .credits { font-size: 13px; padding-inline: 9px; }
   .nav :global(.brand-wordmark) { font-size: 21px; }
   .nav :global(.brand-star) { font-size: 23px; margin-left: 3px; }
-  .navAction, .studioLink, .accountLink { font-size: 13px; gap: 5px; }
-  .studioLink span { display: none; }
-  .studioLink { text-transform: capitalize; }
-  .studioLink svg { margin-right: 5px; }
-  .studioLink::before { margin-right: 10px; }
+  .navAction, .accountLink { font-size: 13px; gap: 5px; }
   .sampleGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 21px 14px; }
   .columns { display: flex; flex-direction: column; gap: 24px; }
   .result { padding-top: 12px; }
@@ -383,7 +366,6 @@
 @media (max-width: 580px) {
   .nav { min-height: 61px; }
   .nav nav { gap: 12px; }
-  .nav:has(.navAction + .navAction) .studioLink { display: none; }
   .main { padding-bottom: 48px; }
   .create { padding-top: 41px; }
   .hero { margin: 0 auto 31px; }
@@ -419,7 +401,7 @@
   .nav .accountLink { grid-area: account; }
   .nav nav { grid-area: tools; margin-left: 0; justify-content: flex-start; gap: 8px; }
   .shell .credits { padding-inline: 8px; }
-  .studioLink::before, .studioLink svg, .navAction svg, .navAction:has(+ .navAction) span { display: none; }
+  .navAction svg, .navAction:has(+ .navAction) span { display: none; }
   .navAction:has(+ .navAction) svg { display: block; }
   .navAction:has(+ .navAction) { justify-content: center; min-width: 34px; }
 }

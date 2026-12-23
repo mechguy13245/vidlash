@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CircleAlert, CircleUserRound, Clapperboard, Coins, Film, LoaderCircle, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { CircleAlert, CircleUserRound, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
 import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
@@ -514,10 +514,6 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
                 My videos{active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
               </a>
             )}
-            <Link prefetch={false} className={styles.studioLink} href="/studio" aria-label="Advanced studio">
-              <SlidersHorizontal size={16} aria-hidden="true" />
-              <span>Advanced </span>studio
-            </Link>
           </nav>
           <Link prefetch={false} className={styles.accountLink} href="/account">
             <CircleUserRound size={17} aria-hidden="true" />

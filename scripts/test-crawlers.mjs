@@ -15,8 +15,12 @@ assert.equal(robotsResponse.status, 200);
 const robots = await robotsResponse.text();
 assert.match(robots, /^Allow: \/$/m);
 assert.ok(robots.includes("Sitemap: " + origin + "/sitemap.xml"));
-for (const prefix of ["/auth/", "/account", "/api/", "/studio"])
+for (const prefix of ["/auth/", "/account", "/api/"])
   assert.ok(robots.includes("Disallow: " + prefix));
+assert.ok(!robots.includes("Disallow: /studio"));
+const studio = await fetch(base + "/studio", options);
+assert.equal(studio.status, 308);
+assert.equal(new URL(studio.headers.get("location"), base).pathname, "/");
 const sitemapResponse = await fetch(base + "/sitemap.xml", options);
 assert.equal(sitemapResponse.status, 200);
 const sitemap = await sitemapResponse.text();
@@ -26,4 +30,4 @@ for (const path of ["/login", "/signup", "/error", "/account", "/auth/confirm"])
   assert.ok(response.status < 400, path + " is unavailable");
   assert.match(response.headers.get("x-robots-tag") || "", /noindex/, path);
 }
-console.log("PASS Googlebot home, canonical, robots, public sitemap and five private route exclusions");
+console.log("PASS Googlebot home, canonical, robots, public sitemap, Studio redirect and five private route exclusions");

@@ -1,8 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  async redirects() {
+    return [{ source: "/studio", destination: "/", permanent: true }];
+  },
   async headers() {
-    return ["/api/:path*", "/auth/:path*", "/account/:path*", "/login", "/signup", "/error", "/studio"].map(source => ({
+    return ["/api/:path*", "/auth/:path*", "/account/:path*", "/login", "/signup", "/error"].map(source => ({
       source,
       headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
     }));

@@ -5,7 +5,7 @@ import { cleanTopic } from "@/lib/pending-topic";
 
 export async function proxy(request: NextRequest) {
   // Establish the offline identity once before concurrent library and balance requests.
-  if (request.nextUrl.pathname === "/" || request.nextUrl.pathname === "/studio") {
+  if (request.nextUrl.pathname === "/") {
     const response = NextResponse.next();
     // Browsers withhold the strict library cookie when arriving from another
     // site, such as the payment portal. Minting a new one then would replace
@@ -30,7 +30,6 @@ export async function proxy(request: NextRequest) {
   return await updateSession(request);
 }
 
-// The browser-only studio does not require an authentication session.
 export const config = {
-  matcher: ["/", "/studio", "/account/:path*", "/login", "/signup", "/auth/:path*"],
+  matcher: ["/", "/account/:path*", "/login", "/signup", "/auth/:path*"],
 };
