@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { cleanTopic } from "@/lib/pending-topic";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -38,7 +39,25 @@ export async function updateSession(request: NextRequest) {
 
   // IMPORTANT: If you remove getClaims() and you use server-side rendering
   // with the Supabase client, your users may be randomly logged out.
-  await supabase.auth.getClaims();
+  const { data } = await supabase.auth.getClaims();
+  if (
+    request.method === "GET" &&
+    data?.claims?.sub &&
+    !data.claims.is_anonymous &&
+    ["/login", "/signup"].includes(request.nextUrl.pathname)
+  ) {
+    const destination = request.nextUrl.clone();
+    destination.pathname = "/";
+    destination.search = "";
+    const topic = cleanTopic(request.nextUrl.searchParams.get("topic"));
+    if (topic) destination.searchParams.set("topic", topic);
+
+    const response = NextResponse.redirect(destination);
+    // Supabase may have refreshed the session while recognizing this user.
+    for (const cookie of supabaseResponse.cookies.getAll()) response.cookies.set(cookie);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
 
   return supabaseResponse;
 }

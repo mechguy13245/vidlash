@@ -271,7 +271,8 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
       window.history.replaceState(window.history.state, "", location);
     }
     try {
-      topic ||= takePendingTopic();
+      const pending = takePendingTopic();
+      topic ||= pending;
     } catch {
       /* Storage is optional. */
     }
