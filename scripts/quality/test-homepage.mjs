@@ -68,7 +68,22 @@ async function check(page, mobile) {
   assert.equal(await account.getAttribute("href"), "/account");
   assert(accountBox.x + accountBox.width > headerBox.width * 0.9, "Account link should be at the right edge");
   assert(accountBox.y < 32 && accountBox.height >= 44, "Account link should have a full-sized target at the top");
-  await header.getByRole("button", { name: "30 credits, view plans" }).waitFor();
+  const credits = header.getByRole("button", { name: "30 credits, view plans" });
+  await activate(credits);
+  const plans = page.getByRole("dialog", { name: "Plans and credits" });
+  await plans.getByRole("group", { name: "Credit balance" }).getByText("30 credits", { exact: true }).waitFor();
+  for (const name of ["Starter", "Business", "Enterprise"]) {
+    const action = plans.getByRole("link", { name: "Choose " + name, exact: true });
+    assert.equal(await action.getAttribute("href"), "/billing/start?plan=" + name.toLowerCase());
+  }
+  const mp4Cost = plans.getByText("20 credits", { exact: true });
+  assert.equal(await mp4Cost.isVisible(), false);
+  await activate(plans.getByText("How credits work", { exact: true }));
+  await mp4Cost.waitFor();
+  if (mobile) await activate(plans.getByRole("button", { name: "Close plans" }));
+  else await page.keyboard.press("Escape");
+  await plans.waitFor({ state: "hidden" });
+  assert(await credits.evaluate(button => button === document.activeElement));
   const original = "Why do stars twinkle? Explain it with a picture.";
   await question.fill(original);
   await button("Make video").waitFor();
@@ -168,7 +183,7 @@ try {
     const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
     await check(page, mobile);
     await page.close();
-    console.log(`PASS ${viewport.width}px homepage, account link, nine examples, recovery, settings and simulated submissions`);
+    console.log(`PASS ${viewport.width}px homepage, account link, plans, nine examples, recovery, settings and simulated submissions`);
   }
 } finally {
   await browser.close();

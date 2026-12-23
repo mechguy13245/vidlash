@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
-import { PLAN_COUNT_NOTE, REFUND_NOTE } from "@/components/marketing/pricing-copy";
+import { ArrowRight, ChevronDown, Coins, X } from "lucide-react";
+import { REFUND_NOTE } from "@/components/marketing/pricing-copy";
 import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, STYLE_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, fullVideoCredits, type ExportFile } from "@/lib/billing/pricing";
 import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
-import { BILLING_COPY, formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payments/client";
+import { formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payments/client";
 import css from "./billing.module.css";
 
 // Lets a control outside the component that owns billing (the composer's
@@ -27,6 +27,13 @@ type Account = {
   sandbox: boolean;
 };
 type State = Account | "guest" | "unavailable" | null;
+
+const creditCosts = [
+  { label: "New video or version", credits: IDEA_COST },
+  { label: "Caption style change", credits: STYLE_COST },
+  { label: "MP4 export", credits: EXPORT_COST },
+  { label: "Transcript or caption export", credits: TEXT_EXPORT_COST },
+];
 
 async function message(response: Response, fallback: string) {
   try {
@@ -175,62 +182,92 @@ export function useBilling() {
     }
   }
 
-  const current = DEFAULT_PLANS.find(plan => plan.id === account?.period?.planId);
+  const period = billing?.current ?? account?.period;
+  const current = DEFAULT_PLANS.find(plan => plan.id === period?.planId);
   const panel = visible ? (
     <dialog className={css.dialog} aria-labelledby="billing-title"
       ref={node => { if (node && !node.open) node.showModal(); }}
       onClose={() => setVisible(false)}
-      onClick={event => { if (event.target === event.currentTarget) setVisible(false); }}>
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
       <div className={css.sheet}>
         <header className={css.heading}>
           <h2 id="billing-title">Plans and credits</h2>
-          <button aria-label="Close plans" type="button" onClick={() => setVisible(false)}><X size={20} /></button>
+          <form method="dialog">
+            <button aria-label="Close plans" type="submit"><X size={20} aria-hidden="true" /></button>
+          </form>
         </header>
         {problem && <p className={css.alert} role="alert">{problem}</p>}
         {state === null && <p role="status">Checking your balance…</p>}
         {state === "unavailable" && <p role="alert">Balance unavailable. <button type="button" onClick={refresh}>Retry</button></p>}
         {state === "guest" && <p><a href="/login">Sign in</a> to start. New accounts get {STARTING_CREDITS} credits for one preview.</p>}
-        {account && <p className={css.balance}>
-          <strong>{account.balance.toLocaleString("en-US")} {account.sandbox ? "test " : ""}credits</strong>
-          {current && account.period ? <> · {current.name} until {new Date(account.period.endsAt).toLocaleDateString("en-US")}</> : " · Free preview plan"}
-        </p>}
-        <p>Starting an idea or a new version costs {IDEA_COST} credits ({formatCreditUSD(IDEA_COST)}). Changing only the caption style costs {STYLE_COST} credits ({formatCreditUSD(STYLE_COST)}). Playback is included. {REFUND_NOTE}</p>
-        <p>Exports require a paid plan. Each MP4 costs {EXPORT_COST} credits ({formatCreditUSD(EXPORT_COST)}). Each transcript or caption file costs {TEXT_EXPORT_COST} credit ({formatCreditUSD(TEXT_EXPORT_COST)}).</p>
-        <div className={css.plans}>
-          {DEFAULT_PLANS.map(plan => (
-            <section className={css.plan} key={plan.id}>
-              <h3>{plan.name}</h3>
-              <p><strong>${plan.priceUsd}</strong> / month</p>
-              <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
-              <small>Enough for {Math.floor(plan.credits / fullVideoCredits())} new videos with one MP4 each</small>
-              {account?.sandbox && <button type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>Test {plan.name}</button>}
-              <a className="button" href={`/billing/start?plan=${plan.name.toLowerCase()}`} aria-label={`Get started with ${plan.name}`}>
-                Get started
-              </a>
-              {billing?.current?.planId === plan.id && <small>Your current plan</small>}
-            </section>
-          ))}
-        </div>
-        <p className={css.note}>{PLAN_COUNT_NOTE}</p>
+        {(account || billing?.canManage) && (
+          <div className={css.balance} role="group" aria-label="Credit balance">
+            {account && <>
+              <span className={css.coin}><Coins size={21} aria-hidden="true" /></span>
+              <div>
+                <strong>{account.balance.toLocaleString("en-US")} {account.sandbox ? "test " : ""}{account.balance === 1 ? "credit" : "credits"}</strong>
+                <span>{current && period ? `${current.name} · Period ends ${formatPlanDate(period.endsAt)}` : "Free preview plan"}</span>
+              </div>
+            </>}
+            {billing?.canManage && (
+              <button className={css.manage} type="button" disabled={redirecting} onClick={() => void manageBilling()}>
+                {redirecting ? "Opening billing…" : "Manage billing"}
+              </button>
+            )}
+          </div>
+        )}
         {billing?.subscription?.cancelAtPeriodEnd && billing.current && (
           <p className={css.note}>Your plan is cancelled and ends on {formatPlanDate(billing.current.endsAt)}.</p>
         )}
         {billing?.subscription?.status === "on_hold" && (
           <p className={css.alert}>Your last renewal payment failed. Update your card in Manage billing to keep exporting.</p>
         )}
-        {billing?.canManage && (
-          <p><button type="button" disabled={redirecting} onClick={() => void manageBilling()}>Manage billing</button></p>
-        )}
-        <p className={css.note}>
-          {account?.sandbox
+        <section aria-labelledby="monthly-plans">
+          <div className={css.planHeading}>
+            <h3 id="monthly-plans">Monthly plans</h3>
+            <span>Prices in USD</span>
+          </div>
+          <div className={css.plans}>
+            {DEFAULT_PLANS.map(plan => (
+              <article className={css.plan} key={plan.id} data-featured={!current && plan === DEFAULT_PLANS[0]}>
+                <h4>{plan.name}</h4>
+                <p className={css.price}><strong>${plan.priceUsd}</strong> <span>/ month</span></p>
+                <div className={css.allowance}>
+                  <strong>{plan.credits.toLocaleString("en-US")} credits</strong>
+                  <span>Up to {Math.floor(plan.credits / fullVideoCredits())} videos with MP4 exports</span>
+                </div>
+                {account?.sandbox && <button className={css.testPlan} type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>Test {plan.name}</button>}
+                {current?.id === plan.id ? <span className={css.current}>Current plan</span> : (
+                  <a className={css.choose} href={`/billing/start?plan=${plan.name.toLowerCase()}`}>
+                    Choose {plan.name} <ArrowRight size={15} aria-hidden="true" />
+                  </a>
+                )}
+              </article>
+            ))}
+          </div>
+          <p className={css.note}>{account?.sandbox
             ? "Local test only. No payment or automatic renewal."
-            : BILLING_COPY.usdOnly}
-        </p>
+            : "Paid plans unlock exports. Cancel anytime."}</p>
+        </section>
         {billing?.signedIn && billing.current && <CreditPackCards />}
-        {account?.ledger?.length ? <details className={css.history}>
-          <summary>Recent activity</summary>
-          <ul>{account.ledger.map(row => <li key={row.id}><span>{row.reason}</span><strong>{row.delta > 0 ? "+" : ""}{row.delta}</strong></li>)}</ul>
-        </details> : null}
+        <div className={css.details}>
+          <details className={css.disclosure}>
+            <summary>How credits work <ChevronDown size={16} aria-hidden="true" /></summary>
+            <dl className={css.costs}>
+              {creditCosts.map(({ label, credits }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd><strong>{credits} {credits === 1 ? "credit" : "credits"}</strong> <span>({formatCreditUSD(credits)})</span></dd>
+                </div>
+              ))}
+            </dl>
+            <p className={css.note}>Playback is included. {REFUND_NOTE} Unused credits carry over.</p>
+          </details>
+          {account?.ledger?.length ? <details className={css.disclosure}>
+            <summary>Recent activity <ChevronDown size={16} aria-hidden="true" /></summary>
+            <ul className={css.activity}>{account.ledger.map(row => <li key={row.id}><span>{row.reason}</span><strong>{row.delta > 0 ? "+" : ""}{row.delta}</strong></li>)}</ul>
+          </details> : null}
+        </div>
       </div>
     </dialog>
   ) : null;
