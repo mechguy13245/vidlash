@@ -125,7 +125,9 @@ function wordKey(text: string, language: NarrationProfile["language"], verbalize
   const comparable = language === "en" && verbalizeNumbers
     ? lower.replace(/\b(?:0|[1-9][0-9]{0,2})\b/g, numberWord)
     : lower;
-  return comparable.replace(/[^\p{L}\p{N}]/gu, "");
+  const normalized = comparable.replace(/[^\p{L}\p{N}]/gu, "");
+  // Saaras can write the spoken denominator without the dental consonant.
+  return language === "en" && verbalizeNumbers && normalized === "eighths" ? "eights" : normalized;
 }
 
 const expansions: Record<string, string[]> = {
@@ -245,16 +247,28 @@ async function record(
   const seconds = lengthOf(wave);
   const form = new FormData();
   form.set("file", new Blob([Uint8Array.from(wave)], { type: "audio/wav" }), "narration.wav");
-  for (const [name, value] of Object.entries({
-    model: "saaras:v4", mode: "verbatim", language_code: "en-IN", timestamp_granularity: "word",
-  })) form.set(name, value);
-  const timing = await post(get, "https://api.sarvam.ai/speech-to-text", { headers, body: form }, signal);
-  const heard = timedWords(timing.words);
-  try {
-    return { wave, words: assignWords(text, heard, seconds, profile.language, false) };
-  } catch {
-    return { wave, words: assignWords(text, heard, seconds, profile.language, true) };
+  form.set("model", "saaras:v4");
+  form.set("language_code", "en-IN");
+  form.set("timestamp_granularity", "word");
+  async function aligned(mode: "verbatim" | "transcribe") {
+    form.set("mode", mode);
+    const timing = await post(get, "https://api.sarvam.ai/speech-to-text", { headers, body: form }, signal);
+    try {
+      const heard = timedWords(timing.words);
+      try {
+        return assignWords(text, heard, seconds, profile.language, false);
+      } catch {
+        return assignWords(text, heard, seconds, profile.language, true);
+      }
+    } catch {
+      return undefined;
+    }
   }
+  // An alternate decoding mode can recover a missed word without changing
+  // the recording. Transport and account failures still go to provider fallback.
+  const words = await aligned("verbatim") ?? await aligned("transcribe");
+  if (!words) throw new HostedNarrationError();
+  return { wave, words };
 }
 
 async function stage(

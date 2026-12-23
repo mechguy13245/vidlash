@@ -19,7 +19,7 @@ The supplied key produced timestamped PCM on a legacy control voice using Flash 
 
 ## Keep captions on the finished recording
 
-ElevenLabs returns character boundaries beside the audio. Sarvam runs Saaras v4 word timestamps on the generated WAV. The mapping keeps the author's script text, including when recognition expands a contraction or prints a number differently. If the recording cannot be matched to the script, the job tries a configured alternate provider for the whole lesson or fails with the normal refund. [Sarvam word timestamps](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/how-to/word-level-timestamps)
+ElevenLabs returns character boundaries beside the audio. Sarvam runs Saaras v4 word timestamps on the generated WAV. The mapping keeps the author's script text, including when recognition expands a contraction or writes a denominator such as “eighths” differently. A transcript mismatch can retry recognition on the same recording in a second mode. If the recording still cannot be matched to the script, the job tries a configured alternate provider for the whole lesson or fails with the normal refund. [Sarvam word timestamps](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/how-to/word-level-timestamps)
 
 The application gives the renderer bounded 24 kHz mono PCM WAVs and timing files. Speech keys stay in the app. Video rendering, VTT delivery and revision audio use the same frame clock. The final illustration stays visible for at least 400 ms after the hosted recording. VTT, AAC and exact word boundaries are retained across caption and illustration revisions. Earlier videos can still be revised with the timing they already have.
 

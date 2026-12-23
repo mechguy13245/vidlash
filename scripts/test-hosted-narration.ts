@@ -107,6 +107,34 @@ test("an expanded contraction uses the full spoken interval and keeps the suppli
   assert.deepEqual(word, { text: "Here’s", start: .10, end: .33 });
 });
 
+test("fraction words keep the source spelling when recognition writes the denominator differently", async () => {
+  const files = await prepareHostedNarration(build("Fractions", "Use eighths."), {
+    env: sarvam, fetch: async (input) => String(input).endsWith("text-to-speech")
+      ? sarvamAudio()
+      : words(["Use", "eights."]),
+  });
+  assert.deepEqual(JSON.parse(files![1].bytes.toString()).words[1], { text: "eighths.", start: .27, end: .33 });
+});
+
+test("a transcript mismatch can retry recognition on the same WAV", async () => {
+  const modes: unknown[] = [];
+  let recordings = 0;
+  const files = await prepareHostedNarration(build("Learning", "Your answer."), {
+    env: sarvam, fetch: async (input, options) => {
+      if (String(input).endsWith("text-to-speech")) {
+        recordings++;
+        return sarvamAudio();
+      }
+      const mode = (options?.body as FormData).get("mode");
+      modes.push(mode);
+      return words([mode === "verbatim" ? "An" : "Your", "answer."]);
+    },
+  });
+  assert.equal(files?.length, 2);
+  assert.equal(recordings, 1);
+  assert.deepEqual(modes, ["verbatim", "transcribe"]);
+});
+
 test("one ElevenLabs actor and native timestamps are used throughout a tutor lesson", async () => {
   const files = await prepareHostedNarration(build("Fractions", "Add two.", "Divide now."), {
     env: both, fetch: async (input, request) => {
