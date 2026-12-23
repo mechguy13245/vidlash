@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { CircleAlert, CircleUserRound, Clapperboard, Coins, Film, LoaderCircle, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
 import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
@@ -519,6 +519,10 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
               <span>Advanced </span>studio
             </Link>
           </nav>
+          <Link prefetch={false} className={styles.accountLink} href="/account">
+            <CircleUserRound size={17} aria-hidden="true" />
+            My Account
+          </Link>
         </div>
       </header>
       <main ref={main} tabIndex={-1} className={styles.main}>

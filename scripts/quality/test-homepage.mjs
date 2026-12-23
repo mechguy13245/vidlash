@@ -60,6 +60,14 @@ async function check(page, mobile) {
   const fits = async () => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
   await Promise.all([page.waitForResponse(`${origin}/api/lessons`), page.goto(origin)]);
+  const header = page.getByRole("banner");
+  const account = header.getByRole("link", { name: "My Account", exact: true });
+  const headerBox = await header.boundingBox();
+  const accountBox = await account.boundingBox();
+  assert.equal(await account.getAttribute("href"), "/account");
+  assert(accountBox.x + accountBox.width > headerBox.width * 0.9, "Account link should be at the right edge");
+  assert(accountBox.y < 32 && accountBox.height >= 44, "Account link should have a full-sized target at the top");
+  await header.getByRole("button", { name: "30 credits, view plans" }).waitFor();
   const original = "Why do stars twinkle? Explain it with a picture.";
   await question.fill(original);
   await button("Make video").waitFor();
@@ -159,7 +167,7 @@ try {
     const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
     await check(page, mobile);
     await page.close();
-    console.log(`PASS ${viewport.width}px homepage, nine examples, recovery, settings and simulated submissions`);
+    console.log(`PASS ${viewport.width}px homepage, account link, nine examples, recovery, settings and simulated submissions`);
   }
 } finally {
   await browser.close();

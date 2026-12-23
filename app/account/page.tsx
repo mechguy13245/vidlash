@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import Brand from "@/components/brand";
-import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -8,6 +6,7 @@ import { getDatabase } from "@/lib/db";
 import { isDatabaseConfigured } from "@/lib/db/connection";
 import { profiles, type Profile } from "@/lib/db/schema";
 import AccountForm from "./account-form";
+import AccountOverview from "./account-overview";
 
 export const metadata: Metadata = { title: "Account" };
 
@@ -37,11 +36,7 @@ export default async function Account() {
   }
 
   return (
-    <main className="page">
-      <Link href="/" className="brand">
-        <Brand />
-      </Link>
-      <h1>Your account</h1>
+    <AccountOverview>
       {databaseError && (
         <p className="notice" role="status">
           {databaseError}
@@ -53,6 +48,6 @@ export default async function Account() {
         profile={profile}
         databaseReady={!databaseError}
       />
-    </main>
+    </AccountOverview>
   );
 }

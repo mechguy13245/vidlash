@@ -1,0 +1,23 @@
+.credits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.credits h2 {
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.credits p { margin: 4px 0 0; }
+.credits strong { color: var(--ink); font-size: 20px; font-variant-numeric: tabular-nums; }
+.credits button { min-height: 44px; }
