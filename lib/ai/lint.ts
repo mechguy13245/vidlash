@@ -3,6 +3,7 @@
  * ("scene 3 is 31 words, budget 22: cut 9"), which is what makes a
  * critique-and-rewrite round improve a script instead of flattening it.
  */
+import { closingIssue } from "@/lib/lessons/closure";
 import { BANNED_PHRASES, type Budget } from "./playbook";
 import type { FactSheet, ScriptDraft } from "./schemas";
 
@@ -78,7 +79,11 @@ export function lintScript(script: ScriptDraft, budgets: Budget[], facts: FactSh
     for (const c of scene.claim_ids) {
       if (!claimIds.has(c)) add(id, "unknown_claim", `Scene ${id} cites ${c}, which is not in the fact sheet.`);
     }
-    if (budget.beat !== "outro" && budget.beat !== "payoff" && !scene.exit_hook.trim()) {
+    if (budget.beat === "outro") {
+      const issue = closingIssue(scene.dialogue);
+      if (issue) add(id, "closing", issue);
+      if (scene.exit_hook.trim()) add(id, "exit_hook", `Scene ${id} is the end. Leave exit_hook empty.`);
+    } else if (budget.beat !== "payoff" && !scene.exit_hook.trim()) {
       add(id, "exit_hook", `Scene ${id} needs an exit_hook: end on a small open question or reveal.`);
     }
   });

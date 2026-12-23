@@ -104,7 +104,7 @@ export async function prepareRun(
       if (options.voice && options.character) {
         const selected = voiceFor(options.character);
         if (options.voice.voiceId !== selected.voiceId || options.voice.speed !== 1 || options.voice.emotion !== selected.emotion)
-          return fail(400, "Teaching Studio uses system narration.");
+          return fail(400, "Teaching Studio chooses a voice for each lesson.");
       }
     } else {
       const storage =

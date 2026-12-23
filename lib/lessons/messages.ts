@@ -19,6 +19,7 @@ export const lessonIssues = {
   clarify: "Please give a specific topic and the details you want covered.",
   rewrite: "Couldn't make that change. Edit the script or rephrase your request.",
   interrupted: "Video creation stopped. Try again.",
+  narration: "Couldn’t record the narration. Try again or edit the script.",
   render: "Couldn't finish the video. Try again or edit the script.",
   limit: "You have three videos in progress. Wait for one to finish.",
   hourly: "You’ve reached the hourly limit. Try again later.",

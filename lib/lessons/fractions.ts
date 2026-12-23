@@ -189,7 +189,7 @@ export function compareFractions(prompt: string, duration: 30 | 60): Lesson | un
     ? scene(
         "parts",
         "Use " + common + " as the denominator",
-        `The ${piece}s differ in size. Imagine ${countWord(common)} equal ${piece}s per ${object}.`,
+        `Imagine ${countWord(common)} equal ${piece}s per ${object}.`,
         `The bars show the original cuts. To compare the shares, imagine ${countWord(common)} equal ${piece}s per ${object}. That's the smallest common denominator for ${countWord(left.d)} and ${countWord(right.d)}.`,
       )
     : left.d === right.d
@@ -276,27 +276,28 @@ export function compareFractions(prompt: string, duration: 30 | 60): Lesson | un
   const difference = Math.abs(a.n - b.n);
   const extra = `${countWord(difference)} extra ${pieces(difference)}`;
   const gap = `The gap is ${countWord(difference)} ${pieces(difference)} out of ${countWord(common)}.`;
-  const application = equal
+  const takeaway = `Match ${piece} sizes, then count.`;
+  const closing = equal
     ? scene(
         "difference",
         "An equal share",
-        "Either choice gives you the same amount. Match the sizes, then count.",
+        `Either share gives you the same amount. ${takeaway}`,
         dense
-          ? "Look at the bars. The shaded ends line up exactly, so either share gives you the same amount."
-          : `If you shared these ${object}s with a friend, either portion would give you exactly the same amount. Match the ${piece} sizes first, then count.`,
+          ? `The shaded ends of the bars line up. Both shares give you the same amount. ${takeaway}`
+          : `If you shared these ${object}s with a friend, either portion would give you exactly the same amount. ${takeaway}`,
       )
     : scene(
         "difference",
         "The difference is " + difference + "/" + common,
-        dense ? gap : `Choose ${say(larger)} for ${extra}.`,
+        dense ? `${gap} ${takeaway}` : `You get ${extra} with ${say(larger)}. ${takeaway}`,
         dense
-          ? `Subtract the smaller count from the larger one. ${gap} To compare shares, match the ${piece} sizes first, then count.`
-          : `If you choose ${say(larger)}, you get ${extra} out of ${countWord(common)}. Next time, start with equal wholes, match the ${piece} sizes, then count.`,
+          ? `Subtract the smaller count from the larger one. ${gap} ${takeaway}`
+          : `You get ${extra} out of ${countWord(common)} with ${say(larger)}. Start with equal wholes. ${takeaway}`,
       );
   return {
     mode: "calculated",
     title: "Comparing " + digits(left) + " and " + digits(right),
     sources: [],
-    scenes: [opening, parts, explain(left, "top"), explain(right, "bottom"), compare(), application],
+    scenes: [opening, parts, explain(left, "top"), explain(right, "bottom"), compare(), closing],
   };
 }

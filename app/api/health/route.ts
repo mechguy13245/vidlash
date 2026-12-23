@@ -6,12 +6,14 @@ import { usingMemoryStore } from "@/lib/server/store";
 import { hostedWriterAvailable } from "@/lib/lessons/hosted-writer";
 import { lessonServicesConfigured } from "@/lib/lessons/service";
 import { lessonRendererAvailable } from "@/lib/lessons/render-connected";
+import { hostedNarrationMode } from "@/lib/media/hosted-narration";
 
 /** Report capabilities without exposing credentials or private library metadata. */
 export async function GET() {
   const writer = hostedWriterAvailable() ? "claude" : canGenerate() ? "local" : "scripts-and-examples";
   const offline = process.env.VIDLASH_OFFLINE === "1";
   const teaching = offline || process.env.VIDLASH_STUDIO_ENGINE === "teaching";
+  const narration = hostedNarrationMode();
   const hasSandbox = !teaching && (await import("@/lib/media/render")).sandboxAvailable();
   const cloud =
     !offline &&
@@ -26,12 +28,12 @@ export async function GET() {
       llm: offline ? writer : isMockAI() || !process.env.ANTHROPIC_API_KEY ? "mock" : "claude",
       store: usingMemoryStore() ? "memory" : "postgres",
       library: offline ? "sqlite" : usingMemoryStore() ? "unavailable" : "postgres",
-      voice: teaching ? "system" : hasElevenLabs() ? "elevenlabs" : "unavailable",
+      voice: teaching ? narration : hasElevenLabs() ? "elevenlabs" : "unavailable",
       visuals: teaching ? "diagrams" : hasFal() ? "fal" : "unavailable",
       storage: offline ? "local" : teaching ? "private-blob" : cloud ? "cloudinary" : "unavailable",
       studioEngine: teaching ? "teaching" : "cloud-media",
       studioAvailable: offline || (teaching
-        ? lessonServicesConfigured() && lessonRendererAvailable() && hostedWriterAvailable()
+        ? lessonServicesConfigured() && lessonRendererAvailable() && hostedWriterAvailable() && narration !== "unavailable"
         : !!cloud && hasElevenLabs() && hasFal() && !isMockAI() && hasSandbox),
       jobs: offline
         ? "local"

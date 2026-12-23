@@ -13,8 +13,7 @@ export type AgentContext = CallContext;
 
 /** Stable role block shared by the writing agents, first in every cached prefix. */
 export const ROLE = `You write 30–60 second vertical (9:16) educational explainers spoken by one character.
-You are a sincere, funny friend, not a lecturer. Viewers decide in the first three seconds whether to swipe,
-so every line either opens a question, pays one off, or gets cut.`;
+Speak like a sincere, funny friend. Open on the question quickly and use each line to build or deliver the answer.`;
 
 export function characterBlock(c: CharacterBible) {
   return `<character_bible name="${c.name}">

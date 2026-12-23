@@ -1,3 +1,4 @@
+import { closingDirection } from "@/lib/lessons/closure";
 import { structured } from "../claude";
 import { lintScript, type LintIssue } from "../lint";
 import { BANNED_PHRASES, CLICHE_VISUALS, EXEMPLARS, TONE_BIBLES, sceneBudgets, type Budget } from "../playbook";
@@ -8,10 +9,10 @@ import { mockScript } from "./mock";
 const RULES = `<rules>
 - The hook is the chosen hook, word for word unless it breaks a rule. At most 8 words.
 - One metaphor for the whole video, introduced in the intuition scene and reused in the payoff.
-- One idea per scene. End every scene except the outro on a small open question or reveal (exit_hook),
-  and make the next scene start by answering it.
-- Withhold the main answer until the payoff scene. The outro is an abrupt in-character button, ideally
-  looping back to the hook. No "like and subscribe", no recap list, no greeting, no "in this video".
+- One idea per scene. Before the payoff, use a small open question or reveal (exit_hook) and let the next scene answer it.
+- Give the main answer by the payoff scene. ${closingDirection}
+- Let the closing line sound natural for the host. Leave the outro's exit_hook and the script's loop_line empty.
+- Skip recap lists, greetings, and phrases like "in this video".
 - Talk to "you" as "I". Short sentences. Reading level of a ten-year-old.
 - Use only facts from <fact_sheet>; list the claim_ids each scene relies on. Simplify without becoming false:
   no "always", "never", "everyone" or superlatives unless the claim says so.
@@ -80,8 +81,9 @@ export async function lintCritiqueRewrite(
       system: [
         ...writerPrefix(input),
         `You are the editor. Using the automatic check failures as hard facts, list concrete fixes. Also judge:
-does each scene end on an open question, is the main answer withheld until the payoff, is the hook paid off
-without exaggeration, is there exactly one metaphor? Only name scenes that need changes.`,
+do the scenes before the payoff hand off clearly, does the payoff answer the hook without exaggeration,
+does the final scene give a complete, useful ending, and is there exactly one metaphor?
+Only name scenes that need changes.`,
       ],
       user: `<fact_sheet>${json(facts.claims)}</fact_sheet>
 <budgets>\n${budgetTable(budgets)}\n</budgets>

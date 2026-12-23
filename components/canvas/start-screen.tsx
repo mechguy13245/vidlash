@@ -60,7 +60,7 @@ export default function StartScreen() {
           {/* What Studio adds over Quick video, true for both engines. */}
           <p className="vc-start-lede">
             More control than Quick video: edit the script scene by scene, check each scene’s
-            {teaching ? " illustration, then preview the video with system narration" : " image, then preview the narrated video"}
+            {teaching ? " illustration, then preview the narrated video" : " image, then preview the narrated video"}
             {" "}before you download.
           </p>
           {unavailable && <p role="note">Studio is unavailable. <Link href="/">Use Quick video</Link></p>}

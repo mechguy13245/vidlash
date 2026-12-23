@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rename, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -8,6 +9,7 @@ import { RenderInternals } from "@remotion/renderer";
 import sharp from "sharp";
 import { renderLesson, ensurePreview, probeLesson, PREVIEW_WIDTH, PREVIEW_HEIGHT } from "../lib/lessons/render";
 import { FPS, readWave } from "../lib/lessons/media-speech";
+import { LESSON_WORD_TIMING_FILE } from "../lib/lessons/connected-types";
 import { hydrateLessonArtifacts, uploadLessonArtifacts } from "../lib/lessons/artifacts";
 import {
   LESSON_PROGRESS_FILE, LESSON_WORK_DIRECTORY, MAX_WORKER_MESSAGE_BYTES, LESSON_ESPEAK_PATH,
@@ -84,6 +86,8 @@ export async function runLessonSandbox(value: unknown) {
     await saveProgress(request.attemptId, { state: "running", stage: "Preparing preview", progress: 98 });
     await ensurePreview(directory);
     const checked = await checkArtifacts(directory, request);
+    if (!request.reuseNarration && process.env.VIDLASH_REQUIRE_ALIGNED_NARRATION === "1" &&
+      !(await stat(path.join(directory, LESSON_WORD_TIMING_FILE))).isFile()) throw new Error("Missing word timings.");
     if (checked.seconds !== timeline.seconds || timeline.sceneStarts.length !== request.lesson.scenes.length)
       throw new Error("Invalid lesson timeline.");
     await saveProgress(request.attemptId, { state: "running", stage: "Saving your video", progress: 99 });
@@ -98,9 +102,11 @@ export async function runLessonSandbox(value: unknown) {
   }
 }
 
-/** A snapshot is accepted only after real English/Spanish speech, video and revision checks. */
+/** Verify the speech engine, staged word timings, video, and revision audio. */
 export async function checkLessonRuntime() {
   const temporary = await mkdtemp(path.join(tmpdir(), "vidlash-runtime-"));
+  const priorPack = process.env.VIDLASH_NARRATION_DIR;
+  const priorAlignment = process.env.VIDLASH_REQUIRE_ALIGNED_NARRATION;
   try {
     const { stdout: family } = await execute("fc-match", ["-f", "%{family}", "DejaVu Sans"], { timeout: 10_000 });
     if (!family.includes("DejaVu Sans")) throw new Error("The teaching font is missing.");
@@ -112,17 +118,38 @@ export async function checkLessonRuntime() {
     const request: LessonRenderRequest = {
       attemptId: "00000000-0000-4000-8000-000000000001", duration: 30,
       lesson: { title: "Renderer check", mode: "notes", sources: [], scenes: [
-        { heading: "A moving circle", narration: "A circle rolls along a line.", visual: "flow|Circle|Line" },
+        { heading: "A moving circle", narration: "The voice is ready.", visual: "flow|Circle|Line" },
       ] },
     };
     const original = path.join(temporary, "original"), revision = path.join(temporary, "revision");
     await mkdir(original);
     await mkdir(revision);
+    const pack = path.join(temporary, "pack");
+    await mkdir(pack);
+    const narration = request.lesson.scenes[0].narration;
+    const key = createHash("sha256").update(narration).digest("hex");
+    const wav = path.join(pack, key + ".wav");
+    const { file: ffmpeg, env: ffmpegEnv } = executable("ffmpeg");
+    await execute(ffmpeg, [
+      "-nostdin", "-v", "error", "-i", path.join(temporary, "en-us.wav"), "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", wav,
+    ], { env: ffmpegEnv, timeout: 30_000 });
+    const spoken = readWave(await readFile(wav)).pcm.length / 48000;
+    const tokens = narration.split(" ");
+    const words = tokens.map((text, index) => ({
+      text, start: spoken * (index + .05) / tokens.length, end: spoken * (index + .9) / tokens.length,
+    }));
+    await writeFile(path.join(pack, key + ".timing.json"), JSON.stringify({ version: 1, words }));
+    process.env.VIDLASH_NARRATION_DIR = pack;
+    process.env.VIDLASH_REQUIRE_ALIGNED_NARRATION = "1";
     await renderLesson(request.lesson, original, async () => {}, 30);
+    const beforeWords = await readFile(path.join(original, LESSON_WORD_TIMING_FILE));
     await writeFile(path.join(original, "transcript.txt"), request.lesson.scenes[0].narration + "\n");
     await ensurePreview(original);
     const before = await checkArtifacts(original, request);
+    await rm(pack, { recursive: true, force: true });
     await renderLesson(request.lesson, revision, async () => {}, 30, original, "classic", true);
+    if (!beforeWords.equals(await readFile(path.join(revision, LESSON_WORD_TIMING_FILE))))
+      throw new Error("Revision word timings changed.");
     const after = await probeLesson(path.join(revision, "video.mp4"));
     if (before.seconds !== after.seconds || before.frames !== after.frames) throw new Error("Revision timing changed.");
     if (!(await readFile(path.join(original, "captions.vtt"))).equals(await readFile(path.join(revision, "captions.vtt"))))
@@ -134,6 +161,10 @@ export async function checkLessonRuntime() {
     if (!(await audio(original)).equals(await audio(revision))) throw new Error("Revision audio changed.");
     await verifyLessonDecode(path.join(original, "video.mp4"), before.frames);
   } finally {
+    if (priorPack === undefined) delete process.env.VIDLASH_NARRATION_DIR;
+    else process.env.VIDLASH_NARRATION_DIR = priorPack;
+    if (priorAlignment === undefined) delete process.env.VIDLASH_REQUIRE_ALIGNED_NARRATION;
+    else process.env.VIDLASH_REQUIRE_ALIGNED_NARRATION = priorAlignment;
     await rm(temporary, { recursive: true, force: true });
   }
 }

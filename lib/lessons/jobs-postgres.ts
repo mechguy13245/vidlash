@@ -281,10 +281,14 @@ export class PostgresLessonStore {
   }
 
   async getSandboxHandle(attemptId: string): Promise<SandboxHandle | null> {
+    return (await this.getSandboxLaunchState(attemptId))?.sandbox ?? null;
+  }
+
+  async getSandboxLaunchState(attemptId: string) {
     lessonArtifactPrefix(attemptId);
-    const [attempt] = await rows<{ sandbox: SandboxHandle | null }>(this.database(), sql`
-      SELECT sandbox FROM vidlash.lesson_attempts WHERE id=${attemptId}::uuid`);
-    return attempt?.sandbox ?? null;
+    const [attempt] = await rows<Pick<AttemptRow, "sandbox" | "launch_pending">>(this.database(), sql`
+      SELECT sandbox,launch_pending FROM vidlash.lesson_attempts WHERE id=${attemptId}::uuid`);
+    return attempt ?? null;
   }
 
   private async active(tx: LessonExecutor, attemptId: string) {
@@ -456,6 +460,7 @@ export const deleteJob = backend.deleteJob.bind(backend);
 export const claimJob = backend.claimJob.bind(backend);
 export const loadAttempt = backend.loadAttempt.bind(backend);
 export const getSandboxHandle = backend.getSandboxHandle.bind(backend);
+export const getSandboxLaunchState = backend.getSandboxLaunchState.bind(backend);
 export const heartbeat = backend.heartbeat.bind(backend);
 export const checkpoint = backend.checkpoint.bind(backend);
 export const beginSandboxLaunch = backend.beginSandboxLaunch.bind(backend);

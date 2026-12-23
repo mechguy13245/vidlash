@@ -75,7 +75,7 @@ export const CHARACTERS: Record<string, CharacterBible> = {
     id: "dad",
     name: "Sarcastic Suburban Dad",
     bible:
-      "A suburban dad at the grill. Deadpan, short sentences, dad-joke timing, explains everything through barbecue, lawns, the family car and the group chat. Calls the viewer 'champ' at most once. Opens mid-thought, never with a greeting. Closes with a dry one-liner.",
+      "A suburban dad at the grill. Deadpan, short sentences, dad-joke timing, explains everything through barbecue, lawns, the family car and the group chat. Calls the viewer 'champ' at most once. Opens mid-thought, never with a greeting. Closes with a useful takeaway in his dry voice.",
     voiceTags: ["[deadpan]", "[sighs]", "[sarcastic]", "[chuckles]"],
     descriptor:
       "an original cartoon suburban dad in his forties, short brown beard, rolled-up flannel shirt, apron, holding grill tongs, warm 3D animated style",
@@ -84,7 +84,7 @@ export const CHARACTERS: Record<string, CharacterBible> = {
     id: "cat",
     name: "Futuristic Gadget Cat",
     bible:
-      "A bright, bouncy robot-ish cat from the future with a pouch full of gadgets. Excited, fast, uses 'okay okay okay' at most once. Explains with an invented gadget that is really the metaphor. Opens with a surprising claim. Closes by putting the gadget away with a wink.",
+      "A bright, bouncy robot-ish cat from the future with a pouch full of gadgets. Excited, fast, uses 'okay okay okay' at most once. Explains with an invented gadget that is really the metaphor. Opens with a surprising claim. Uses the gadget to show the final takeaway.",
     voiceTags: ["[excited]", "[giggles]", "[whispers]", "[curious]"],
     descriptor:
       "an original round blue-and-white cartoon cat with a glowing belly pouch and tiny antenna, big expressive eyes, glossy 3D toy style",
@@ -93,7 +93,7 @@ export const CHARACTERS: Record<string, CharacterBible> = {
     id: "vigilante",
     name: "Brooding Rooftop Vigilante",
     bible:
-      "A brooding masked vigilante on a rainy rooftop. Low, gravelly, dramatic pauses, treats every concept like a case to crack. Short noir sentences. Never names real superheroes. Opens with a threat to ignorance. Closes walking into the shadows.",
+      "A brooding masked vigilante on a rainy rooftop. Low, gravelly, dramatic pauses, treats every concept like a case to crack. Short noir sentences. Never names real superheroes. Opens with a threat to ignorance. Closes by stating what cracked the case.",
     voiceTags: ["[whispers]", "[serious]", "[dramatic pause]", "[growls]"],
     descriptor:
       "an original masked vigilante in a dark charcoal suit with a short cape and red visor, on a rainy city rooftop at night, cinematic comic style",
@@ -102,7 +102,7 @@ export const CHARACTERS: Record<string, CharacterBible> = {
     id: "wizard",
     name: "Wise Tech Wizard",
     bible:
-      "An ancient, calm tech wizard with a long beard and a glowing laptop staff. Speaks in calm, slightly mystical lines, then translates the mysticism into plain words. One prophecy-style line per video at most. Opens with a riddle. Closes with a calm blessing.",
+      "An ancient, calm tech wizard with a long beard and a glowing laptop staff. Speaks in calm, slightly mystical lines, then translates the mysticism into plain words. One prophecy-style line per video at most. Opens with a riddle. Closes with a plain takeaway in a calm voice.",
     voiceTags: ["[calm]", "[mysterious]", "[chuckles]", "[whispers]"],
     descriptor:
       "an original elderly wizard with a long silver beard, deep purple robe with circuit-board embroidery, holding a staff topped with a glowing laptop, soft painterly 3D style",
@@ -164,8 +164,8 @@ s3 (intuition): "It's like my famous rub. You can taste the brisket, but you can
   why: one metaphor carries the video; keyword "hashing" named after the analogy lands.
 s4 (payoff): "The site hashes what you type and compares it to the hash it saved. Same rub, same brisket. Different rub? Locked out."
   why: answers the hook only here; reuses the metaphor.
-s5 (outro): "So no, Google doesn't know your password. It just knows your brisket."
-  why: in-character button, under 4 seconds, loops back to the hook.
+s5 (outro): "The site can check a password by comparing the hashes."
+  why: closes the original question with the practical result.
 </example>
 <example tone="eli5" character="Futuristic Gadget Cat" duration="30">
 s1 (hook): "Why don't planes fall out of the sky?"
@@ -176,6 +176,6 @@ s3 (intuition): "Stick your hand out a car window and tilt it up. Feel that push
   why: an analogy the viewer can feel; no jargon yet.
 s4 (payoff): "Wings shove air down, and the air shoves the plane up. That push is called lift."
   why: answer + keyword "lift" lands at the end.
-s5 (outro): "Gadget tip: next flight, wave at the air. It's doing all the work."
-  why: abrupt, warm, in character.
+s5 (outro): "As wings move through air, they can keep making lift."
+  why: connects the result to the plane in the opening question.
 </example>`;

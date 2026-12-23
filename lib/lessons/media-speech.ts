@@ -1,16 +1,17 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { lstat, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Lesson } from "./types";
 import { elevenNarration, elevenVoice, hasElevenLabs } from "../media/tts";
 import { joinCaptionClauses } from "./caption-phrases";
+import { parseNarrationWords, type NarrationWord } from "./narration-timing";
 
 const run = promisify(execFile);
 export const FPS = 30;
 export type Cue = { start: number; end: number; text: string };
-export type Voice = { pcm: Buffer; rate: number; frames: number; cues: Cue[]; cacheKey: string; wave: Buffer };
+export type Voice = { pcm: Buffer; rate: number; frames: number; cues: Cue[]; words?: Cue[]; cacheKey: string; wave: Buffer };
 
 // macOS say inserts JUNK and FLLR chunks before the samples. Do not assume
 // the 44-byte header of a minimal WAVE file.
@@ -258,24 +259,67 @@ function timedRecording(text: string, wave: Buffer, cacheKey: string): Voice {
   return { rate, pcm: padded, frames, cacheKey, wave, cues: align(text, pcm, rate, frames) };
 }
 
-// Only operator-installed, text-matched recordings. Never index private user
-// libraries. Use one voice for the whole video, including after script edits.
+function timedWords(words: NarrationWord[], speechFrames: number): Cue[] {
+  if (words.length > speechFrames) throw new Error("Narration word timings do not fit the recording.");
+  let cursor = 0;
+  return words.map(({ text, start, end }, index) => {
+    const remaining = words.length - index - 1;
+    const last = speechFrames - remaining;
+    const from = Math.min(last - 1, Math.max(cursor, Math.round(start * FPS)));
+    cursor = Math.min(last, Math.max(from + 1, Math.round(end * FPS)));
+    return { text, start: from, end: cursor };
+  });
+}
+
+function alignedRecording(text: string, recording: Voice, value: unknown): Voice {
+  const speech = readWave(recording.wave).pcm.length / (recording.rate * 2);
+  const words = timedWords(parseNarrationWords(text, value, speech), recording.frames - padding);
+  let index = 0;
+  let start = 0;
+  const cues = captionPhrases(text).map(page => {
+    index += page.split(" ").length;
+    const end = words[index]?.start ?? recording.frames;
+    const cue = { text: page, start, end };
+    start = end;
+    return cue;
+  });
+  return { ...recording, words, cues };
+}
+
+// Hosted packs require every line's WAV and timing. Local operator-installed
+// packs keep their existing behavior when a line is missing.
 async function preparedNarration(lines: string[]): Promise<Map<string, Voice> | undefined> {
   const directory = process.env.VIDLASH_NARRATION_DIR;
-  if (!directory) return;
+  const requireAlignment = process.env.VIDLASH_REQUIRE_ALIGNED_NARRATION === "1";
+  if (!directory && !requireAlignment) return;
   const voices = new Map<string, Voice>();
   try {
+    if (!directory) throw new Error("Missing narration directory.");
     for (const text of new Set(lines)) {
-      const key = createHash("sha256").update(text).digest("hex") + ".wav";
-      const wave = await readFile(path.join(/*turbopackIgnore: true*/ directory, key));
-      const recorded = timedRecording(text, wave, key);
-      if (recorded.rate !== 24000) return;
-      voices.set(text, recorded);
+      const key = createHash("sha256").update(text).digest("hex");
+      const wavePath = path.join(/*turbopackIgnore: true*/ directory, key + ".wav");
+      if (requireAlignment) await checkPreparedFile(wavePath, 60 * 48000 + 44);
+      const wave = await readFile(wavePath);
+      const recorded = timedRecording(text, wave, key + ".wav");
+      if (recorded.rate !== 24000) throw new Error("Invalid narration sample rate.");
+      if (requireAlignment) {
+        const timingPath = path.join(/*turbopackIgnore: true*/ directory, key + ".timing.json");
+        await checkPreparedFile(timingPath, 128 * 1024);
+        voices.set(text, alignedRecording(text, recorded, JSON.parse(await readFile(timingPath, "utf8"))));
+      } else {
+        voices.set(text, recorded);
+      }
     }
     return voices;
   } catch {
+    if (requireAlignment) throw new Error("The prepared narration is incomplete or invalid.");
     return;
   }
+}
+
+async function checkPreparedFile(file: string, maxBytes: number) {
+  const info = await lstat(file);
+  if (!info.isFile() || info.size < 1 || info.size > maxBytes) throw new Error("Invalid narration file.");
 }
 
 function waveFile(pcm: Buffer) {
@@ -368,7 +412,9 @@ export async function recordVoices(lesson: Lesson, dir: string, seconds: number,
   const boundary = (i: number) => Math.round(i * base / count);
   return voices.map((voice, index) => {
     if (voice.rate !== voices[0].rate) throw new Error("The speech sample rate changed during recording.");
-    const gap = boundary(index + 1) - boundary(index) + (questions[index] ? bonus : 0);
+    const distributed = boundary(index + 1) - boundary(index) + (questions[index] ? bonus : 0);
+    // Leave the last illustration visible after natural narration finishes.
+    const gap = prepared && index === count - 1 ? Math.max(Math.round(0.4 * FPS), distributed) : distributed;
     const frames = voice.frames - padding + (questions[index] ? Math.max(FPS, gap) : gap);
     const pcm = Buffer.concat([voice.pcm], frames * voice.rate * 2 / FPS);
     const cues = voice.cues.map((cue, i) => i === voice.cues.length - 1 ? { ...cue, end: frames } : cue);

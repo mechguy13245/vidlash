@@ -207,11 +207,12 @@ function rendererFixture() {
     status: "running", exitCode: null as number | null, progress: null as Buffer | null,
     stopped: 0, stopFailure: false, delayedStop: false, getFailure: null as Error | null,
     creation: null as Record<string, unknown> | null, dispatch: null as Record<string, unknown> | null,
+    uploads: [] as Array<{ path: string; content: Buffer }>,
   };
   const sandbox = {
     sandboxId: "sbx_unit",
     get status() { return state.status; },
-    async mkDir() {}, async writeFiles() {},
+    async mkDir() {}, async writeFiles(files: typeof state.uploads) { state.uploads.push(...files); },
     async runCommand(options: Record<string, unknown>) { state.dispatch = options; return { cmdId: "cmd_unit", exitCode: null }; },
     async getCommand() { return { exitCode: state.exitCode }; },
     async readFile() { return state.progress ? Readable.from([state.progress]) : null; },
@@ -246,6 +247,34 @@ test("Sandbox launch is detached, snapshot-based and bounded; polling never wait
   assert.equal((await renderer.pollLessonRender(attemptId, handle)).state, "done");
   state.progress = Buffer.alloc(MAX_WORKER_MESSAGE_BYTES + 1);
   await assert.rejects(renderer.pollLessonRender(attemptId, handle), /Could not read/);
+});
+
+test("prepared narration is staged separately from the worker message and must be reflected in finished artifacts", async () => {
+  Object.assign(process.env, {
+    VIDLASH_OFFLINE: "0", VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID: "snap_unit", BLOB_READ_WRITE_TOKEN: "unit-test-only",
+    SARVAM_API_KEY: "private-speech-fixture", ELEVENLABS_API_KEY: "private-speech-fixture",
+  });
+  const { renderer, state } = rendererFixture();
+  const stem = "b".repeat(64);
+  const pack = [{ name: stem + ".wav", bytes: Buffer.from("wav-bytes") },
+    { name: stem + ".timing.json", bytes: Buffer.from("timing-bytes") }];
+  await assert.rejects(renderer.startLessonRender(request, [{ name: "../unsafe.wav", bytes: Buffer.from("oops") }]));
+  assert.equal(state.creation, null);
+  const handle = await renderer.startLessonRender(request, pack);
+  assert.equal(handle.alignedNarration, true);
+  assert.deepEqual(state.uploads.slice(1).map(file => file.path.split("/").slice(-2)), pack.map(file => ["narration", file.name]));
+  const env = state.dispatch!.env as Record<string, string>;
+  assert.equal(env.VIDLASH_REQUIRE_ALIGNED_NARRATION, "1");
+  assert.equal(env.SARVAM_API_KEY, undefined);
+  assert.equal(env.ELEVENLABS_API_KEY, undefined);
+  const { manifest } = memoryStorage(attemptId);
+  const done = { version: 1, attemptId, state: "done", manifest, timeline: { seconds: 2, sceneStarts: [0] } };
+  state.progress = Buffer.from(JSON.stringify(done));
+  assert.equal((await renderer.pollLessonRender(attemptId, handle)).state, "failed");
+  manifest["word-timing.json"] = { pathname: lessonArtifactPrefix(attemptId) + "word-timing.json",
+    size: 89, contentType: "application/json" };
+  state.progress = Buffer.from(JSON.stringify(done));
+  assert.equal((await renderer.pollLessonRender(attemptId, handle)).state, "done");
 });
 
 test("stop is idempotent for missing/stopped sandboxes but must not acknowledge API failures", async () => {

@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { closingDirection, closingIssue } from "./closure";
 import { humanSourceLinks, humanTopicIssue, type humanTopicContract } from "./human-topics";
 import type { Lesson, LessonScene } from "./types";
 import { recordWriterDiagnostic, withWriterStage } from "./writer-diagnostics";
@@ -32,7 +33,7 @@ const reviewSchema = z.object({
 
 const directions = `Write an accurate, emotionally respectful short educational video in English. Explain a human situation and a useful distinction, then a concrete example and a qualified takeaway. A philosophical interpretation is not a universal scientific fact. Answer the actual question; do not force a feeling or value into a physical mechanism, a binary quiz, or a guaranteed causal chain. Open with a hook: the first sentence names a moment the viewer recognizes or asks the question they are living with, then the video answers it. No clickbait or promises. Correct a misleading premise in the opening; when the question is a yes/no question with a false or harmful premise, answer plainly first ("No." or "Not necessarily.") before any qualification. Broad questions about familiar concepts are answerable: state the intended meaning and briefly distinguish other common meanings. Ask for clarification only if missing material or a missing fact prevents a responsible answer.
 Use the reviewed notes below as claim boundaries, not as a script to copy. Choose only relevant supported ideas. No invented studies, quotations, diagnoses, recovery deadlines, investment recommendations, statistics or probabilities. Fictional examples must be clearly identified as examples; use ordinary actions and choices, not invented historical anecdotes. Avoid unnecessary calculations. If numbers are needed, state all premises and verify arithmetic, units, gross/net amounts and ratio direction. Describe choices and possible outcomes without instructing a viewer to neglect obligations or accept mistreatment. Offer a few possible approaches or questions to consider rather than one prescribed method; leave the choice, amount and pace to the person. When the question involves a feeling such as worry, grief, guilt or fear of missing out, acknowledge it as understandable before discussing choices. Describe feelings as common or possible, never as instructions: "Sadness is common", not "Expect sadness". Preserve dignity, agency and differing circumstances. Older adults may work, learn, socialize or need support; do not infer ability, family structure or wealth from age, and never make age the deciding rule: base guidance on circumstances such as needs, obligations, resources, health and support. Vary the names, genders and backgrounds of example people; do not default caregivers to women or the person being helped to men. Do not give a gender to someone the question mentions without one, such as a mechanic, doctor or neighbor; use their role or "they". Do not add generic disclaimers that displace the answer.
-Narration must stand on its own without seeing the screen. Use warm, plain, conversational sentences a friend would say aloud, spelling out numbers and symbols; avoid clinical or legal phrasing such as "is compatible with". No markdown, stage directions, greetings or URLs. Each scene adds a useful point. End by answering the original question or offering an optional reflection; do not invent one correct moral answer.
+Narration must stand on its own without seeing the screen. Use warm, plain, conversational sentences a friend would say aloud, spelling out numbers and symbols; avoid clinical or legal phrasing such as "is compatible with". No markdown, stage directions, greetings or URLs. Each body scene adds a useful point. ${closingDirection} When a topic calls for reflection, ground it in the distinction just taught and leave the answer to the viewer.
 Output valid JSON only: {"title":"Plain descriptive title","scenes":[{"heading":"Two to five words","narration":"Spoken sentences.","visual":"compare|First case|Its feature|Second case|Its feature"}]}. For unavailable source material only, return {"clarify":true}.
 Every scene needs a valid drawing with concrete labels from that scene, each at most 22 characters:
 compare|First case|Its feature|Second case|Its feature
@@ -95,7 +96,9 @@ export async function writeHumanLesson(input: Input): Promise<Lesson> {
       feedback = `Scene ${blankScenes.join(", ")} has an invalid diagram. Rewrite it using exactly compare|Left concept|Its feature|Right concept|Its feature, or core|One main concept|Detail one|Detail two. Replace all template words with concrete labels of at most 22 characters. A core drawing requires the main concept AND at least two details. Preserve the narration's qualifications.`;
       continue;
     }
-    const issue = humanTopicIssue(prompt, lesson, contract);
+    const final = lesson.scenes.length - 1;
+    const issue = humanTopicIssue(prompt, lesson, contract) ??
+      ((!single || target === final) ? closingIssue(lesson.scenes[final].narration) : undefined);
     if (issue) {
       recordWriterDiagnostic({ stage: "conceptual_review", provider: "pipeline", outcome: "editorial_rejected" });
       feedback = issue;

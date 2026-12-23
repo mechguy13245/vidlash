@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import { LessonError } from "./author";
 import {
   type ArtifactManifest, lessonArtifactPrefix, validateArtifactManifest,
-  REQUIRED_LESSON_ARTIFACTS, MAX_VOICE_FILES,
+  REQUIRED_LESSON_ARTIFACTS, MAX_VOICE_FILES, LESSON_WORD_TIMING_FILE,
 } from "./connected-types";
 
 export type ArtifactBlobStore = Pick<typeof blob, "get" | "head" | "put" | "list" | "del">;
@@ -116,7 +116,8 @@ export function createArtifactService(storage: ArtifactBlobStore) {
     if (!path.isAbsolute(directory)) throw new Error("Invalid artifact directory.");
     await mkdir(path.join(directory, ".voice"), { recursive: true, mode: 0o700 });
     for (const [name, artifact] of Object.entries(manifest)) {
-      if (name !== "video.mp4" && name !== "captions.vtt" && !name.startsWith(".voice/")) continue;
+      if (name !== "video.mp4" && name !== "captions.vtt" && name !== LESSON_WORD_TIMING_FILE &&
+        !name.startsWith(".voice/")) continue;
       const result = await storage.get(artifact.pathname, {
         access: "private", useCache: false, abortSignal: AbortSignal.timeout(90_000),
       });
@@ -144,6 +145,11 @@ export function createArtifactService(storage: ArtifactBlobStore) {
     if (voices.length > MAX_VOICE_FILES || voices.some(name => !/^[0-9a-f]{64}\.wav$/.test(name)))
       throw new Error("Invalid voice cache.");
     const names = [...Object.keys(REQUIRED_LESSON_ARTIFACTS), ...voices.map(name => ".voice/" + name)];
+    const timing = await lstat(path.join(directory, LESSON_WORD_TIMING_FILE)).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
+    if (timing) names.push(LESSON_WORD_TIMING_FILE);
     const draft: ArtifactManifest = {};
     for (const name of names) {
       const info = await lstat(path.join(directory, name));
@@ -151,7 +157,8 @@ export function createArtifactService(storage: ArtifactBlobStore) {
       draft[name] = {
         pathname: prefix + name, size: info.size,
         contentType: name.startsWith(".voice/") ? "audio/wav"
-          : REQUIRED_LESSON_ARTIFACTS[name as keyof typeof REQUIRED_LESSON_ARTIFACTS],
+          : name === LESSON_WORD_TIMING_FILE ? "application/json"
+            : REQUIRED_LESSON_ARTIFACTS[name as keyof typeof REQUIRED_LESSON_ARTIFACTS],
       };
     }
     const manifest = validateArtifactManifest(attemptId, draft);

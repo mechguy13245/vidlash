@@ -76,6 +76,14 @@ The preparation script verifies the bundle digest, installs the pinned worker de
 
 Record the returned snapshot identifier in `VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID` through private deployment configuration, and retain its matching worker digest in the private release record. Rebuild and prepare a new snapshot whenever its renderer, speech installer, worker protocol or dependencies change. A normal application build does not refresh the snapshot. Snapshot preparation must contain no user library or render artifacts.
 
+### Hosted narration
+
+Set `SARVAM_API_KEY` and `ELEVENLABS_API_KEY` as sensitive, server-side Production variables. Set the matching verified snapshot before enabling `VIDLASH_HOSTED_NARRATION=1`. Enable Sarvam with `VIDLASH_SARVAM_APPROVED_US_ENGLISH=1` and configure the tested `VIDLASH_SARVAM_VOICE_US_EXPLAINER` and `VIDLASH_SARVAM_VOICE_US_DOCUMENTARY`. Tutor and story voices can be set separately. Offline mode skips hosted speech.
+
+To add ElevenLabs to the live mix, verify model and voice access with the production account, configure `VIDLASH_ELEVENLABS_VOICE_US_TUTOR`, `VIDLASH_ELEVENLABS_VOICE_US_STORY` and `VIDLASH_ELEVENLABS_MODEL`, and enable `VIDLASH_ELEVENLABS_ENABLED=1` on the next deployment. English voices must pass the US pronunciation check. Spanish has a separate configuration and keeps the system Spanish voice when no provider voice is configured. Provider and voice selection details are in [hosted narration](research/hosted-narration.md).
+
+After deployment, verify `/api/health` reports hosted voice for Teaching Studio. Run a lesson from a supplied script, verify spoken caption changes after a pause, create a caption revision, and check that the voice and all text tracks match the original. Confirm video and export playback, private access and failed-job refunds with test accounts. Turning off `VIDLASH_HOSTED_NARRATION` and redeploying restores system speech for new videos. Aligned revisions still require a worker that understands the timing artifact.
+
 Each render Sandbox has a bounded lifetime of 25 minutes. Inngest stores its handle and polls in short steps. A lost response during launch leaves a durable reservation; cleanup retains that attempt for up to the 35-minute uncertainty window before assuming an unknown Sandbox has expired.
 
 Shutdown confirmation polls within one 30-second deadline because the provider may acknowledge a stop before the VM reaches its terminal state. A cleanup invocation processes at most two attempts so its stop and storage deadlines fit inside the 300-second function limit. Confirmed missing-Sandbox responses are recognized separately from permission, command/file and transport failures.

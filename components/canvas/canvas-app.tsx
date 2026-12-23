@@ -443,7 +443,7 @@ function ProviderBadge() {
   }, []);
   if (!health) return null;
   if (health.studioEngine === "teaching" && health.studioAvailable)
-    return <span className="vc-demo">Illustrations · System narration</span>;
+    return <span className="vc-demo">Illustrations · Narration</span>;
   const mocked = [
     health.llm === "mock" && "script",
     health.voice === "mock" && "voice",

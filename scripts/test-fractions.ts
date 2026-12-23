@@ -24,6 +24,7 @@ for (const duration of [30, 60] as const) {
   assert.match(spoken, /three quarters is larger than two thirds/i);
   assert.match(spoken, /one extra slice/i);
   assert.match(example.scenes[5].heading, /1\/12/);
+  assert.match(example.scenes[5].narration, /You get one extra slice(?: out of twelve)? with three quarters\. (?:Start with equal wholes\. )?Match slice sizes, then count\.$/);
   assert(!/\d/.test(spoken));
   const words = spoken.split(/\s+/).length;
   assert(duration === 30 ? words >= 58 && words <= 78 : words >= 120 && words <= 165);
@@ -42,12 +43,12 @@ for (const duration of [30, 60] as const) {
   assert.match(close[2].narration, /three hundred sixty out of three hundred eighty/);
   assert.match(close[3].narration, /three hundred sixty-one out of three hundred eighty/);
   assert.match(close[4].narration, /Eighteen nineteenths is smaller than nineteen twentieths/);
-  assert.match(close[5].narration, /one slice out of three hundred eighty/);
+  assert.match(close[5].narration, /one slice out of three hundred eighty\. Match slice sizes, then count\.$/);
 
   const tie = lesson("Are four sixteenths and five twentieths equivalent?", duration).scenes;
   for (const i of [2, 3]) assert.match(tie[i].narration, /twenty out of eighty/);
   assert.match(tie[4].narration, /Four sixteenths equals five twentieths/);
-  assert.match(tie[5].narration, /same amount/);
+  assert.match(tie[5].narration, /same amount\. Match piece sizes, then count\.$/);
 }
 
 const examples = [
@@ -186,9 +187,9 @@ for (let d = 2; d <= 20; d++) {
             assert.equal(scene.visual, ["fraction", n, d, m, e, stages[i]].join("|"));
             assert(!/undefined|NaN|\d|[$]/.test(scene.narration), scene.narration);
           }
+          const words = scenes.map((s) => s.narration).join(" ").split(/\s+/).length;
+          assert(duration === 30 ? words >= 58 && words <= 78 : words >= 120 && words <= 165, prompt);
           if (common > 60) {
-            const words = scenes.map((s) => s.narration).join(" ").split(/\s+/).length;
-            assert(duration === 30 ? words >= 58 && words <= 78 : words >= 120 && words <= 165, prompt);
             for (const i of [2, 3]) assert.match(scenes[i].narration, /out of/);
           }
         }

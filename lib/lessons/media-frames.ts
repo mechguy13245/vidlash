@@ -91,7 +91,7 @@ function animated(shot: MotionShot) {
   };
 }
 
-type Timing = Pick<Voice, "cues" | "frames">;
+type Timing = Pick<Voice, "cues" | "frames"> & Partial<Pick<Voice, "words">>;
 async function illustration(lesson: Lesson, index: number, voice: Timing, shot?: MotionShot) {
   if (shot) return animated(shot);
   const pictures = await Promise.all(

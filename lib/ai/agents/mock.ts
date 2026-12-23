@@ -76,7 +76,7 @@ export function mockScript(input: PipelineInput, hook: HookCandidate, budgets: B
         return { scene_id: b.scene_id, kind: b.kind, beat: b.beat, dialogue: hook.spoken, exit_hook: "So what's really going on?", claim_ids: ["c2"], caption_emphasis: [hook.spoken.split(/\s+/)[1]?.replace(/[^\w']/g, "") || "wrong"], on_screen_text: hook.on_screen_text, visual_idea: hook.first_frame };
       }
       if (b.beat === "outro") {
-        return { scene_id: b.scene_id, kind: b.kind, beat: b.beat, dialogue: `Next time someone says ${t}, just nod. You actually get it now.`, exit_hook: "", claim_ids: [], caption_emphasis: ["get it"], on_screen_text: "Now you get it", visual_idea: "Character winks at camera" };
+        return { scene_id: b.scene_id, kind: b.kind, beat: b.beat, dialogue: "Check the order ticket first, and only matching orders reach the kitchen.", exit_hook: "", claim_ids: ["c3"], caption_emphasis: ["matching orders"], on_screen_text: "Matching orders get through", visual_idea: "Character checks an order ticket" };
       }
       const [dialogue, emphasis, exit] = (BODY[b.beat] ?? BODY.mechanism)(t);
       const trimmed = dialogue.split(/\s+/).slice(0, Math.round(b.words * 1.1)).join(" ");

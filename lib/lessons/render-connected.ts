@@ -1,7 +1,8 @@
 import "server-only";
 import { APIError, Sandbox, StreamError } from "@vercel/sandbox";
 import { setTimeout as delay } from "node:timers/promises";
-import type { SandboxHandle } from "./connected-types";
+import { LESSON_WORD_TIMING_FILE, MAX_VOICE_BYTES, MAX_WORD_TIMING_BYTES, type SandboxHandle } from "./connected-types";
+import type { StagedNarrationFile } from "../media/hosted-narration";
 import {
   LESSON_SANDBOX_TIMEOUT, LESSON_WORKER_DIRECTORY, LESSON_WORK_DIRECTORY, LESSON_PROGRESS_FILE,
   LESSON_ESPEAK_PATH, MAX_WORKER_MESSAGE_BYTES, parseLessonRenderRequest, parseLessonRenderProgress,
@@ -45,11 +46,26 @@ function validateHandle(handle: SandboxHandle) {
 }
 
 export function createLessonRenderer(client: LessonSandboxClient) {
-  async function startLessonRender(input: LessonRenderRequest): Promise<SandboxHandle> {
+  async function startLessonRender(input: LessonRenderRequest, narration?: StagedNarrationFile[]): Promise<SandboxHandle> {
     const request = parseLessonRenderRequest(input);
     if (!lessonRendererAvailable()) throw new Error("Connected lesson rendering is unavailable.");
     const content = Buffer.from(JSON.stringify(request));
     if (content.length > MAX_WORKER_MESSAGE_BYTES) throw new Error("The render request is too large.");
+    const narrationDirectory = LESSON_WORK_DIRECTORY + "/narration";
+    if (narration) {
+      const names = new Set(narration.map(file => file.name));
+      let voiceBytes = 0, timingBytes = 0;
+      if (request.reuseNarration || !narration.length || names.size !== narration.length || narration.length > 40)
+        throw new Error("Invalid prepared narration.");
+      for (const { name, bytes } of narration) {
+        if (!/^[0-9a-f]{64}\.(?:wav|timing\.json)$/.test(name) || !Buffer.isBuffer(bytes) || !bytes.length)
+          throw new Error("Invalid prepared narration.");
+        if (name.endsWith(".wav")) voiceBytes += bytes.length;
+        else timingBytes += bytes.length;
+      }
+      if (voiceBytes > MAX_VOICE_BYTES || timingBytes > MAX_WORD_TIMING_BYTES)
+        throw new Error("Invalid prepared narration.");
+    }
     // One bound covers creation and dispatch. No install or foreground render runs here.
     const signal = AbortSignal.timeout(90_000);
     const sandbox = await client.create({
@@ -59,16 +75,27 @@ export function createLessonRenderer(client: LessonSandboxClient) {
     try {
       await sandbox.mkDir(LESSON_WORK_DIRECTORY, { signal });
       await sandbox.writeFiles([{ path: LESSON_WORK_DIRECTORY + "/request.json", content }], { signal });
+      if (narration) {
+        await sandbox.mkDir(narrationDirectory, { signal });
+        await sandbox.writeFiles(narration.map(file => ({
+          path: narrationDirectory + "/" + file.name, content: file.bytes,
+        })), { signal });
+      }
       const command = await sandbox.runCommand({
         cmd: "node", args: ["--conditions=react-server", LESSON_WORKER_DIRECTORY + "/runner.mjs", LESSON_WORK_DIRECTORY + "/request.json"],
         cwd: LESSON_WORKER_DIRECTORY, detached: true, signal,
         env: {
           NODE_ENV: "production", VIDLASH_OFFLINE: "1", VIDLASH_AI_LIVE: "0", VIDLASH_MEDIA_LIVE: "0",
           VIDLASH_LESSON_VOICE: "system", VIDLASH_ESPEAK_PATH: LESSON_ESPEAK_PATH,
+          ...(narration && { VIDLASH_NARRATION_DIR: narrationDirectory, VIDLASH_REQUIRE_ALIGNED_NARRATION: "1" }),
           BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN!,
         },
       });
-      const handle = { sandboxId: sandbox.sandboxId, cmdId: command.cmdId };
+      const handle: SandboxHandle = {
+        sandboxId: sandbox.sandboxId, cmdId: command.cmdId,
+        ...(narration || request.reuseNarration && request.parentManifest?.[LESSON_WORD_TIMING_FILE]
+          ? { alignedNarration: true } : {}),
+      };
       validateHandle(handle);
       return handle;
     } catch {
@@ -100,6 +127,8 @@ export function createLessonRenderer(client: LessonSandboxClient) {
           if ("destroy" in stream && typeof stream.destroy === "function") stream.destroy();
         }
         const progress = parseLessonRenderProgress(attemptId, JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        if (progress.state === "done" && handle.alignedNarration && !Object.hasOwn(progress.manifest, LESSON_WORD_TIMING_FILE))
+          return { state: "failed", message: "The renderer did not preserve narration timing." };
         if (progress.state !== "running") return progress;
         if (command.exitCode === null) return progress;
       } else if (command.exitCode === null) {

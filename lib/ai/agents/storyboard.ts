@@ -1,3 +1,4 @@
+import { closingDirection } from "@/lib/lessons/closure";
 import { structured } from "../claude";
 import { lintScript } from "../lint";
 import { CLICHE_VISUALS, sceneBudgets, type CharacterBible } from "../playbook";
@@ -97,8 +98,11 @@ export async function rewriteScene(
 <script>${json(script.scenes.map((s) => (s.scene_id === sceneId ? { ...s, edit_target: true } : s)))}</script>
 <edit_target scene_id="${sceneId}" beat="${target.beat}" kind="${target.kind}" word_budget="${budget.words}" />
 <instruction>${instruction || "Make this scene punchier without changing what it teaches."}</instruction>
-Rewrite only the edit target. Keep its scene_id, kind and beat. Stay within ±10% of the word budget. Answer the
-previous scene's exit_hook and hand off to the next scene. Use only fact-sheet facts. Spell numbers as spoken.`,
+Rewrite only the edit target. Keep its scene_id, kind and beat. Stay within ±10% of the word budget.
+${index === script.scenes.length - 1
+      ? closingDirection + " Leave exit_hook empty."
+      : "Answer the previous scene's exit_hook and hand off to the next scene."}
+Use only fact-sheet facts. Spell numbers as spoken.`,
     schema: ScriptScene,
     ctx,
     mock: () => ({ ...target, dialogue: target.dialogue.replace(/\.$/, "!") }),

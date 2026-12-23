@@ -11,7 +11,7 @@ export {
   type CaptionStyle,
 } from "./caption-styles";
 
-type Recording = Pick<Voice, "cues"> & Partial<Pick<Voice, "pcm" | "rate" | "frames">>;
+type Recording = Pick<Voice, "cues"> & Partial<Pick<Voice, "pcm" | "rate" | "frames" | "words">>;
 const toMs = (frame: number) => frame * 1000 / FPS;
 const toFrame = (ms: number) => Math.round(ms * FPS / 1000);
 
@@ -93,8 +93,11 @@ function fit(tokens: Token[], offset: number, blocked: Set<number>, capacity: nu
 
 export function captionPages(voice: Recording, style: CaptionStyle) {
   const pages = voice.cues.flatMap(cue => {
+    const measured = voice.words?.filter(word => word.start >= cue.start && word.end <= cue.end);
     const { pages } = createTikTokStyleCaptions({
-      captions: words(cue, voice),
+      captions: measured ? measured.map(({ text, start, end }, index) => ({
+        text: index ? " " + text : text, startMs: toMs(start), endMs: toMs(end), timestampMs: null, confidence: null,
+      })) : words(cue, voice),
       combineTokensWithinMilliseconds: style === "classic" ? Infinity : style === "marker" ? 1350 : 1100,
     });
     // Keep a short last word with its neighbours. Changing the visible
@@ -274,7 +277,9 @@ export function createCaptionRenderer(voice: Recording, requested?: CaptionStyle
       measured = page ? layout(page, style) : undefined;
       cached = undefined;
     }
-    const active = page && style !== "classic" ? page.tokens.findLastIndex(t => t.start <= frame) : -1;
+    const active = page && style !== "classic"
+      ? page.tokens.findLastIndex(t => t.start <= frame && (!voice.words || frame < t.end))
+      : -1;
     const step = page && style === "pop" && active >= 0 ? Math.min(3, frame - page.tokens[active].start) : 0;
     if (cached && cached.active === active && cached.step === step) return cached.pixels;
     const pixels = Promise.resolve(measured).then(geometry => {

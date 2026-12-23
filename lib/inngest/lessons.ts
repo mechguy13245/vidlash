@@ -5,6 +5,7 @@ import { lessonIssues } from "../lessons/messages";
 import * as jobs from "../lessons/jobs-postgres";
 import { deleteLessonArtifacts } from "../lessons/artifacts";
 import { startLessonRender, pollLessonRender, stopLessonRender } from "../lessons/render-connected";
+import { HostedNarrationError, prepareHostedNarration } from "../media/hosted-narration";
 
 /** Renew a writer's lease while it awaits a bounded provider response. */
 async function whileLeased<T>(attemptId: string, work: () => Promise<T>) {
@@ -83,23 +84,31 @@ export const lessonGeneration = inngest.createFunction(
     }
     const handle = await step.run("start-render", async () => {
       if (!await jobs.heartbeat(attemptId)) return null;
-      const saved = await jobs.getSandboxHandle(attemptId);
-      if (saved) return saved;
+      const launch = await jobs.getSandboxLaunchState(attemptId);
+      if (launch?.sandbox) return launch.sandbox;
+      // A replay of an unacknowledged launch must not pay for speech again.
+      if (!launch || launch.launch_pending) return null;
       try {
-        if (!await jobs.beginSandboxLaunch(attemptId)) return null;
-        const started = await whileLeased(attemptId, () => startLessonRender({
-          attemptId, lesson: written, duration: task.job.duration,
-          captionStyle: task.job.captionStyle,
-          parentManifest: task.parentManifest ?? undefined,
-          reuseNarration: !!(task.job.captionOnly || task.job.visualOnly),
-        }));
+        const reuseNarration = !!(task.job.captionOnly || task.job.visualOnly);
+        const started = await whileLeased(attemptId, async () => {
+          if (!reuseNarration && !await jobs.checkpoint(attemptId, { stage: "Recording narration", progress: 28 })) return null;
+          const narration = reuseNarration ? undefined : await prepareHostedNarration(written);
+          if (!await jobs.beginSandboxLaunch(attemptId)) return null;
+          return startLessonRender({
+            attemptId, lesson: written, duration: task.job.duration, captionStyle: task.job.captionStyle,
+            parentManifest: narration ? undefined : task.parentManifest ?? undefined, reuseNarration,
+          }, narration);
+        });
+        if (!started) return null;
         if (!await jobs.setSandboxHandle(attemptId, started)) {
           await stopLessonRender(started);
           return null;
         }
         return started;
-      } catch {
-        await jobs.failJob(attemptId, lessonIssues.render, { retryable: true });
+      } catch (error) {
+        const narrationFailed = error instanceof HostedNarrationError;
+        await jobs.failJob(attemptId, narrationFailed ? lessonIssues.narration : lessonIssues.render,
+          { retryable: !narrationFailed });
         return null;
       }
     });

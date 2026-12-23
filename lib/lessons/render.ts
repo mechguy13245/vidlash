@@ -2,7 +2,7 @@ import "server-only";
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { cp, readFile, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, lstat, readFile, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -11,8 +11,10 @@ import sharp from "sharp";
 import { LessonError } from "./author";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "./caption-styles";
 import { originalTiming } from "./caption-retime";
+import { LESSON_WORD_TIMING_FILE, MAX_WORD_TIMING_BYTES } from "./connected-types";
 import { frames, HEIGHT, WIDTH } from "./media-frames";
 import { FPS, readWave, recordVoices, webVtt } from "./media-speech";
+import { parseNarrationWords } from "./narration-timing";
 import type { Lesson } from "./types";
 
 type Stage = (stage: string, progress: number) => Promise<void>;
@@ -250,13 +252,50 @@ async function record(lesson: Lesson, temp: string, seconds: number, parentDir?:
   }
   await writeFile(path.join(temp, "speech.pcm"), Buffer.concat(voices.map((v) => v.pcm)));
   await writeFile(path.join(temp, "captions.vtt"), webVtt(voices));
-  return { voices, rate: voices[0].rate };
+  const hasWordTiming = voices.every(({ words }) => words !== undefined);
+  if (hasWordTiming) {
+    const scenes = voices.map(({ frames, words }) => ({ frames, words }));
+    await writeFile(path.join(temp, LESSON_WORD_TIMING_FILE), JSON.stringify({ version: 1, scenes }), { mode: 0o600 });
+  }
+  return { voices, rate: voices[0].rate, hasWordTiming };
+}
+
+async function savedWordTiming(
+  parentDir: string,
+  temporary: string,
+  lesson: Lesson,
+  timeline: ReturnType<typeof originalTiming>,
+) {
+  const file = path.join(/*turbopackIgnore: true*/ parentDir, LESSON_WORD_TIMING_FILE);
+  const info = await lstat(file).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return undefined;
+  });
+  if (!info) return;
+  const invalid = () => new Error("Original word timings do not match this lesson.");
+  if (!info.isFile() || info.size < 1 || info.size > MAX_WORD_TIMING_BYTES) throw invalid();
+  const content = await readFile(file);
+  const { version, scenes } = JSON.parse(content.toString("utf8"));
+  if (version !== 1 || !Array.isArray(scenes) || scenes.length !== timeline.length) throw invalid();
+  const timings = timeline.map(({ frames, cues }, index) => {
+    if (scenes[index]?.frames !== frames) throw invalid();
+    const words = parseNarrationWords(lesson.scenes[index].narration, { version, words: scenes[index].words }, frames);
+    if (words.some(word => !Number.isInteger(word.start) || !Number.isInteger(word.end))) throw invalid();
+    for (const cue of cues) {
+      const tokens = words.filter(word => word.start >= cue.start && word.end <= cue.end);
+      if (tokens.map(word => word.text).join(" ") !== cue.text) throw invalid();
+    }
+    return words;
+  });
+  await writeFile(path.join(temporary, LESSON_WORD_TIMING_FILE), content, { mode: 0o600 });
+  return timings;
 }
 
 async function reuse(lesson: Lesson, temp: string, parentDir?: string) {
   if (!parentDir) throw new Error("Original video unavailable.");
   const vtt = await readFile(path.join(/*turbopackIgnore: true*/ parentDir, "captions.vtt"), "utf8");
   const timeline = originalTiming(lesson, vtt);
+  const timings = await savedWordTiming(parentDir, temp, lesson, timeline);
   // The source AAC is copied untouched in encode(). A mono decode is used
   // only to keep word highlights out of long pauses when changing style.
   const { file, env } = binary("ffmpeg");
@@ -290,10 +329,10 @@ async function reuse(lesson: Lesson, temp: string, parentDir?: string) {
   );
   const { pcm } = readWave(await readFile(decoded));
   let offset = 0;
-  const voices = timeline.map((voice) => {
+  const voices = timeline.map((voice, index) => {
     const start = offset;
     offset += (voice.frames * 24000 * 2) / FPS;
-    return { ...voice, rate: 24000, pcm: pcm.subarray(start, offset) };
+    return { ...voice, rate: 24000, pcm: pcm.subarray(start, offset), words: timings?.[index] };
   });
   await writeFile(path.join(temp, "captions.vtt"), vtt);
   const cache = path.join(temp, ".voice");
@@ -303,7 +342,7 @@ async function reuse(lesson: Lesson, temp: string, parentDir?: string) {
       if (error.code !== "ENOENT") throw error;
     },
   );
-  return { voices, rate: 48000 };
+  return { voices, rate: 48000, hasWordTiming: !!timings };
 }
 
 /** Encode locally. Narration stays offline unless live speech is explicitly enabled. */
@@ -329,7 +368,7 @@ export async function renderLesson(
         .split(/\s+/).length > 100
         ? 60
         : 30);
-    const { voices, rate } = reuseNarration
+    const { voices, rate, hasWordTiming } = reuseNarration
       ? await reuse(lesson, temp, parentDir)
       : await record(lesson, temp, target, parentDir);
     const images = frames(
@@ -354,7 +393,9 @@ export async function renderLesson(
     if (probe.frames !== voices.reduce((sum, voice) => sum + voice.frames, 0)) {
       throw new Error("The encoder skipped part of the lesson.");
     }
-    for (const file of [".voice", "captions.vtt", "poster.jpg", "video.mp4"]) {
+    const files = [".voice", "captions.vtt", "poster.jpg", "video.mp4"];
+    if (hasWordTiming) files.push(LESSON_WORD_TIMING_FILE);
+    for (const file of files) {
       await rename(
         path.join(/*turbopackIgnore: true*/ temp, file),
         path.join(/*turbopackIgnore: true*/ dir, file),

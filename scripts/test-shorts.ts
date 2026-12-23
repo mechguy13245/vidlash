@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
+import { mockFactSheet, mockHooks, mockScript } from "../lib/ai/agents/mock";
+import { lintScript } from "../lib/ai/lint";
+import { characterBible, sceneBudgets } from "../lib/ai/playbook";
 import { diagram } from "../lib/lessons/art-diagrams";
 import { demonstration } from "../lib/lessons/demonstrations";
 import { editorialIssue, storyboardFeedback } from "../lib/lessons/editor";
@@ -64,6 +67,34 @@ async function main() {
   assert(!editorialIssue("A kilogram measures mass."));
   console.log("PASS staged diagrams, bounded examples, visual timing and editorial checks");
 
+  for (const duration of [30, 60] as const) {
+    const input = {
+      topic: "checks",
+      duration,
+      tone: "eli5" as const,
+      character: characterBible({ kind: "preset", presetId: "dad" }),
+    };
+    const budgets = sceneBudgets(input.duration, input.tone);
+    assert.equal(budgets.reduce((total, scene) => total + scene.seconds, 0), duration);
+    const facts = mockFactSheet(input, "https://example.test");
+    const script = mockScript(input, mockHooks(input)[1], budgets);
+    const final = script.scenes[script.scenes.length - 1];
+    assert.match(final.dialogue, /only matching orders reach the kitchen\.$/);
+    assert.equal(final.exit_hook, "");
+    assert.equal(script.loop_line, "");
+    assert(!lintScript(script, budgets, facts).some(issue => issue.scene_id === final.scene_id));
+    const withSignOff = {
+      ...script,
+      scenes: [
+        ...script.scenes.slice(0, -1),
+        { ...final, dialogue: "Thanks for watching. Follow for more.", exit_hook: "What comes next?" },
+      ],
+    };
+    const issues = lintScript(withSignOff, budgets, facts).filter(issue => issue.scene_id === final.scene_id);
+    assert(issues.some(issue => issue.rule === "closing"));
+    assert(issues.some(issue => issue.rule === "exit_hook"));
+  }
+
   const scenes = [
     {
       heading: "The setup",
@@ -99,7 +130,22 @@ async function main() {
   assert(storyboardFeedback(prompt, parseLesson(premature)));
   const blank = response.replace("choice|Larger|Smaller", "");
   assert(storyboardFeedback(prompt, parseLesson(blank)));
-  const replies = ["Use a lamp and a toy.", premature, response, "Use a lamp and a toy.", blank, "fail"];
+  const signOff = JSON.stringify({
+    title: good.title,
+    scenes: [...scenes.slice(0, -1), { ...scenes[3], narration: "Thanks for watching. Follow for more." }],
+  });
+  const practice = JSON.stringify({
+    title: good.title,
+    scenes: [...scenes.slice(0, -1), {
+      ...scenes[3],
+      narration: "Now try the reverse. What happens to the shadow when the toy moves away from the lamp?",
+    }],
+  });
+  const replies = [
+    "Use a lamp and a toy.", premature, response,
+    "Use a lamp and a toy.", blank, "fail",
+    "Use a lamp and a toy.", signOff, practice,
+  ];
   process.env.VIDLASH_CHAT_URL = "http://127.0.0.1:48593/v1/chat/completions";
   process.env.VIDLASH_CHAT_MODEL = "test";
   process.env.VIDLASH_LESSON_MODEL = "test";
@@ -110,6 +156,8 @@ async function main() {
     const content = replies.shift();
     if (content === "fail") return new Response(null, { status: 503 });
     if (content === response) assert.match(body.messages[1].content, /perform the action in a later scene/);
+    if (content === signOff) assert.match(body.messages[0].content, /Resolve the opening question/);
+    if (content === practice) assert.match(body.messages[1].content, /Replace the final scene's sign-off/);
     return Response.json({ choices: [{ message: { content } }] });
   });
   try {
@@ -142,11 +190,14 @@ async function main() {
     ]) assert.equal(prepareLesson({ ...req, prompt }), undefined, prompt);
     assert.deepEqual((await writeLesson(req)).scenes, good.scenes);
     assert.deepEqual((await writeLesson(req)).scenes, parseLesson(blank).scenes);
+    assert.deepEqual((await writeLesson(req)).scenes, parseLesson(practice).scenes);
+    const pasted = await writeLesson({ ...req, notes: "Look at its shadow.\nThanks for watching." });
+    assert.equal(pasted.scenes.at(-1)?.narration, "Thanks for watching.");
     assert.equal(replies.length, 0);
   } finally {
     endpoint.mock.restore();
   }
-  console.log("PASS bounded storyboard repair and optional repair outage");
+  console.log("PASS Creator closure checks, teaching closure repair, pasted script preservation and optional repair outage");
 }
 main().catch((error) => {
   console.error(error);

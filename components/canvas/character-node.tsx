@@ -119,7 +119,7 @@ function CharacterNode() {
     return (
       <NodeShell step="02" title="Style" input={false}>
         <LocalPortraitNotice />
-        <p className="vc-hint">Illustrations · System narration · Vertical video (9:16)</p>
+        <p className="vc-hint">Illustrations · Narration · Vertical video (9:16)</p>
         <StudioCaptionPicker />
       </NodeShell>
     );
