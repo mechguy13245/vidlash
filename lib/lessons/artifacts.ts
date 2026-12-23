@@ -89,7 +89,7 @@ export function createArtifactService(storage: ArtifactBlobStore) {
       }
       const result = await storage.get(artifact.pathname, {
         access: "private", useCache: false, abortSignal: signal,
-        ...(range ? { headers: { Range: `bytes=${range.start}-${range.end}` } } : {}),
+        headers: { "Accept-Encoding": "identity", ...(range && { Range: `bytes=${range.start}-${range.end}` }) },
       });
       if (!result) throw missing();
       if (result.statusCode !== 200 || !result.stream) throw unavailable();
@@ -120,6 +120,9 @@ export function createArtifactService(storage: ArtifactBlobStore) {
         !name.startsWith(".voice/")) continue;
       const result = await storage.get(artifact.pathname, {
         access: "private", useCache: false, abortSignal: AbortSignal.timeout(90_000),
+        // Blob may stream Brotli-compressed JSON without Content-Length. The
+        // manifest and streamed byte check describe the original file.
+        headers: { "Accept-Encoding": "identity" },
       });
       if (!result || result.statusCode !== 200 || !result.stream) throw missing();
       if (result.blob.pathname !== artifact.pathname || result.blob.size !== artifact.size ||

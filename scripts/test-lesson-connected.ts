@@ -57,7 +57,10 @@ function memoryStorage(id = parentId) {
       if (!value) return null;
       let bytes = value.bytes;
       const headers = new Headers();
-      const range = new Headers(options.headers).get("range");
+      const requested = new Headers(options.headers);
+      const range = requested.get("range");
+      const compressed = value.contentType === "application/json" && requested.get("accept-encoding") !== "identity";
+      if (compressed) headers.set("Content-Encoding", "br");
       if (range && !behavior.ignoreRange) {
         const match = /^bytes=(\d+)-(\d+)$/.exec(range)!;
         const start = Number(match[1]), end = Number(match[2]);
@@ -66,7 +69,7 @@ function memoryStorage(id = parentId) {
       }
       return {
         // The installed Blob SDK reports 200 even for a Range response.
-        statusCode: 200, headers, blob: { ...metadata(pathname, value), size: bytes.length },
+        statusCode: 200, headers, blob: { ...metadata(pathname, value), size: compressed ? 0 : bytes.length },
         stream: new Response(new Uint8Array(behavior.truncate ? bytes.subarray(0, -1) : bytes)).body!,
       };
     },
@@ -140,13 +143,17 @@ test("exports return masters and text only; corrupt upstream responses fail befo
   await assert.rejects(incomplete.arrayBuffer(), { status: 503 });
 });
 
-test("parent hydration preserves exact MP4, captions and voice bytes; artifacts publish only after verified uploads", async () => {
+test("parent hydration preserves exact MP4, captions, timing and voice bytes; uploads are verified", async () => {
   const { service, manifest, files, calls } = memoryStorage();
+  const timing = "word-timing.json";
+  const bytes = Buffer.from(JSON.stringify({ version: 1, scenes: [] }));
+  manifest[timing] = { pathname: lessonArtifactPrefix(parentId) + timing, contentType: "application/json", size: bytes.length };
+  files.set(manifest[timing].pathname, { bytes, contentType: "application/json" });
   const temporary = await mkdtemp(path.join(tmpdir(), "vidlash-artifacts-"));
   try {
     const parent = path.join(temporary, "parent");
     await service.hydrateLessonArtifacts(manifest, parent);
-    for (const name of ["video.mp4", "captions.vtt", wav])
+    for (const name of ["video.mp4", "captions.vtt", timing, wav])
       assert.deepEqual(await readFile(path.join(parent, name)), files.get(manifest[name].pathname)!.bytes);
     await assert.rejects(readFile(path.join(parent, "preview.mp4")), { code: "ENOENT" });
     const output = path.join(temporary, "output");
@@ -154,8 +161,8 @@ test("parent hydration preserves exact MP4, captions and voice bytes; artifacts 
     for (const [name, entry] of Object.entries(manifest))
       await writeFile(path.join(output, name), files.get(entry.pathname)!.bytes);
     const uploaded = await service.uploadLessonArtifacts(attemptId, output);
-    assert.equal(calls.put, 6);
-    assert.equal(calls.head, 6);
+    assert.equal(calls.put, 7);
+    assert.equal(calls.head, 7);
     for (const [name, entry] of Object.entries(uploaded)) {
       assert.equal(entry.pathname, lessonArtifactPrefix(attemptId) + name);
       assert.deepEqual(files.get(entry.pathname)!.bytes, await readFile(path.join(output, name)));

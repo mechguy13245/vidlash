@@ -84,6 +84,8 @@ To add ElevenLabs to the live mix, verify model and voice access with the produc
 
 After deployment, verify `/api/health` reports hosted voice for Teaching Studio. Run a lesson from a supplied script, verify spoken caption changes after a pause, create a caption revision, and check that the voice and all text tracks match the original. Confirm video and export playback, private access and failed-job refunds with test accounts. Turning off `VIDLASH_HOSTED_NARRATION` and redeploying restores system speech for new videos. Aligned revisions still require a worker that understands the timing artifact.
 
+Private lesson downloads request identity encoding so the Blob response length and the stored file size agree. Blob can stream compressed JSON without a response length. The worker still verifies the complete byte count when it restores the original narration and timing.
+
 Each render Sandbox has a bounded lifetime of 25 minutes. Inngest stores its handle and polls in short steps. A lost response during launch leaves a durable reservation; cleanup retains that attempt for up to the 35-minute uncertainty window before assuming an unknown Sandbox has expired.
 
 Shutdown confirmation polls within one 30-second deadline because the provider may acknowledge a stop before the VM reaches its terminal state. A cleanup invocation processes at most two attempts so its stop and storage deadlines fit inside the 300-second function limit. Confirmed missing-Sandbox responses are recognized separately from permission, command/file and transport failures.
