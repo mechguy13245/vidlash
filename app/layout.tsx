@@ -1,3 +1,4 @@
+import Script from "next/script";
 import { ResumeLandingCheckout } from "@/lib/payments/landing-checkout";
 import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
@@ -29,6 +30,16 @@ export default function RootLayout({
   return (
     <html lang="en" className={GeistSans.variable}>
       <body>
+        {process.env.POSTHOG_PROJECT_TOKEN && (
+          <Script
+            id="helion-analytics"
+            src="/helion-analytics.js"
+            strategy="beforeInteractive"
+            data-product="vidlash"
+            data-surface="app"
+            data-project-token={process.env.POSTHOG_PROJECT_TOKEN}
+          />
+        )}
         <ResumeLandingCheckout />
         {children}
       </body>

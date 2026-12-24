@@ -114,6 +114,7 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
         onSubmit={(event) => {
           event.preventDefault();
           if (valid && !pending && !retryAvailable && generation !== undefined)
+            window.dispatchEvent(new CustomEvent("helion:analytics", { detail: { event: "video creation clicked" } }));
             submit({ ...draft, prompt: prompt.length >= 2 ? prompt : "My explainer" });
         }}
       >
