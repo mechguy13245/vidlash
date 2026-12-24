@@ -1,5 +1,6 @@
 import { earth, stars } from "./art-orbit";
 import { pizzaDiagram } from "./art-pizza";
+import type { LessonPalette } from "./visual-themes";
 import { cloud, hills, observer, sun } from "./art-sky";
 import { arrow, circle, coral, cyan, gold, group, ink, label, line, mint, opacity, path, pill, rect, repeat, white } from "./art-tools";
 
@@ -198,8 +199,8 @@ function flotation(es: boolean, phase: string) {
 
 // Prepared scene tags carry the quantities and language. Do not infer values
 // or relationships from arbitrary words that happen to appear in a script.
-export function teachingDiagram(kind: string, parts: string[]) {
-  if (kind === "pizza") return pizzaDiagram(parts);
+export function teachingDiagram(kind: string, parts: string[], palette?: LessonPalette) {
+  if (kind === "pizza") return pizzaDiagram(parts, palette);
   const [language, phase] = parts;
   if (parts.length !== 2 || !["en", "es"].includes(language)) return;
   const es = language === "es";

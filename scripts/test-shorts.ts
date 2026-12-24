@@ -120,6 +120,15 @@ async function main() {
   ];
   const response = JSON.stringify({ title: "Changing shadows", scenes });
   const good = parseLesson(response);
+  const themed = parseLesson(JSON.stringify({ title: good.title, scenes, theme: "parchment" }));
+  assert.deepEqual(themed, { ...good, theme: "parchment" });
+  for (const theme of ["#000000", "__proto__", { background: "#000000" }])
+    assert.deepEqual(parseLesson(JSON.stringify({ title: good.title, scenes, theme })), good);
+  const revision = prepareLesson({
+    id: randomUUID(), duration: 30, prompt: "Changing shadows",
+    notes: "The lamp stays in place. Moving the toy changes the shadow.",
+  }, themed);
+  assert.equal(revision?.theme, "parchment");
   assert.deepEqual(parseLesson(response.replaceAll("|", " | ")), good);
   const prompt = "Let me guess with a two-choice quiz before showing how a toy casts a shadow.";
   assert(!storyboardFeedback(prompt, good));

@@ -1,8 +1,8 @@
 import { circle, gold, group, ink, label, line, path, pill, repeat, white } from "./art-tools";
 
-const x = 540, y = 466, plate = "#254963";
-const dish = circle(x, y + 9, 414, ink) + circle(x, y, 410, "#a9d8e0", white, 9) +
-  circle(x, y, 386, plate, "#699db1", 6);
+import { lessonPalette, type LessonPalette } from "./visual-themes";
+
+const x = 540, y = 466;
 
 // Orient a wedge around twelve o'clock, then rotate it into its slot.
 // The dark, constant-width cuts remain visible even with twelve slices.
@@ -30,12 +30,17 @@ function slice(angle: number) {
 }
 
 /** The three quantities in the equation and the wedge geometry share one source. */
-export function pizzaDiagram(parts: string[]) {
+export function pizzaDiagram(parts: string[], palette: LessonPalette = lessonPalette()) {
   const [start, eaten, phase] = parts;
   if (parts.length !== 3 || !/^(?:[2-9]|1[0-2])$/.test(start) || !/^(?:\d|1[0-2])$/.test(eaten) ||
       !["whole", "remove", "count", "check", "all"].includes(phase)) return;
   const total = Number(start), removed = Number(eaten), left = total - removed;
   if (left < 0) return;
+  const plate = palette.light ? palette.background : "#254963";
+  const dish = circle(x, y + 9, 414, ink) +
+    circle(x, y, 410, palette.light ? palette.fills[2] : "#a9d8e0", white, 9) +
+    circle(x, y, 386, plate, palette.light ? palette.rule : "#699db1", 6);
+  const accent = palette.accents[0];
   const angle = 360 / total;
   const wedge = slice(angle);
   const at = (i: number, content: string) => group(content, x, y, 1, angle * (i + .5));
@@ -59,8 +64,8 @@ export function pizzaDiagram(parts: string[]) {
     else for (let i = 0; i < count; i++) layers.push(number(i));
   }
   if (phase === "check" || phase === "all")
-    layers.push(pill(`${total} − ${removed} = ${left}`, 540, 965, 626, gold, 76));
-  else if (phase === "remove") layers.push(label(`${total} − ${removed} = ?`, 540, 965, 744, 79, gold));
-  else layers.push(label(String(whole ? total : left), 540, 965, 198, 98, gold));
+    layers.push(pill(`${total} − ${removed} = ${left}`, 540, 965, 626, palette.fills[0], 76));
+  else if (phase === "remove") layers.push(label(`${total} − ${removed} = ?`, 540, 965, 744, 79, accent));
+  else layers.push(label(String(whole ? total : left), 540, 965, 198, 98, accent));
   return layers;
 }

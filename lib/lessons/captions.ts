@@ -3,6 +3,7 @@ import sharp from "sharp";
 import { escapeText, ink, rect } from "./art-tools";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
 import { FPS, type Cue, type Voice } from "./media-speech";
+import type { LessonPalette } from "./visual-themes";
 import { joinCaptionClauses, protectedBoundaries } from "./caption-phrases";
 
 export {
@@ -161,21 +162,27 @@ function svg(width: number, height: number, content: string) {
 // Shape each word just once. The alpha bounds include the outline, accents
 // and descenders in the installed fallback font. Keep the baseline so a
 // highlight never reflows a line or shifts its neighbours.
-async function measure(value: string, index: number, style: CaptionStyle) {
+async function measure(value: string, index: number, style: CaptionStyle, palette?: LessonPalette) {
   const { size, family, weight } = styles[style];
   const text = style === "pop" ? value.toUpperCase() : value;
   const glyphs = `<text font-family="${family}" font-weight="${weight}" font-size="${size}" text-anchor="middle">${escapeText(text)}</text>`;
   const center = Math.min(8000, Math.ceil(size * (1 + text.length * .75)));
   const baseline = size * 2;
-  const shadow = style === "pop"
+  const shadow = style === "pop" && !palette?.light
     ? `<g transform="translate(0 3)" stroke="#030711" stroke-width="14" stroke-linejoin="round">${glyphs}</g>` : "";
-  const sample = svg(2 * center, 3 * size,
-    `<g transform="translate(${center} ${baseline})">${shadow}<g fill="white">${glyphs}</g></g>`);
-  const { data, info } = await sharp(sample).trim({ threshold: 0, lineArt: true }).raw().toBuffer({ resolveWithObject: true });
+  const sample = (fill: string) => svg(2 * center, 3 * size,
+    `<g transform="translate(${center} ${baseline})">${shadow}<g fill="${fill}">${glyphs}</g></g>`);
+  const { data, info } = await sharp(sample(palette?.light ? palette.text : "white"))
+    .trim({ threshold: 0, lineArt: true }).raw().toBuffer({ resolveWithObject: true });
   const top = -(info.trimOffsetTop ?? 0) - baseline;
   const encode = async (highlight: boolean) => {
     const source = sharp(data, { raw: info });
-    if (highlight) source.linear([206 / 255, 1, 88 / 255, 1], [0, 0, 0, 0]); // White to lime, retaining alpha.
+    if (highlight) {
+      // A solid foreground recolor retains the glyph alpha on light themes.
+      const accent = palette?.light ? palette.accents[0].slice(1).match(/../g)!.map(channel => parseInt(channel, 16)) : undefined;
+      if (accent) source.linear([0, 0, 0, 1], [...accent, 0]);
+      else source.linear([206 / 255, 1, 88 / 255, 1], [0, 0, 0, 0]); // White to lime.
+    }
     const png = await source.png({ compressionLevel: 1 }).toBuffer();
     return `<image width="${info.width}" height="${info.height}" xlink:href="data:image/png;base64,${png.toString("base64")}"/>`;
   };
@@ -187,10 +194,10 @@ async function measure(value: string, index: number, style: CaptionStyle) {
 type WordBox = Awaited<ReturnType<typeof measure>>;
 
 /** Line breaks and the shared glyph scale of one caption page. */
-export async function layout(page: Pick<Page, "tokens">, style: CaptionStyle) {
+export async function layout(page: Pick<Page, "tokens">, style: CaptionStyle, palette?: LessonPalette) {
   const { gap, padX, padY } = styles[style];
   const width = (line: WordBox[]) => 2 * padX + (line.length - 1) * gap + line.reduce((n, w) => n + w.width, 0);
-  const boxes = await Promise.all(page.tokens.map(({ text }, i) => measure(text, i, style)));
+  const boxes = await Promise.all(page.tokens.map(({ text }, i) => measure(text, i, style, palette)));
   let lines = [boxes];
   if (boxes.length > 1 && width(boxes) > SAFE_WIDTH * 1.1) {
     let best = Infinity;
@@ -205,7 +212,7 @@ export async function layout(page: Pick<Page, "tokens">, style: CaptionStyle) {
     const parts = [...new Intl.Segmenter().segment(page.tokens[0].text)].map(s => s.segment);
     const cut = Math.ceil(parts.length / 2);
     if (cut < parts.length) {
-      lines = await Promise.all([parts.slice(0, cut), parts.slice(cut)].map(async part => [await measure(part.join(""), 0, style)]));
+      lines = await Promise.all([parts.slice(0, cut), parts.slice(cut)].map(async part => [await measure(part.join(""), 0, style, palette)]));
     }
   }
   const arrange = (lines: WordBox[][]) => {
@@ -234,19 +241,19 @@ export async function layout(page: Pick<Page, "tokens">, style: CaptionStyle) {
   return best.scale >= original.scale * 1.12 ? best : original;
 }
 
-function draw(geometry: Awaited<ReturnType<typeof layout>>, style: CaptionStyle, active: number, step: number) {
+function draw(geometry: Awaited<ReturnType<typeof layout>>, style: CaptionStyle, active: number, step: number, palette?: LessonPalette) {
   const { padX, gap } = styles[style];
   const { rows, height, scale } = geometry;
   let y = -height / 2;
   let content = "";
   for (const row of rows) {
     let x = -row.width / 2;
-    if (style === "classic") content += rect(x, y, row.width, row.height, 17, "#070b14");
+    if (style === "classic") content += rect(x, y, row.width, row.height, 17, palette?.light ? palette.fills[0] : "#070b14");
     x += padX;
     for (const word of row.line) {
       const on = active === word.index;
       if (style === "marker" && on) {
-        content += rect(x - padX, y, word.width + 2 * padX, row.height, 17, "#7132cf");
+        content += rect(x - padX, y, word.width + 2 * padX, row.height, 17, palette?.light ? palette.fills[0] : "#7132cf");
       }
       const pop = style === "pop";
       const size = !pop ? 1 : on ? [0.94, 1, 0.985, 0.97][step] : 0.92;
@@ -263,7 +270,7 @@ function draw(geometry: Awaited<ReturnType<typeof layout>>, style: CaptionStyle,
 
 /** Returns the lower 524 rows of one RGB frame. Reuse only the current
  * page's measurements and the last raster, even for a long narration. */
-export function createCaptionRenderer(voice: Recording, requested?: CaptionStyle, background = ink) {
+export function createCaptionRenderer(voice: Recording, requested?: CaptionStyle, background = ink, palette?: LessonPalette) {
   const style = normalizeCaptionStyle(requested);
   const pages = captionPages(voice, style);
   const base = rect(0, 0, WIDTH, HEIGHT, 0, /^#[\da-f]{6}$/i.test(background) ? background : ink);
@@ -274,7 +281,7 @@ export function createCaptionRenderer(voice: Recording, requested?: CaptionStyle
     const page = pages.find(p => frame >= p.start && frame < p.end);
     if (current !== page) {
       current = page;
-      measured = page ? layout(page, style) : undefined;
+      measured = page ? layout(page, style, palette) : undefined;
       cached = undefined;
     }
     const active = page && style !== "classic"
@@ -283,7 +290,7 @@ export function createCaptionRenderer(voice: Recording, requested?: CaptionStyle
     const step = page && style === "pop" && active >= 0 ? Math.min(3, frame - page.tokens[active].start) : 0;
     if (cached && cached.active === active && cached.step === step) return cached.pixels;
     const pixels = Promise.resolve(measured).then(geometry => {
-      const content = geometry ? draw(geometry, style, active, step) : "";
+      const content = geometry ? draw(geometry, style, active, step, palette) : "";
       return sharp(svg(WIDTH, HEIGHT, base + content)).removeAlpha().raw().toBuffer();
     });
     cached = { active, step, pixels };

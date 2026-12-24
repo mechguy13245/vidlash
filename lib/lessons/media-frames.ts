@@ -1,11 +1,12 @@
 import sharp from "sharp";
 import { artSteps, sceneArt } from "./art";
-import { ink, label, rect, svg, white } from "./art-tools";
+import { label, rect, svg } from "./art-tools";
 import { FPS, type Voice } from "./media-speech";
 import { captionPages, createCaptionRenderer } from "./captions";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "./caption-styles";
 import { motionShot, timedSteps, type MotionShot } from "./motion";
 import type { Lesson } from "./types";
+import { lessonPalette } from "./visual-themes";
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -119,15 +120,16 @@ export async function* frames(
   progress: (scene: number) => Promise<void>,
   captionStyle: CaptionStyle = DEFAULT_CAPTION_STYLE,
 ) {
+  const palette = lessonPalette(lesson.theme);
   for (const index of lesson.scenes.keys()) {
     await progress(index);
     const voice = voices[index];
     const shot = motionShot(lesson, index, voice.cues, voice.frames);
-    const background = shot?.background ?? ink;
+    const background = palette.light ? palette.background : shot?.background ?? palette.background;
     const heading = shot?.heading ?? displayHeading(lesson, index);
-    const top = await band(HEADER, label(heading, 509, 190, 862, 85, white, true), background);
+    const top = await band(HEADER, label(heading, 509, 190, 862, 85, palette.text, true), background);
     const artwork = await illustration(lesson, index, voice, shot);
-    const captionAt = createCaptionRenderer(voice, captionStyle, background);
+    const captionAt = createCaptionRenderer(voice, captionStyle, background, palette);
     // The three regions are disjoint even during entrance animations. The
     // poster is exactly the first frame, including unanswered predictions.
     for (let start = 0; start < voice.frames; start += 4) {

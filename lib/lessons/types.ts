@@ -1,4 +1,5 @@
 import type { CaptionStyle } from "./caption-styles";
+import type { VisualTheme } from "./visual-themes";
 
 export const EXAMPLES = [
   "How do rainbows form?",
@@ -18,6 +19,7 @@ export const questionKey = (s: string) =>
 export type LessonScene = { heading: string; narration: string; visual: string };
 export type Lesson = {
   title: string;
+  theme?: VisualTheme;
   scenes: LessonScene[];
   sources: string[];
   matched?: boolean;

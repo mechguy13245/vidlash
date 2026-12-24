@@ -335,6 +335,14 @@ test("stop is idempotent for missing/stopped sandboxes but must not acknowledge 
   finally { clearTimeout(interrupted); }
 });
 
+test("the renderer accepts all storyboard themes and legacy lessons", () => {
+  assert.equal(parseLessonRenderRequest(request).lesson.theme, undefined);
+  for (const theme of ["navy", "teal", "parchment", "coral"]) {
+    assert.equal(parseLessonRenderRequest({ ...request, lesson: { ...request.lesson, theme } }).lesson.theme, theme);
+  }
+  assert.throws(() => parseLessonRenderRequest({ ...request, lesson: { ...request.lesson, theme: "#ff0000" } }));
+});
+
 test("request and result protocol rejects cross-attempt artifacts, missing parents and invalid timelines", () => {
   assert.throws(() => parseLessonRenderRequest({ ...request, attemptId: "../foreign" }));
   assert.throws(() => parseLessonRenderRequest({ ...request, reuseNarration: true }));

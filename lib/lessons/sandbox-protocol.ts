@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CAPTION_STYLES } from "./caption-styles";
+import { VISUAL_THEMES } from "./visual-themes";
 import type { Lesson } from "./types";
 import { type ArtifactManifest, type LessonTimeline, lessonArtifactPrefix, validateArtifactManifest } from "./connected-types";
 
@@ -12,6 +13,7 @@ export const LESSON_ESPEAK_PATH = "/usr/local/bin/espeak-ng";
 
 const lessonSchema = z.object({
   title: z.string().min(1).max(200),
+  theme: z.enum(VISUAL_THEMES).optional(),
   scenes: z.array(z.object({
     heading: z.string().min(1).max(200), narration: z.string().min(1).max(1500), visual: z.string().max(3000),
   }).strict()).min(1).max(20),

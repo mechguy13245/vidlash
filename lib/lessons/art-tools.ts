@@ -1,3 +1,5 @@
+import { lessonPalette, type LessonPalette } from "./visual-themes";
+
 /** Small SVG primitives for the square illustration between the lesson title and subtitles. */
 export const ink = "#10223b";
 export const white = "#fff5dd";
@@ -102,16 +104,16 @@ export function sparkle(x: number, y: number, r: number, color = white) {
   return group(path("M0 -20Q2 -2 16 0Q2 2 0 20Q-2 2 -16 0Q-2 -2 0 -20", color), x, y, r / 20);
 }
 
-export function svg(content: string, plain = false) {
+export function svg(content: string, plain = false, palette: LessonPalette = lessonPalette()) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1080" viewBox="0 0 1080 1080">
     <defs>
-      <radialGradient id="backdrop" cy="50%" r="65%"><stop stop-color="#1a4261"/><stop offset="1" stop-color="${ink}"/></radialGradient>
+      <radialGradient id="backdrop" cy="50%" r="65%"><stop stop-color="${palette.center}"/><stop offset="1" stop-color="${palette.background}"/></radialGradient>
       <radialGradient id="glow"><stop stop-color="#ffe3ae" stop-opacity=".55"/><stop offset="1" stop-color="#ffd076" stop-opacity="0"/></radialGradient>
       <linearGradient id="water" x1="0" y1="1" x2=".9" y2=".1"><stop stop-color="#29a9cf"/><stop offset=".36" stop-color="#2275b5"/><stop offset=".7" stop-color="#19588c"/><stop offset="1" stop-color="#54cced"/></linearGradient>
       <linearGradient id="silver" x1="0" y1="0" x2="1" y2=".5"><stop stop-color="#6e9cb7"/><stop offset=".4" stop-color="#d2f8ff"/><stop offset=".54" stop-color="#94c9de"/><stop offset=".8" stop-color="#bce9f9"/><stop offset="1" stop-color="#739fb5"/></linearGradient>
       <linearGradient id="dough" x1=".1" y1="0" x2=".4" y2="1"><stop stop-color="#fff1cd"/><stop offset=".7" stop-color="#ffcd92"/><stop offset="1" stop-color="#db864f"/></linearGradient>
       <linearGradient id="loaf" x1=".1" y1="0" x2=".3" y2="1"><stop stop-color="#ffdc74"/><stop offset=".7" stop-color="#e58939"/><stop offset="1" stop-color="#ae452b"/></linearGradient>
-      <pattern id="dots" width="46" height="46" patternUnits="userSpaceOnUse"><circle cx="23" cy="23" r="2.3" fill="#85bdd4" opacity=".16"/></pattern>
+      <pattern id="dots" width="46" height="46" patternUnits="userSpaceOnUse"><circle cx="23" cy="23" r="2.3" fill="${palette.dots}" opacity=".16"/></pattern>
     </defs>
     ${plain ? "" : rect(0, 0, 1080, 1080, 0, "url(#backdrop)") + rect(0, 0, 1080, 1080, 0, "url(#dots)")}
     ${content}

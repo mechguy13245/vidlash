@@ -1,4 +1,5 @@
 import type { LessonScene } from "./types";
+import { lessonPalette, type LessonPalette } from "./visual-themes";
 import { concreteExample } from "./art-examples";
 import { demonstration } from "./demonstrations";
 import { choices, signs, tracks, numberLine } from "./art-demonstrations";
@@ -18,8 +19,6 @@ import {
   ink,
   label,
   line,
-  lilac,
-  mint,
   opacity,
   outline,
   path,
@@ -30,7 +29,8 @@ import {
   white,
 } from "./art-tools";
 
-const colors = [gold, cyan, coral, mint, lilac];
+const navy = lessonPalette();
+type Artwork = { layers: string[]; palette: LessonPalette };
 const mark = (d: string) => line(d, ink, 8);
 const person = circle(0, -24, 23, ink) + path("M-45 44Q-43 10 0 10Q43 10 45 44Z", ink);
 const bulb = mark("M-16 23Q-16 14 -25 4A33 33 0 1 1 25 4Q16 14 16 23ZM-14 38H14M-7 51H7") +
@@ -264,7 +264,7 @@ const stepNumber = (i: number) => String(i + 1).padStart(2, "0");
 
 /** Steps of a flow or cycle are numbered; parts of one idea or the two
  * sides of a comparison are not ranked, so they get a neutral mark. */
-function symbol(text: string, i: number, x: number, y: number, scale = 1, color = colors[i % colors.length], unmatched: "step" | "neutral" | "idea" = "step", labelAbove = false) {
+function symbol(text: string, i: number, x: number, y: number, scale: number, color: string, unmatched: "step" | "neutral" | "idea" = "step", labelAbove = false) {
   const drawn = pictogram(text, color);
   const body = drawn ?? (unmatched === "idea" ? bulb : unmatched === "neutral" ? neutral : label(stepNumber(i), 0, 0, 118, 79, ink));
   // Every step shows its number, so a pictured step never leaves "02" alone.
@@ -275,17 +275,17 @@ function symbol(text: string, i: number, x: number, y: number, scale = 1, color 
   return group(circle(0, 0, 84, color, ink, 6) + body + badge, x, y, scale);
 }
 
-function flow(rows: string[]) {
+function flow(rows: string[], { fills, text }: LessonPalette) {
   const step = Math.min(300, 820 / rows.length);
   const top = 540 - (step * (rows.length - 1)) / 2;
   return rows.map((row, i) => {
     const y = top + step * i;
     return (
-      (i > 0 ? arrow(221, y - step + 76, 221, y - 76, white, 8) : "") +
-      line(`M302 ${y}H354`, colors[i], 6) +
-      circle(354, y, 8, colors[i]) +
-      symbol(row, i, 221, y, 0.82) +
-      label(row, 667, y, 550, 62, white, true)
+      (i > 0 ? arrow(221, y - step + 76, 221, y - 76, text, 8) : "") +
+      line(`M302 ${y}H354`, fills[i], 6) +
+      circle(354, y, 8, fills[i]) +
+      symbol(row, i, 221, y, 0.82, fills[i]) +
+      label(row, 667, y, 550, 62, text, true)
     );
   });
 }
@@ -301,7 +301,7 @@ function measurement(detail: string) {
 
 // Two lengths need the same origin, scale and unit. Never guess a conversion
 // or treat an approximate, fractional or ambiguous label as an exact mark.
-function rulers(names: string[], values: number[], unit: string) {
+function rulers(names: string[], values: number[], unit: string, { fills, accents, text, light }: LessonPalette) {
   const max = Math.max(10, ...values);
   const step = 840 / max;
   const zero = 120;
@@ -309,26 +309,27 @@ function rulers(names: string[], values: number[], unit: string) {
     const y = 317 + i * 442;
     const end = zero + value * step;
     return (
-      label(names[i], 390, y - 129, 570, 54, white, true) +
-      pill(value + " " + unit, 836, y - 129, 220, colors[i], 46) +
+      label(names[i], 390, y - 129, 570, 54, text, true) +
+      pill(value + " " + unit, 836, y - 129, 220, fills[i], 46) +
       rect(74, y, 932, 135, 17, white) +
-      rect(zero, y - 49, end - zero, 35, 6, colors[i]) +
+      rect(zero, y - 49, end - zero, 35, 6, fills[i]) +
       repeat(max + 1, (j) => {
         const x = zero + j * step;
         const major = j % (max > 12 ? 5 : 1) === 0 || j === value;
         return line(`M${x} ${y}v${major ? 57 : 28}`, ink, 5) +
           (major ? label(String(j), x, y + 94, step - 3, 36, ink) : "");
       }) +
-      line(`M${end} ${y - 54}v110`, colors[i], 9)
+      line(`M${end} ${y - 54}v110`, light ? accents[i] : fills[i], 9)
     );
   });
 }
 
-function compare([a, detailA, b, detailB]: string[]) {
+function compare([a, detailA, b, detailB]: string[], palette: LessonPalette) {
+  const { fills, accents, text, rule } = palette;
   const first = measurement(detailA);
   const second = measurement(detailB);
   if (first && second && first.unit === second.unit)
-    return rulers([a, b], [first.n, second.n], first.unit);
+    return rulers([a, b], [first.n, second.n], first.unit, palette);
   return [a, b].map((title, i) => {
     const x = 297 + i * 485;
     const detail = i === 0 ? detailA : detailB;
@@ -336,18 +337,18 @@ function compare([a, detailA, b, detailB]: string[]) {
     // phenomenon ("Looks bent"), but never lends a concept to the case:
     // "Detachment" is not drawn as a heart for "Immune to emotional pain".
     const both = title + " " + detail;
-    const subject = pictogram(title, colors[i]) || !science(both, colors[i]) ? title : both;
+    const subject = pictogram(title, fills[i]) || !science(both, fills[i]) ? title : both;
     return (
-      (i ? "" : line("M540 187V893", outline, 4) + circle(540, 540, 15, outline)) +
-      symbol(subject, i, x, 300, 1.76, colors[i], "neutral") +
-      label(title, x, 566, 422, 57, colors[i], true) +
-      rect(x - 52, 670, 104, 7, 4, colors[i]) +
-      label(detail, x, 794, 406, 54, white, true)
+      (i ? "" : line("M540 187V893", rule, 4) + circle(540, 540, 15, rule)) +
+      symbol(subject, i, x, 300, 1.76, fills[i], "neutral") +
+      label(title, x, 566, 422, 57, accents[i], true) +
+      rect(x - 52, 670, 104, 7, 4, fills[i]) +
+      label(detail, x, 794, 406, 54, text, true)
     );
   });
 }
 
-function cycle(rows: string[]) {
+function cycle(rows: string[], { fills, text, rule }: LessonPalette) {
   const count = rows.length;
   const radius = 270;
   const node = (i: number) => {
@@ -360,41 +361,41 @@ function cycle(rows: string[]) {
     const [bx, by] = node(i + 0.56);
     const upside = y < 540;
     return (
-      (i ? "" : circle(540, 540, radius, "none", outline, 5)) +
-      group(path("M-18 -22L18 0L-18 22Z", white), ax, ay, 1, (Math.atan2(by - ay, bx - ax) * 180) / Math.PI) +
-      symbol(row, i, x, y, 0.92, colors[i % colors.length], "step", upside) +
-      label(row, x, y + (upside ? -143 : count === 3 ? 202 : 143), count === 4 ? 330 : 406, 52, white, true)
+      (i ? "" : circle(540, 540, radius, "none", rule, 5)) +
+      group(path("M-18 -22L18 0L-18 22Z", text), ax, ay, 1, (Math.atan2(by - ay, bx - ax) * 180) / Math.PI) +
+      symbol(row, i, x, y, 0.92, fills[i], "step", upside) +
+      label(row, x, y + (upside ? -143 : count === 3 ? 202 : 143), count === 4 ? 330 : 406, 52, text, true)
     );
   });
 }
 
-function core([topic, ...items]: string[]) {
+function core([topic, ...items]: string[], { fills, text }: LessonPalette) {
   const center = 305;
-  const root = rect(184, 165, 712, 258, 129, gold) + label(topic, 540, 294, 598, 72, ink, true);
+  const root = rect(184, 165, 712, 258, 129, fills[0]) + label(topic, 540, 294, 598, 72, ink, true);
   return [
     root,
     ...items.map((item, i) => {
       const x = 217 + (646 * i) / (items.length - 1);
       return (
-        line(`M540 ${center + 118}Q540 538 ${x} 642`, colors[i + 1], 7) +
-        symbol(item, i, x, 677, 0.87, colors[i + 1], "neutral") +
-        label(item, x, 863, 288, 52, white, true)
+        line(`M540 ${center + 118}Q540 538 ${x} 642`, fills[i + 1], 7) +
+        symbol(item, i, x, 677, 0.87, fills[i + 1], "neutral") +
+        label(item, x, 863, 288, 52, text, true)
       );
     }),
   ];
 }
 
-function scale([a, numA, b, numB, unit]: string[]) {
+function scale([a, numA, b, numB, unit]: string[], { fills, accents, text }: LessonPalette) {
   const magnitude = Math.max(Number(numA), Number(numB));
   const base = 812;
   return [numA, numB].map((raw, i) => {
     const x = i ? 743 : 337;
     const h = Math.round(500 * (Number(raw) / magnitude));
     return (
-      (i ? "" : line(`M118 ${base}H962`, white, 5)) +
-      rect(x - 113, base - h, 226, h, 0, colors[i]) +
-      label(raw + " " + unit, x, base - h - 74, 386, 55, white, true) +
-      label(i ? b : a, x, 905, 378, 52, colors[i], true)
+      (i ? "" : line(`M118 ${base}H962`, text, 5)) +
+      rect(x - 113, base - h, 226, h, 0, fills[i]) +
+      label(raw + " " + unit, x, base - h - 74, 386, 55, text, true) +
+      label(i ? b : a, x, 905, 378, 52, accents[i], true)
     );
   });
 }
@@ -474,69 +475,81 @@ function writing(scene: LessonScene, context: string) {
   return quiz ? [cards.join("")] : cards;
 }
 
-/** Leave the spoken words in the captions. Unstructured notes cannot establish a diagram. */
-function fallback(scene: LessonScene, index: number, context: string) {
-  const examples = writing(scene, context);
-  if (examples) return examples;
-  const text = (scene.narration || scene.heading).replace(/\s+/g, " ").trim();
-  const echo = echoDiagram(text);
-  if (echo) return echo;
-  const recipe = recipeDiagram(scene);
-  if (recipe) return recipe;
-  const inOrbit = orbitDiagram(text);
-  if (inOrbit) return inOrbit;
-  const color = colors[index % colors.length];
-  if (/\b(shadows?|lamps?|flashlights?)\b/i.test(text) && /\b(hands?|walls?|blocks?|rays?)\b/i.test(text)) {
-    const close = /toward(?:s)? (?:the )?(?:lamp|light)|wider fan|shadow (?:grows|gets bigger)/i.test(text);
-    return shadow(close).map(layer => group(layer, 0, 146));
-  }
-  const orbit = opacity(0.55, circle(540, 540, 336, "none", outline, 4) + circle(540, 540, 277, "none", outline, 4));
-  return [
-    orbit + symbol(text, index, 540, 540, 2.72, color, "idea"),
-    sparkle(287, 316, 45, color) + sparkle(841, 682, 45, cyan),
-  ];
+function native(drawing: string | string[]): Artwork {
+  return { layers: Array.isArray(drawing) ? drawing : [drawing], palette: navy };
 }
 
-export function diagram(scene: LessonScene, index = 0, context = "") {
+/** Leave the spoken words in the captions. Unstructured notes cannot establish a diagram. */
+function fallback(scene: LessonScene, index: number, context: string, palette: LessonPalette): Artwork {
+  const examples = writing(scene, context);
+  if (examples) return native(examples);
+  const text = (scene.narration || scene.heading).replace(/\s+/g, " ").trim();
+  const echo = echoDiagram(text);
+  if (echo) return native(echo);
+  const recipe = recipeDiagram(scene);
+  if (recipe) return native(recipe);
+  const inOrbit = orbitDiagram(text);
+  if (inOrbit) return native(inOrbit);
+  const { fills, rule } = palette;
+  const color = fills[index % fills.length];
+  if (/\b(shadows?|lamps?|flashlights?)\b/i.test(text) && /\b(hands?|walls?|blocks?|rays?)\b/i.test(text)) {
+    const close = /toward(?:s)? (?:the )?(?:lamp|light)|wider fan|shadow (?:grows|gets bigger)/i.test(text);
+    return native(shadow(close).map(layer => group(layer, 0, 146)));
+  }
+  const orbit = opacity(0.55, circle(540, 540, 336, "none", rule, 4) + circle(540, 540, 277, "none", rule, 4));
+  return { palette, layers: [
+    orbit + symbol(text, index, 540, 540, 2.72, color, "idea"),
+    sparkle(287, 316, 45, color) + sparkle(841, 682, 45, fills[1]),
+  ] };
+}
+
+export function diagramArtwork(scene: LessonScene, index: number, context: string, palette = navy): Artwork {
+  // Illustrated demonstrations keep their own backdrop and paint where it
+  // carries meaning or where labels were laid out for that exact backdrop.
+  const themed = (layers: string[]) => ({ layers, palette });
   const geometry = parallelogramDiagram(scene, index);
-  if (geometry) return geometry;
+  if (geometry) return native(geometry);
   const [kind, ...parts] = scene.visual.split("|").map((s) => s.trim());
   if (parts.every((p) => p.length > 0 && p.length <= 38)) {
-    const teaching = teachingDiagram(kind, parts);
-    if (teaching) return teaching;
+    const teaching = teachingDiagram(kind, parts, palette);
+    if (teaching) return kind === "pizza" ? themed(teaching) : native(teaching);
     const demo = demonstration(kind, parts);
-    if (demo?.kind === "choice") return choices(demo.options);
-    if (demo?.kind === "contrast") return signs(demo.word);
-    if (demo?.kind === "perspective") return tracks();
-    if (demo?.kind === "numberline") return numberLine(demo.points);
+    if (demo?.kind === "choice") return native(choices(demo.options));
+    if (demo?.kind === "contrast") return native(signs(demo.word));
+    if (demo?.kind === "perspective") return native(tracks());
+    if (demo?.kind === "numberline") return native(numberLine(demo.points));
     if (demo?.kind === "shadow") {
-      return [...shadow(demo.close, /\bdinosaur\b/i.test(context || scene.narration)), label(demo.close ? "Closer to the lamp" : "Farther from the lamp", 540, 845, 900, 64, white, true)];
+      return native([...shadow(demo.close, /\bdinosaur\b/i.test(context || scene.narration)), label(demo.close ? "Closer to the lamp" : "Farther from the lamp", 540, 845, 900, 64, white, true)]);
     }
     if (kind === "fraction") {
-      const drawing = fractionDiagram(parts);
-      if (drawing) return drawing;
+      const drawing = fractionDiagram(parts, palette);
+      if (drawing) return themed(drawing);
     }
     if (["flow", "core", "compare"].includes(kind) && !scene.narration.includes("?")) {
       if (/\bdinosaur\b/i.test(context) && /\blamp\b/i.test(context) && /\bwall\b/i.test(context) &&
         /\b(?:stay put|stay still|stay fixed)\b/i.test(scene.narration) && /\btoy\b/i.test(scene.narration)) {
-        return [...shadow(false, true), label("Only the toy moves", 540, 847, 899, 66, white, true)];
+        return native([...shadow(false, true), label("Only the toy moves", 540, 847, 899, 66, white, true)]);
       }
       const example = concreteExample(scene);
-      if (example) return example;
+      if (example) return native(example);
       const orbital = orbitDiagram(scene.narration);
-      if (orbital) return orbital;
+      if (orbital) return native(orbital);
     }
-    if (kind === "flow" && parts.length >= 2 && parts.length <= 4) return flow(parts);
-    if (kind === "compare" && parts.length === 4) return compare(parts);
-    if (kind === "cycle" && parts.length >= 3 && parts.length <= 4) return cycle(parts);
-    if (kind === "core" && parts.length >= 3 && parts.length <= 4) return core(parts);
+    if (kind === "flow" && parts.length >= 2 && parts.length <= 4) return themed(flow(parts, palette));
+    if (kind === "compare" && parts.length === 4) return themed(compare(parts, palette));
+    if (kind === "cycle" && parts.length >= 3 && parts.length <= 4) return themed(cycle(parts, palette));
+    if (kind === "core" && parts.length >= 3 && parts.length <= 4) return themed(core(parts, palette));
     if (
       kind === "scale" &&
       parts.length === 5 &&
       [parts[1], parts[3]].every((v) => /^\d{1,10}(?:\.\d{1,6})?$/.test(v)) &&
       Math.max(Number(parts[1]), Number(parts[3])) > 0
     )
-      return scale(parts);
+      return themed(scale(parts, palette));
   }
-  return fallback(scene, index, context);
+  return fallback(scene, index, context, palette);
+}
+
+export function diagram(scene: LessonScene, index = 0, context = "") {
+  return diagramArtwork(scene, index, context).layers;
 }
