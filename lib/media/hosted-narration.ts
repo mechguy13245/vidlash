@@ -5,7 +5,7 @@ import { readWave } from "../lessons/media-speech";
 import { lessonIssues } from "../lessons/messages";
 import { parseNarrationWords, type NarrationWord } from "../lessons/narration-timing";
 import type { Lesson } from "../lessons/types";
-import { chooseNarrator, narrationLanguage, type NarrationProfile } from "./narration-preset";
+import { chooseNarrator, lessonPreset, narrationLanguage, type NarrationProfile } from "./narration-preset";
 
 export type StagedNarrationFile = { name: string; bytes: Buffer };
 type NarrationOptions = { env?: NodeJS.ProcessEnv; signal?: AbortSignal; fetch?: typeof fetch };
@@ -16,6 +16,7 @@ const sampleRate = 24000;
 const responseLimit = 4 * 1024 * 1024;
 const wordLimit = 1500;
 const modelIds = new Set(["eleven_flash_v2_5", "eleven_multilingual_v2", "eleven_v4"]);
+const falVoices = { tutor: "Sarah", documentary: "Liam", story: "Sarah", explainer: "Sarah" };
 
 export class HostedNarrationError extends Error {
   constructor() {
@@ -27,6 +28,10 @@ function enabled(env: NodeJS.ProcessEnv) {
   return env.VIDLASH_OFFLINE !== "1" && env.VIDLASH_HOSTED_NARRATION === "1";
 }
 
+export function usesFalNarration(env = process.env) {
+  return enabled(env) && env.VIDLASH_NARRATION_PROVIDER === "fal";
+}
+
 function providers(env: NodeJS.ProcessEnv) {
   return {
     sarvamAvailable: !!env.SARVAM_API_KEY?.trim(),
@@ -36,6 +41,7 @@ function providers(env: NodeJS.ProcessEnv) {
 
 export function hostedNarrationMode(env = process.env) {
   if (!enabled(env)) return "system";
+  if (usesFalNarration(env)) return env.FAL_KEY?.trim() ? "hosted" : "unavailable";
   const { sarvamAvailable, elevenLabsAvailable } = providers(env);
   if (sarvamAvailable && env.VIDLASH_SARVAM_APPROVED_US_ENGLISH === "1" &&
       /^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(env.VIDLASH_SARVAM_VOICE_US_EXPLAINER?.trim() ?? "")) return "hosted";
@@ -45,11 +51,7 @@ export function hostedNarrationMode(env = process.env) {
   return "unavailable";
 }
 
-async function post(get: typeof fetch, url: string, options: RequestInit, signal: AbortSignal): Promise<Json> {
-  const result = await get(url, {
-    ...options, method: "POST", redirect: "error", cache: "no-store",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(22_000)]),
-  });
+async function responseBytes(result: Response) {
   if (!result.ok || !result.body || Number(result.headers.get("content-length")) > responseLimit) {
     await result.body?.cancel().catch(() => {});
     throw new HostedNarrationError();
@@ -65,13 +67,21 @@ async function post(get: typeof fetch, url: string, options: RequestInit, signal
       if (size > responseLimit) throw new HostedNarrationError();
       chunks.push(value);
     }
-    const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new HostedNarrationError();
-    return value as Json;
+    return Buffer.concat(chunks, size);
   } finally {
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+async function post(get: typeof fetch, url: string, options: RequestInit, signal: AbortSignal, timeout = 22_000): Promise<Json> {
+  const bytes = await responseBytes(await get(url, {
+    ...options, method: "POST", redirect: "error", cache: "no-store",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+  }));
+  const value: unknown = JSON.parse(bytes.toString("utf8"));
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new HostedNarrationError();
+  return value as Json;
 }
 
 function audio(value: unknown) {
@@ -219,6 +229,80 @@ function elevenWords(value: unknown): NarrationWord[] {
   return words;
 }
 
+async function recordFal(lines: string[], lesson: Lesson, get: typeof fetch, key: string, signal: AbortSignal) {
+  const text = lines.join("\n\n");
+  if (text.length > 5000) throw new HostedNarrationError();
+  const preset = /\b(?:stoicism|stoic philosophy)\b/i.test(lesson.title) ? "documentary" : lessonPreset(lesson);
+  const result = await post(get, "https://fal.run/fal-ai/elevenlabs/tts/eleven-v3", {
+    headers: {
+      Authorization: "Key " + key,
+      "Content-Type": "application/json",
+      "X-Fal-Store-IO": "0",
+      "X-Fal-Object-Lifecycle-Preference": '{"expiration_duration_seconds":3600}',
+    },
+    body: JSON.stringify({
+      text, voice: falVoices[preset], language_code: "en", output_format: "pcm_24000",
+      timestamps: true, stability: 0.5, apply_text_normalization: "off",
+    }),
+  }, signal, 60_000);
+  const media = result.audio as { url?: unknown } | undefined;
+  if (typeof media?.url !== "string") throw new HostedNarrationError();
+  const address = new URL(media.url);
+  if (address.protocol !== "https:" || !address.hostname.endsWith(".fal.media") ||
+      address.username || address.password || address.port) throw new HostedNarrationError();
+  const chunks = result.timestamps;
+  if (!Array.isArray(chunks) || !chunks.length || chunks.length > 512) throw new HostedNarrationError();
+  const alignment: { characters: unknown[]; character_start_times_seconds: unknown[]; character_end_times_seconds: unknown[] } = {
+    characters: [], character_start_times_seconds: [], character_end_times_seconds: [],
+  };
+  for (const chunk of chunks) {
+    const { characters, character_start_times_seconds: starts, character_end_times_seconds: ends } = chunk ?? {};
+    if (!Array.isArray(characters) || !Array.isArray(starts) || !Array.isArray(ends) ||
+      characters.length !== starts.length || characters.length !== ends.length ||
+      alignment.characters.length + characters.length > wordLimit * 4) throw new HostedNarrationError();
+    alignment.characters.push(...characters);
+    alignment.character_start_times_seconds.push(...starts);
+    alignment.character_end_times_seconds.push(...ends);
+  }
+  const heard = elevenWords(alignment);
+  // The CDN download is scoped to a verified host and never receives the provider credential.
+  const pcm = await responseBytes(await get(address, { redirect: "error", cache: "no-store", signal }));
+  if (pcm.length < 2 || pcm.length % 2 || pcm.length > 90 * sampleRate * 2) throw new HostedNarrationError();
+  const seconds = pcm.length / (sampleRate * 2);
+  let words: NarrationWord[];
+  try { words = assignWords(text, heard, seconds, "en", false); }
+  catch { words = assignWords(text, heard, seconds, "en", true); }
+  let offset = 0;
+  let previousSample = 0;
+  return lines.map(line => {
+    const lineWords = words.slice(offset, offset + line.split(" ").length);
+    offset += lineWords.length;
+    const after = words[offset];
+    const endSample = after ? Math.floor(sampleRate * (lineWords.at(-1)!.end + after.start) / 2) : pcm.length / 2;
+    if (endSample <= previousSample) throw new HostedNarrationError();
+    const start = previousSample / sampleRate;
+    const wave = pcmWave(pcm.subarray(previousSample * 2, endSample * 2));
+    previousSample = endSample;
+    const length = lengthOf(wave);
+    const relative = lineWords.map(word => ({
+      text: word.text, start: Math.max(0, word.start - start), end: Math.min(length, word.end - start),
+    }));
+    return { wave, words: parseNarrationWords(line, { version: 1, words: relative }, length) };
+  });
+}
+
+function narrationFiles(lines: string[], recordings: Recording[]) {
+  const staged = recordings.flatMap(({ wave, words }, i) => {
+    const name = createHash("sha256").update(lines[i]).digest("hex");
+    return [{ name: name + ".wav", bytes: wave },
+      { name: name + ".timing.json", bytes: Buffer.from(JSON.stringify({ version: 1, words })) }];
+  });
+  const wavBytes = staged.filter(file => file.name.endsWith(".wav")).reduce((sum, file) => sum + file.bytes.length, 0);
+  const timingBytes = staged.filter(file => file.name.endsWith(".json")).reduce((sum, file) => sum + file.bytes.length, 0);
+  if (wavBytes > MAX_VOICE_BYTES || timingBytes > MAX_WORD_TIMING_BYTES) throw new HostedNarrationError();
+  return staged;
+}
+
 async function record(
   text: string, profile: NarrationProfile, get: typeof fetch, env: NodeJS.ProcessEnv, signal: AbortSignal,
 ): Promise<Recording> {
@@ -300,15 +384,22 @@ export async function prepareHostedNarration(
 ): Promise<StagedNarrationFile[] | undefined> {
   if (!enabled(env)) return;
   const language = narrationLanguage(lesson);
-  const availability = providers(env);
-  const profile = chooseNarrator(lesson, { env, language, ...availability });
-  if (language === "es" && !profile) return;
-  if (!profile) throw new HostedNarrationError();
   const lines = [...new Set(lesson.scenes.map(scene => scene.narration.trim().replace(/\s+/gu, " ")))];
   if (!lines.length || lesson.scenes.length > 20 || lines.some(line => !line || line.length > wordLimit))
     throw new HostedNarrationError();
   const deadline = AbortSignal.timeout(100_000);
   const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  if (usesFalNarration(env)) {
+    if (language === "es") return;
+    const key = env.FAL_KEY?.trim();
+    if (!key) throw new HostedNarrationError();
+    try { return narrationFiles(lines, await recordFal(lines, lesson, get, key, combined)); }
+    catch { throw new HostedNarrationError(); }
+  }
+  const availability = providers(env);
+  const profile = chooseNarrator(lesson, { env, language, ...availability });
+  if (language === "es" && !profile) return;
+  if (!profile) throw new HostedNarrationError();
   try {
     return await stage(lines, profile, get, env, combined);
   } catch {

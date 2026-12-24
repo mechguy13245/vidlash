@@ -22,6 +22,55 @@ const build = (title: string, ...lines: string[]): Lesson => ({
 });
 
 const pcm = Buffer.alloc(24_000 * 2);
+test("fal uses one US voice and splits native timing after one inference request", async () => {
+  const env = { ...both, VIDLASH_NARRATION_PROVIDER: "fal", FAL_KEY: "fixture-fal" };
+  const lesson = build("What is Stoicism?", "Pause. Look again.", "Choose your response.");
+  const text = lesson.scenes.map(scene => scene.narration).join("\n\n");
+  const timing = [...text].map((_, index) => index * .04);
+  const chunks = [[0, 7], [7, text.length]].map(([start, end]) => ({
+    characters: [...text.slice(start, end)],
+    character_start_times_seconds: timing.slice(start, end),
+    character_end_times_seconds: timing.slice(start, end).map(time => time + .035),
+  }));
+  const calls: string[] = [];
+  const files = await prepareHostedNarration(lesson, { env, fetch: async (input, options) => {
+    const url = String(input);
+    calls.push(url);
+    if (url === "https://fal.run/fal-ai/elevenlabs/tts/eleven-v3") {
+      assert.equal(options?.method, "POST");
+      assert.equal(new Headers(options?.headers).get("authorization"), "Key fixture-fal");
+      assert.deepEqual(JSON.parse(String(options?.body)), {
+        text, voice: "Liam", language_code: "en", timestamps: true,
+        output_format: "pcm_24000", stability: .5, apply_text_normalization: "off",
+      });
+      return Response.json({ audio: { url: "https://v3.fal.media/example.pcm" }, timestamps: chunks });
+    }
+    assert.equal(url, "https://v3.fal.media/example.pcm");
+    assert.equal(new Headers(options?.headers).has("authorization"), false);
+    return new Response(Buffer.alloc(96_000, 8));
+  } });
+  assert.equal(calls.length, 2);
+  assert.equal(files?.length, 4);
+  assert.equal(readWave(files![0].bytes).pcm.length + readWave(files![2].bytes).pcm.length, 96_000);
+  assert.deepEqual(JSON.parse(files![1].bytes.toString()).words.map((word: { text: string }) => word.text),
+    ["Pause.", "Look", "again."]);
+  const second = JSON.parse(files![3].bytes.toString()).words;
+  assert.deepEqual(second.map((word: { text: string }) => word.text), ["Choose", "your", "response."]);
+  assert(second[0].start < .15);
+});
+
+test("fal denial fails once without recording with another provider", async () => {
+  const env = { ...both, VIDLASH_NARRATION_PROVIDER: "fal", FAL_KEY: "fixture-fal" };
+  const lesson = build("How vaccines work", "The immune system remembers.");
+  let attempts = 0;
+  await assert.rejects(prepareHostedNarration(lesson, { env, fetch: async () => {
+    attempts++;
+    return new Response("private provider detail", { status: 403 });
+  } }), error => error instanceof HostedNarrationError && !error.message.includes("private provider"));
+  assert.equal(attempts, 1);
+  assert.equal(hostedNarrationMode({ ...env, FAL_KEY: "" }), "unavailable");
+});
+
 pcm.writeInt16LE(9_000, 100);
 const wave = Buffer.alloc(44);
 wave.write("RIFF");

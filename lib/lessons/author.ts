@@ -17,7 +17,7 @@ import { drawingChange, illustratedRequest, moonCorrection, scriptArt } from "./
 import { cardinal, pizzaProblem, subtractionLesson } from "./subtraction";
 import { compareFractions } from "./fractions";
 import { sampleIndex, sampleLesson, sampleRevision } from "./samples";
-import { completeHostedLesson, hostedWriterAvailable } from "./hosted-writer";
+import { completeHostedLesson, hostedWriterAvailable, lessonWriterAllowedFor } from "./hosted-writer";
 import { humanTopicContract } from "./human-topics";
 import { HumanAuthorError, writeHumanLesson } from "./human-author";
 import { recordWriterDiagnostic, withWriterFailureDiagnostics, withWriterStage } from "./writer-diagnostics";
@@ -64,7 +64,8 @@ export function localModel() {
     ) ?? null
   );
 }
-export function canGenerate() {
+export function canGenerate(owner?: string) {
+  if (owner !== undefined && !lessonWriterAllowedFor(owner)) return false;
   if (requiresBedrock()) return hostedWriterAvailable();
   return hostedWriterAvailable() || !!localModel();
 }
@@ -301,7 +302,7 @@ function needsMaterial(prompt: string, existingLesson = false) {
   return /^(?:(?:can|could) you |please )?(?:what (?:is|does|are) |which |summari[sz]e |translate |read |interpret |explain (?:my|this|our|the \w+ (?:line|sentence|paragraph|column|row))\b|tell me )/.test(text);
 }
 
-export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson | undefined {
+export function prepareLesson(request: LessonRequest, parent?: Lesson, owner?: string): Lesson | undefined {
   if (request.notes) return fromScript(request.prompt, request.notes, parent);
   if (!parent) {
     const calculation = compareFractions(request.prompt, request.duration);
@@ -363,7 +364,7 @@ export function prepareLesson(request: LessonRequest, parent?: Lesson): Lesson |
     const illustrated = illustratedRequest(request.prompt, request.duration);
     if (illustrated) return illustrated;
   }
-  if (!canGenerate()) {
+  if (!canGenerate(owner)) {
     throw new LessonError(
       parent
         ? lessonIssues.instructions

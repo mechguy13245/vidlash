@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
-import { completeHostedLesson, hostedWriterAvailable, hostedWriterProvider } from "../lib/lessons/hosted-writer";
+import { completeHostedLesson, hostedWriterAvailable, hostedWriterProvider, withHostedWriterCallLimit } from "../lib/lessons/hosted-writer";
 import { bedrockWriterConfig } from "../lib/lessons/bedrock-writer";
-import { canGenerate, LessonError, writeLesson } from "../lib/lessons/author";
+import { canGenerate, LessonError, prepareLesson, writeLesson } from "../lib/lessons/author";
 import { lessonIssues } from "../lib/lessons/messages";
 import { withWriterDiagnostics, withWriterStage, type WriterDiagnostic, type WriterOutcome } from "../lib/lessons/writer-diagnostics";
 
@@ -13,6 +13,7 @@ const variables = [
   "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "VIDLASH_CHAT_URL", "VIDLASH_CHAT_MODEL",
   "VIDLASH_MODEL_WRITER", "VIDLASH_MODEL_JUDGE", "VIDLASH_MODEL_ALL",
   "VIDLASH_LESSON_PROVIDER", "VIDLASH_BEDROCK_MODEL_WRITER", "VIDLASH_BEDROCK_MODEL_JUDGE",
+  "VIDLASH_LESSON_AI_LIVE", "VIDLASH_LESSON_WRITER_OWNER",
   "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ENDPOINT_URL", "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
 ] as const;
 const original = new Map(variables.map(key => [key, process.env[key]]));
@@ -175,6 +176,27 @@ async function main() {
     assert.equal(replies.length, 0);
     assert(!JSON.stringify(success).includes("private"));
     console.log("PASS hosted writer SDK requests, model routing, single-scene revision, guarded availability, offline isolation, bounded responses and sanitized failure diagnostics.");
+
+    process.env.VIDLASH_AI_LIVE = "0";
+    process.env.VIDLASH_LESSON_AI_LIVE = "1";
+    process.env.VIDLASH_LESSON_WRITER_OWNER = "fixture-owner";
+    assert(hostedWriterAvailable());
+    for (const prompt of ["How vaccines work in a human body", "What is Stoicism?"]) {
+      const request = { id: randomUUID(), prompt, duration: 30 as const };
+      assert.equal(prepareLesson(request, undefined, "fixture-owner"), undefined);
+      assert.throws(() => prepareLesson(request, undefined, "other-owner"), { message: lessonIssues.unavailable });
+    }
+    const before = requests.length;
+    replies.push(response("Budgeted answer."));
+    await withHostedWriterCallLimit(1, async () => {
+      assert.equal(await completeHostedLesson(messages), "Budgeted answer.");
+      await assert.rejects(completeHostedLesson(messages), /request limit/);
+    });
+    assert.equal(requests.length, before + 1);
+    delete process.env.VIDLASH_LESSON_AI_LIVE;
+    delete process.env.VIDLASH_LESSON_WRITER_OWNER;
+    process.env.VIDLASH_AI_LIVE = "1";
+    console.log("PASS account-scoped Creator eligibility and bounded Anthropic calls");
 
     // No real credentials or network are used. Bedrock must win even when a
     // valid-looking direct key and stale endpoint overrides are present.

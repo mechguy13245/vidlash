@@ -117,7 +117,7 @@ export class PostgresLessonStore {
       const priorJob = parentRow?.job;
       const parent = priorJob?.lesson;
       if (body.captionOnly && !parent) throw new LessonError(lessonIssues.original, 409);
-      const lesson = body.captionOnly ? parent : prepared ?? prepareLesson(body, parent);
+      const lesson = body.captionOnly ? parent : prepared ?? prepareLesson(body, parent, owner);
       const visualOnly = !!(parent && lesson && !body.captionOnly && !body.notes &&
         lesson.scenes.length === parent.scenes.length &&
         lesson.scenes.every((scene, i) => scene.narration === parent.scenes[i].narration) &&
@@ -220,12 +220,16 @@ export class PostgresLessonStore {
       await tx.execute(sql`DELETE FROM vidlash.lesson_jobs WHERE owner=${row.owner} AND id=${row.id}::uuid`);
       if (row.attempt_id) await this.queueCleanup(tx, row.attempt_id);
     }
-    const stale = await rows<JobRow>(tx, sql`SELECT j.* FROM vidlash.lesson_jobs j
+    const stale = await rows<JobRow & { render_started: boolean }>(tx, sql`SELECT j.*,
+      (a.launch_pending IS TRUE OR a.sandbox IS NOT NULL) AS render_started FROM vidlash.lesson_jobs j
       LEFT JOIN vidlash.lesson_attempts a ON a.id=j.attempt_id WHERE j.state='running'
       AND (a.id IS NULL OR a.lease_until<=now())`);
     for (const row of stale) {
       if (row.attempt_id) await this.queueCleanup(tx, row.attempt_id);
-      const retry = row.attempts < 2;
+      const pilot = process.env.VIDLASH_LESSON_WRITER_OWNER?.trim();
+      const paidPilot = !!pilot && row.owner === pilot;
+      const meteredRender = process.env.VIDLASH_NARRATION_PROVIDER === "fal" && row.render_started;
+      const retry = row.attempts < 2 && !paidPilot && !meteredRender;
       Object.assign(row.job, retry
         ? { status: "queued", stage: "Waiting to start", progress: 0 }
         : { status: "failed", stage: "Couldn’t finish", error: lessonIssues.interrupted });

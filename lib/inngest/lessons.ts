@@ -1,11 +1,12 @@
 import "server-only";
 import { inngest, EVENTS } from "./client";
 import { LessonError, writeLesson } from "../lessons/author";
+import { lessonWriterAllowedFor, withHostedWriterCallLimit } from "../lessons/hosted-writer";
 import { lessonIssues } from "../lessons/messages";
 import * as jobs from "../lessons/jobs-postgres";
 import { deleteLessonArtifacts } from "../lessons/artifacts";
 import { startLessonRender, pollLessonRender, stopLessonRender } from "../lessons/render-connected";
-import { HostedNarrationError, prepareHostedNarration } from "../media/hosted-narration";
+import { HostedNarrationError, prepareHostedNarration, usesFalNarration } from "../media/hosted-narration";
 
 /** Renew a writer's lease while it awaits a bounded provider response. */
 async function whileLeased<T>(attemptId: string, work: () => Promise<T>) {
@@ -58,17 +59,25 @@ export const lessonGeneration = inngest.createFunction(
     const task = await step.run("claim", () => jobs.claimJob());
     if (!task) return { state: "idle" };
     const { attemptId } = task;
+    const reuseNarration = !!(task.job.captionOnly || task.job.visualOnly);
+    const writerAllowed = lessonWriterAllowedFor(task.owner);
+    const fal = usesFalNarration();
+    const singleFalAttempt = fal && writerAllowed && !reuseNarration;
+    const paidPilot = !!process.env.VIDLASH_LESSON_WRITER_OWNER?.trim() && writerAllowed;
     const written = await step.run("write", async () => {
       if (!await jobs.heartbeat(attemptId)) return null;
       const current = await jobs.loadAttempt(attemptId);
       if (!current) return null;
       try {
         return await whileLeased(attemptId, async () => {
-          const lesson = current.job.lesson ?? await writeLesson(current.job, current.parentLesson ?? undefined,
+          if (!current.job.lesson && !writerAllowed)
+            throw new LessonError(lessonIssues.unavailable);
+          const write = () => writeLesson(current.job, current.parentLesson ?? undefined,
             async (stage, progress) => {
               if (!await jobs.checkpoint(attemptId, { stage, progress }))
                 throw new LessonError("This video was cancelled.", 409);
             });
+          const lesson = current.job.lesson ?? await (paidPilot ? withHostedWriterCallLimit(2, write) : write());
           if (!await jobs.checkpoint(attemptId, { lesson, stage: "Preparing illustrations", progress: 25 })) return null;
           return lesson;
         });
@@ -89,11 +98,13 @@ export const lessonGeneration = inngest.createFunction(
       // A replay of an unacknowledged launch must not pay for speech again.
       if (!launch || launch.launch_pending) return null;
       try {
-        const reuseNarration = !!(task.job.captionOnly || task.job.visualOnly);
         const started = await whileLeased(attemptId, async () => {
           if (!reuseNarration && !await jobs.checkpoint(attemptId, { stage: "Recording narration", progress: 28 })) return null;
-          const narration = reuseNarration ? undefined : await prepareHostedNarration(written);
-          if (!await jobs.beginSandboxLaunch(attemptId)) return null;
+          // Reserve the attempt before the paid call. A replay after an
+          // ambiguous worker exit must not submit the same script again.
+          if (singleFalAttempt && !await jobs.beginSandboxLaunch(attemptId)) return null;
+          const narration = reuseNarration || (fal && !writerAllowed) ? undefined : await prepareHostedNarration(written);
+          if (!singleFalAttempt && !await jobs.beginSandboxLaunch(attemptId)) return null;
           return startLessonRender({
             attemptId, lesson: written, duration: task.job.duration, captionStyle: task.job.captionStyle,
             parentManifest: narration ? undefined : task.parentManifest ?? undefined, reuseNarration,
@@ -108,7 +119,7 @@ export const lessonGeneration = inngest.createFunction(
       } catch (error) {
         const narrationFailed = error instanceof HostedNarrationError;
         await jobs.failJob(attemptId, narrationFailed ? lessonIssues.narration : lessonIssues.render,
-          { retryable: !narrationFailed });
+          { retryable: !narrationFailed && !singleFalAttempt });
         return null;
       }
     });
@@ -126,7 +137,7 @@ export const lessonGeneration = inngest.createFunction(
             const published = await jobs.completeJob(attemptId, progress.manifest, progress.timeline);
             if (!published) return { state: "cancelled" } as const;
           } else {
-            await jobs.failJob(attemptId, lessonIssues.render, { retryable: true });
+            await jobs.failJob(attemptId, lessonIssues.render, { retryable: !singleFalAttempt });
           }
           return { state: progress.state };
         });

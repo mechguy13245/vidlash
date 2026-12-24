@@ -3,7 +3,7 @@ import { isMockAI } from "../ai/claude";
 import { hasFal } from "../media/fal";
 import { hasElevenLabs } from "../media/tts";
 import { sandboxAvailable } from "../media/render";
-import { hostedWriterAvailable } from "../lessons/hosted-writer";
+import { hostedWriterAvailable, lessonWriterAllowedFor } from "../lessons/hosted-writer";
 import { lessonServicesConfigured } from "../lessons/service";
 import { teachingStudioEnabled } from "./teaching-studio";
 import { PRESETS } from "../canvas/presets";
@@ -91,7 +91,7 @@ export async function prepareRun(
   if (process.env.VIDLASH_OFFLINE !== "1") {
     if (usingMemoryStore()) return fail(503, "Billing is unavailable. Try again later.");
     if (teachingStudioEnabled()) {
-      if (!lessonServicesConfigured() || (kind === "script" && !hostedWriterAvailable()))
+      if (!lessonServicesConfigured() || (kind === "script" && (!hostedWriterAvailable() || !lessonWriterAllowedFor(userId))))
         return fail(503, "Studio is unavailable. Try again shortly.");
       const options = body as typeof body & { character?: Character; voice?: Voice; hookChoice?: string };
       if (options.character?.kind === "custom")

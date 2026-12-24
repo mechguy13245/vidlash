@@ -6,7 +6,7 @@ import { usingMemoryStore } from "@/lib/server/store";
 import { hostedWriterAvailable } from "@/lib/lessons/hosted-writer";
 import { lessonServicesConfigured } from "@/lib/lessons/service";
 import { lessonRendererAvailable } from "@/lib/lessons/render-connected";
-import { hostedNarrationMode } from "@/lib/media/hosted-narration";
+import { hostedNarrationMode, usesFalNarration } from "@/lib/media/hosted-narration";
 
 /** Report capabilities without exposing credentials or private library metadata. */
 export async function GET() {
@@ -29,6 +29,7 @@ export async function GET() {
       store: usingMemoryStore() ? "memory" : "postgres",
       library: offline ? "sqlite" : usingMemoryStore() ? "unavailable" : "postgres",
       voice: teaching ? narration : hasElevenLabs() ? "elevenlabs" : "unavailable",
+      ...(teaching && usesFalNarration() && { narrationProvider: "fal" }),
       visuals: teaching ? "diagrams" : hasFal() ? "fal" : "unavailable",
       storage: offline ? "local" : teaching ? "private-blob" : cloud ? "cloudinary" : "unavailable",
       studioEngine: teaching ? "teaching" : "cloud-media",

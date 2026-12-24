@@ -2,6 +2,8 @@ import "server-only";
 import { LessonError, type LessonRequest } from "./author";
 import type { LessonFeedback } from "./types";
 import { isDatabaseConfigured } from "../db/connection";
+import { hostedNarrationMode, usesFalNarration } from "../media/hosted-narration";
+import { lessonWriterAllowedFor } from "./hosted-writer";
 
 /** Offline libraries remain on this installation; signed-in libraries use Postgres. */
 export const connectedLessons = () => process.env.VIDLASH_OFFLINE !== "1";
@@ -17,7 +19,8 @@ async function backend() {
 }
 
 export async function startIdea(owner: string, request: LessonRequest) {
-  if (connectedLessons() && !lessonServicesConfigured())
+  if (connectedLessons() && (!lessonServicesConfigured() ||
+    (!request.captionOnly && usesFalNarration() && lessonWriterAllowedFor(owner) && hostedNarrationMode() === "unavailable")))
     throw new LessonError("Video generation is temporarily unavailable. Please try again shortly.", 503);
   return (await backend()).startIdea(owner, request);
 }

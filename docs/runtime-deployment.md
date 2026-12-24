@@ -78,6 +78,10 @@ Record the returned snapshot identifier in `VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID` 
 
 ### Hosted narration
 
+For Anthropic writing and fal narration on Creator, set `VIDLASH_LESSON_AI_LIVE=1`, `VIDLASH_HOSTED_NARRATION=1` and `VIDLASH_NARRATION_PROVIDER=fal`. Supply the server-side `ANTHROPIC_API_KEY` and `FAL_KEY` and keep the aligned renderer snapshot configured. fal records the full English script once, and the app stages the returned audio and native timing for each renderer scene. The existing English voice presets select Sarah or Liam by the lesson's tone. Spanish lessons use the renderer's existing Spanish voice.
+
+For an account-scoped production acceptance run, set `VIDLASH_LESSON_WRITER_OWNER` to that account's Supabase user UUID. The account can use Anthropic and fal, with a two-request writing limit and no automatic retry of an ambiguous paid render. Other accounts can still use examples and supplied scripts with renderer speech during the rollout. Leave the site-wide inference switch off for this setup.
+
 Set `SARVAM_API_KEY` and `ELEVENLABS_API_KEY` as sensitive, server-side Production variables. Set the matching verified snapshot before enabling `VIDLASH_HOSTED_NARRATION=1`. Enable Sarvam with `VIDLASH_SARVAM_APPROVED_US_ENGLISH=1` and configure the tested `VIDLASH_SARVAM_VOICE_US_EXPLAINER` and `VIDLASH_SARVAM_VOICE_US_DOCUMENTARY`. Tutor and story voices can be set separately. Offline mode skips hosted speech.
 
 To add ElevenLabs to the live mix, verify model and voice access with the production account, configure `VIDLASH_ELEVENLABS_VOICE_US_TUTOR`, `VIDLASH_ELEVENLABS_VOICE_US_STORY` and `VIDLASH_ELEVENLABS_MODEL`, and enable `VIDLASH_ELEVENLABS_ENABLED=1` on the next deployment. English voices must pass the US pronunciation check. Spanish has a separate configuration and keeps the system Spanish voice when no provider voice is configured. Provider and voice selection details are in [hosted narration](research/hosted-narration.md).

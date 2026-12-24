@@ -43,7 +43,7 @@ const historical = /\b(?:history of|historical timeline|documentary[- ]style|anc
 const story = /\b(?:bedtime story|short story about|story[- ]style|once upon a time|heartbreak|heartbroken|grief|bereavement|loneliness|friendships?|romantic (?:love|relationships?)|emotional detachment|emotional pain|coping with loss)\b/i;
 const tutor = /\b(?:fractions?|denominators?|numerators?|multiplication|subtraction|place value|mental math|long division|algebra|for (?:a child|kids))\b/i;
 
-function lessonPreset(lesson: Lesson): NarrationPreset {
+export function lessonPreset(lesson: Lesson): NarrationPreset {
   const title = lesson.title.trim();
   if (lesson.mode === "calculated" || lesson.scenes.some(scene => /^(?:fraction|pizza)\|/.test(scene.visual)) ||
       tutor.test(title)) return "tutor";

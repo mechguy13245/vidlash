@@ -1,10 +1,16 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { modelFor } from "../ai/models";
 import { recordWriterDiagnostic, type WriterDiagnosticInput, type WriterOutcome } from "./writer-diagnostics";
 import { bedrockWriterConfig, BedrockWriterError, invokeBedrockLesson } from "./bedrock-writer";
 
 export type LessonMessage = { role: "system" | "user"; content: string };
+const writerBudget = new AsyncLocalStorage<{ remaining: number }>();
+
+export function withHostedWriterCallLimit<T>(remaining: number, write: () => Promise<T>) {
+  return writerBudget.run({ remaining }, write);
+}
 
 export function hostedWriterProvider(): "anthropic" | "bedrock" | null {
   const provider = process.env.VIDLASH_LESSON_PROVIDER?.trim();
@@ -14,14 +20,19 @@ export function hostedWriterProvider(): "anthropic" | "bedrock" | null {
 }
 
 // A configured key alone must never turn offline or mock work into a paid call.
-// Use the same explicit live-inference switch as the connected Studio writer.
 export function hostedWriterAvailable() {
   return process.env.VIDLASH_OFFLINE !== "1" &&
     process.env.VIDLASH_AI_MOCK !== "1" &&
-    process.env.VIDLASH_AI_LIVE === "1" &&
+    (process.env.VIDLASH_AI_LIVE === "1" ||
+      (process.env.VIDLASH_LESSON_AI_LIVE === "1" && hostedWriterProvider() === "anthropic")) &&
     process.env.VIDLASH_LESSON_MODEL !== "off" &&
     (hostedWriterProvider() === "bedrock" ? !!bedrockWriterConfig()
       : hostedWriterProvider() === "anthropic" && !!process.env.ANTHROPIC_API_KEY?.trim());
+}
+
+export function lessonWriterAllowedFor(owner: string) {
+  const pilot = process.env.VIDLASH_LESSON_WRITER_OWNER?.trim();
+  return !pilot || pilot === owner;
 }
 
 export async function completeHostedLesson(messages: LessonMessage[], classify = false) {
@@ -38,6 +49,11 @@ export async function completeHostedLesson(messages: LessonMessage[], classify =
     !messages.some(message => message.role === "user" && message.content.trim())) {
     record("invalid_request");
     throw new Error("Invalid lesson writing request.");
+  }
+  const budget = writerBudget.getStore();
+  if (budget && budget.remaining-- <= 0) {
+    record("unavailable");
+    throw new Error("The lesson reached its writing request limit.");
   }
 
   const { model, effort } = modelFor(classify ? "judge" : "writer");

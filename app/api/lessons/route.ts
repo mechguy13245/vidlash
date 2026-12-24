@@ -9,7 +9,7 @@ export const maxDuration = 300;
 export function GET(request: Request) {
   return withinLibrary(request, async (owner) => {
     schedule();
-    return json({ jobs: await listJobs(owner), generation: canGenerate(), examples: EXAMPLES });
+    return json({ jobs: await listJobs(owner), generation: canGenerate(owner), examples: EXAMPLES });
   });
 }
 
