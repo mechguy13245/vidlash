@@ -448,9 +448,11 @@ export class PostgresLessonStore {
     });
   }
 
-  async needsWorker() {
+  async hasClaimableJob() {
     return (await rows(this.database(), sql`SELECT 1 FROM vidlash.lesson_jobs
-      WHERE expires_at>now() AND state IN ('queued','running') LIMIT 1`)).length > 0;
+      WHERE expires_at>now() AND state='queued' AND attempts<2
+        AND NOT EXISTS (SELECT 1 FROM vidlash.lesson_attempts WHERE state IN ('running','draining'))
+      LIMIT 1`)).length > 0;
   }
 }
 
@@ -475,4 +477,4 @@ export const recoverJobs = backend.recoverJobs.bind(backend);
 export const claimCleanup = backend.claimCleanup.bind(backend);
 export const finishCleanup = backend.finishCleanup.bind(backend);
 export const ownedArtifacts = backend.ownedArtifacts.bind(backend);
-export const needsWorker = backend.needsWorker.bind(backend);
+export const hasClaimableJob = backend.hasClaimableJob.bind(backend);

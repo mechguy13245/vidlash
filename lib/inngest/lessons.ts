@@ -46,6 +46,11 @@ export async function cleanLessonAttempts(limit = 2) {
   }
 }
 
+async function cleanupAndCheckQueue() {
+  await cleanLessonAttempts();
+  return jobs.hasClaimableJob();
+}
+
 /** Each function owns one database-fenced attempt, not the lifetime of an HTTP request. */
 export const lessonGeneration = inngest.createFunction(
   {
@@ -87,8 +92,8 @@ export const lessonGeneration = inngest.createFunction(
       }
     });
     if (!written) {
-      await step.run("cleanup-unwritten", () => cleanLessonAttempts());
-      await step.sendEvent("next-unwritten", { name: EVENTS.lessonRequested, data: {} });
+      if (await step.run("cleanup-unwritten", cleanupAndCheckQueue))
+        await step.sendEvent("next-unwritten", { name: EVENTS.lessonRequested, data: {} });
       return { state: "stopped" };
     }
     const handle = await step.run("start-render", async () => {
@@ -146,8 +151,8 @@ export const lessonGeneration = inngest.createFunction(
       await step.run("stop-render", () => stopLessonRender(handle));
       if (state === "timeout") await step.run("timeout", () => jobs.failJob(attemptId, lessonIssues.interrupted));
     }
-    await step.run("cleanup", () => cleanLessonAttempts());
-    await step.sendEvent("next", { name: EVENTS.lessonRequested, data: {} });
+    if (await step.run("cleanup", cleanupAndCheckQueue))
+      await step.sendEvent("next", { name: EVENTS.lessonRequested, data: {} });
     return { state };
   },
 );
@@ -157,15 +162,17 @@ export const lessonMaintenance = inngest.createFunction(
   {
     id: "lesson-maintenance",
     name: "Recover and expire educational videos",
-    triggers: [{ cron: "* * * * *" }],
+    triggers: [{ cron: "*/15 * * * *" }],
     concurrency: { limit: 1 },
     retries: 2,
   },
   async ({ step }) => {
     if (process.env.VIDLASH_OFFLINE === "1") return { state: "offline" };
-    await step.run("recover", () => jobs.recoverJobs());
-    await step.run("cleanup", () => cleanLessonAttempts());
-    await step.sendEvent("wake", [0, 1].map(() => ({ name: EVENTS.lessonRequested, data: {} })));
+    const canStart = await step.run("recover", async () => {
+      await jobs.recoverJobs();
+      return cleanupAndCheckQueue();
+    });
+    if (canStart) await step.sendEvent("wake", { name: EVENTS.lessonRequested, data: {} });
     return { state: "ready" };
   },
 );

@@ -29,7 +29,7 @@ export function POST(request: Request) {
     }
     await expireJobs();
     const job = await startIdea(owner, parsed.data);
-    schedule(job.id);
+    if (job.status === "queued") schedule(job.id);
     return json({ job }, job.status === "queued" || job.status === "running" ? 202 : 200);
   });
 }

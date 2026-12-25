@@ -126,6 +126,7 @@ async function main() {
   await pg.exec("REVOKE SELECT(provider) ON vidlash.subscription_periods FROM vidlash_app");
   assert.deepEqual((await pg.query(audit)).rows, []);
 
+  assert.equal(await store.hasClaimableJob(), false);
   const request = body();
   const starts = await Promise.all([store.startIdea("alice", request), store.startIdea("alice", request)]);
   assert.deepEqual(starts[0], starts[1]);
@@ -135,6 +136,7 @@ async function main() {
   await assert.rejects(store.startIdea("alice", body()), status(402));
   assert.equal((await store.listJobs("alice")).length, 1);
   await store.startIdea("bob", request);
+  assert.equal(await store.hasClaimableJob(), true);
   assert.equal((await store.listJobs("alice"))[0].queuePosition, 1);
   assert.equal((await store.listJobs("bob"))[0].queuePosition, 2);
   await assert.rejects(store.getJob("mallory", request.id), status(404));
@@ -142,7 +144,9 @@ async function main() {
   const competing = await Promise.all(Array.from({ length: 20 }, () => store.claimJob()));
   assert.equal(competing.filter(Boolean).length, 1);
   assert.equal(competing.find(Boolean)?.owner, "alice");
+  assert.equal(await store.hasClaimableJob(), false);
   await publish(competing.find(Boolean)!);
+  assert.equal(await store.hasClaimableJob(), true);
   assert.equal((await store.listJobs("bob"))[0].queuePosition, 1);
   assert(!JSON.stringify(await store.getJob("alice", request.id)).includes("vidlash/lessons/"));
   assert.equal((await store.ownedArtifacts("alice", request.id)).manifest["video.mp4"].size, 100);

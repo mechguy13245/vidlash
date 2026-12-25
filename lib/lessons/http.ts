@@ -56,11 +56,12 @@ export async function readBody(request: Request) {
 // Requests only dispatch hosted work. Inngest's scheduled recovery closes the
 // gap if the process ends after committing a job but before sending its event.
 export function schedule(jobId?: string) {
+  if (!jobId && process.env.VIDLASH_OFFLINE !== "1") return;
   after(async () => {
     try {
       if (process.env.VIDLASH_OFFLINE === "1") {
         await (await import("./worker")).drainQueue();
-      } else {
+      } else if (jobId) {
         const { wakeLessonQueue } = await import("./dispatch");
         await wakeLessonQueue(jobId);
       }
