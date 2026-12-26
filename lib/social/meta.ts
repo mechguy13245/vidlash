@@ -15,26 +15,27 @@ export function metaConfig(platform: SocialPlatform) {
   const id = process.env[prefix + "_APP_ID"]?.trim();
   const secret = process.env[prefix + "_APP_SECRET"]?.trim();
   const version = process.env.VIDLASH_META_GRAPH_VERSION?.trim();
+  const configId = platform === "instagram" ? process.env.VIDLASH_INSTAGRAM_CONFIG_ID?.trim() : undefined;
   if (process.env.VIDLASH_OFFLINE === "1" || !id || !secret || !version ||
+      (platform === "instagram" && !metaId.safeParse(configId).success) ||
       !/^v\d+\.\d+$/.test(version) || !socialKey() || !isDatabaseConfigured() ||
       !publicOrigin.startsWith("https://")) return;
   return {
-    id, secret, version,
+    id, secret, version, configId,
     redirect: publicOrigin + "/api/social/callback?platform=" + platform,
-    graph: platform === "instagram" ? "https://graph.instagram.com/" : "https://graph.facebook.com/",
+    graph: "https://graph.facebook.com/",
   };
 }
 
 export function authorizeUrl(platform: SocialPlatform, state: string) {
   const config = metaConfig(platform);
   if (!config) throw new SocialError(503, "This connection isn’t available yet.");
-  const url = new URL(platform === "instagram"
-    ? "https://www.instagram.com/oauth/authorize"
-    : "https://www.facebook.com/" + config.version + "/dialog/oauth");
+  const url = new URL("https://www.facebook.com/" + config.version + "/dialog/oauth");
   url.search = new URLSearchParams({
     client_id: config.id, redirect_uri: config.redirect, response_type: "code", state,
-    scope: platform === "instagram" ? "instagram_business_basic,instagram_business_content_publish"
-      : "pages_show_list,pages_read_engagement,pages_manage_posts",
+    ...(config.configId
+      ? { config_id: config.configId, prompt: "login" }
+      : { scope: "pages_show_list,pages_read_engagement,pages_manage_posts" }),
   }).toString();
   return url;
 }
@@ -69,22 +70,30 @@ export async function exchangeAccounts(platform: SocialPlatform, code: string): 
   const config = metaConfig(platform);
   if (!config) throw new SocialError(503, "This connection isn’t available yet.");
   const params = { client_id: config.id, client_secret: config.secret, redirect_uri: config.redirect, code };
-  if (platform === "instagram") {
-    const short = tokenResponse.parse(await fetchMeta("https://api.instagram.com/oauth/access_token", {
-      method: "POST", body: new URLSearchParams({ ...params, grant_type: "authorization_code" }),
-    }));
-    const long = new URL("access_token", config.graph);
-    long.search = new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: config.secret, access_token: short.access_token }).toString();
-    const token = tokenResponse.parse(await fetchMeta(long));
-    const me = z.object({ user_id: metaId, username: z.string().min(1) }).parse(
-      await graph(platform, "me", token.access_token, "user_id,username"),
-    );
-    return [{ id: me.user_id, name: me.username, token: token.access_token,
-      expires: new Date(Date.now() + 1000 * (token.expires_in ?? 5_184_000)).toISOString() }];
-  }
   const url = new URL(config.version + "/oauth/access_token", config.graph);
   url.search = new URLSearchParams(params).toString();
   const short = tokenResponse.parse(await fetchMeta(url));
+  if (platform === "instagram") {
+    const accounts = z.object({ data: z.array(z.object({ id: metaId, username: z.string().min(1) })),
+      paging: z.object({ next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional() }).optional(),
+    });
+    const assigned = new URL(config.version + "/me/assigned_instagram_accounts", config.graph);
+    assigned.searchParams.set("fields", "id,username");
+    const expires = short.expires_in && short.expires_in > 0
+      ? new Date(Date.now() + 1000 * short.expires_in).toISOString() : null;
+    const found = new Map<string, RemoteAccount>();
+    const cursors = new Set<string>();
+    for (;;) {
+      const page = accounts.parse(await fetchMeta(assigned, { headers: { Authorization: "Bearer " + short.access_token } }));
+      for (const account of page.data) {
+        found.set(account.id, { id: account.id, name: account.username, token: short.access_token, expires });
+      }
+      const after = page.paging?.next && page.paging.cursors?.after;
+      if (!after || cursors.has(after)) return [...found.values()];
+      cursors.add(after);
+      assigned.searchParams.set("after", after);
+    }
+  }
   url.search = new URLSearchParams({
     grant_type: "fb_exchange_token", client_id: config.id, client_secret: config.secret, fb_exchange_token: short.access_token,
   }).toString();

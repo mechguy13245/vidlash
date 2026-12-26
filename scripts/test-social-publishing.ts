@@ -6,6 +6,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { exportCost } from "../lib/billing/pricing";
 import { connectionToken, disconnect, markSubmitted, publications, refundPreparation, reservePublication, saveConnections, saveRemotePost } from "../lib/social/store";
+import { authorizeUrl, exchangeAccounts, prepareReel, reelLink, submitReel } from "../lib/social/meta";
 import { mediaTicket, readMediaTicket, seal, unseal } from "../lib/social/security";
 
 const { PGlite } = createRequire(import.meta.url)("@electric-sql/pglite");
@@ -29,7 +30,65 @@ async function balance() {
   return Number((await pg.query("select coalesce(sum(delta),0) as balance from public.credit_ledger where user_id=$1", [owner])).rows[0].balance);
 }
 
+async function testInstagramPublishing() {
+  Object.assign(process.env, {
+    DATABASE_URL: "postgres://fixture@localhost/never-used",
+    VIDLASH_INSTAGRAM_APP_ID: "111",
+    VIDLASH_INSTAGRAM_APP_SECRET: "fixture-secret",
+    VIDLASH_META_GRAPH_VERSION: "v27.0",
+  });
+  delete process.env.VIDLASH_OFFLINE;
+  delete process.env.VIDLASH_INSTAGRAM_CONFIG_ID;
+  assert.throws(() => authorizeUrl("instagram", "fixture-state"), /isn’t available/);
+  process.env.VIDLASH_INSTAGRAM_CONFIG_ID = "222";
+  const authorization = authorizeUrl("instagram", "fixture-state");
+  assert.equal(authorization.hostname, "www.facebook.com");
+  assert.equal(authorization.searchParams.get("config_id"), "222");
+  assert.equal(authorization.searchParams.get("state"), "fixture-state");
+  assert.equal(authorization.searchParams.has("scope"), false);
+  const fetchOriginal = globalThis.fetch;
+  const calls = [
+    ["/oauth/access_token", { access_token: "fixture-token" }],
+    ["/me/assigned_instagram_accounts", { data: [{ id: "100", username: "first" }],
+      paging: { next: "https://example.invalid/ignore-this-url", cursors: { after: "fixture-cursor" } } }],
+    ["/me/assigned_instagram_accounts", { data: [{ id: "101", username: "second" }] }],
+    ["/101/media", { id: "300" }],
+    ["/300", { status_code: "FINISHED" }],
+    ["/101/media_publish", { id: "400" }],
+    ["/400", { permalink: "https://www.instagram.com/reel/fixture/" }],
+  ] as const;
+  let index = 0;
+  globalThis.fetch = async (input, init) => {
+    assert.ok(input instanceof URL);
+    const position = index++;
+    const [path, data] = calls[position];
+    assert.equal(input.origin, "https://graph.facebook.com");
+    assert.equal(input.pathname, "/v27.0" + path);
+    if (position === 0) {
+      assert.equal(input.searchParams.get("redirect_uri"), authorization.searchParams.get("redirect_uri"));
+      assert.equal(input.searchParams.get("code"), "fixture-code");
+    } else assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer fixture-token");
+    if (position === 2) assert.equal(input.searchParams.get("after"), "fixture-cursor");
+    if (position === 3) assert.equal((init?.body as URLSearchParams).get("media_type"), "REELS");
+    if (position === 5) assert.equal((init?.body as URLSearchParams).get("creation_id"), "300");
+    return Response.json(data);
+  };
+  try {
+    const accounts = await exchangeAccounts("instagram", "fixture-code");
+    assert.deepEqual(accounts.map(({ id, name }) => [id, name]), [["100", "first"], ["101", "second"]]);
+    const account = accounts[1];
+    const draft = await prepareReel("instagram", account.id, account.token, "https://example.invalid/video.mp4", "Fixture");
+    const post = await submitReel("instagram", account.id, account.token, draft, "Fixture");
+    assert.equal(await reelLink("instagram", post, account.token), "https://www.instagram.com/reel/fixture/");
+    assert.equal(index, calls.length);
+  } finally {
+    globalThis.fetch = fetchOriginal;
+  }
+  console.log("PASS Instagram Unified Login, shared account discovery, and Reel publishing");
+}
+
 async function main() {
+  await testInstagramPublishing();
   await pg.exec(`CREATE ROLE vidlash_app; CREATE ROLE anon; CREATE ROLE authenticated;
     CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE SCHEMA vidlash;
     GRANT USAGE ON SCHEMA vidlash TO vidlash_app;
