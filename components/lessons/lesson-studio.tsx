@@ -549,6 +549,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
         {home ? (
           <Composer
             catalog={catalog}
+            myVideos={library && (billing.signedIn || jobs.length > 0) ? <HomeVideos jobs={jobs} /> : undefined}
             key={draftVersion}
             initial={draft}
             generation={library?.generation}
@@ -601,6 +602,46 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
     </div>
   );
   return <>{creator}{billing.panel}</>;
+}
+
+function HomeVideos({ jobs }: { jobs: LessonJob[] }) {
+  // The library is newest first. Keep active work visible even when older
+  // completions would otherwise fill the home preview.
+  const recent = [...jobs.filter(creating), ...jobs.filter(job => !creating(job))].slice(0, 4);
+  return (
+    <section className={styles.homeVideos} aria-labelledby="home-videos-title">
+      <header>
+        <h2 id="home-videos-title">My videos</h2>
+        {jobs.length > 0 && <a href="#videos" className={styles.inlineLink}>View all videos</a>}
+      </header>
+      {!recent.length ? <p>No videos yet.</p> : (
+        <ul>
+          {recent.map(job => {
+            const title = job.lesson?.title ?? job.prompt;
+            const status = job.status === "done" ? "Ready to watch" : job.status === "failed" ? "Failed" : "Processing";
+            return (
+              <li key={job.id}>
+                <a href={`#watch/${job.id}`}>
+                  {job.status === "done" ? <Poster id={job.id} /> : (
+                    <span className={styles.smallPoster}>
+                      {creating(job) ? <LoaderCircle className={styles.spin} size={16} aria-hidden="true" />
+                        : <CircleAlert size={16} aria-hidden="true" />}
+                    </span>
+                  )}
+                  <div>
+                    <strong>{title}</strong>
+                    <span role="status">
+                      {status}{creating(job) && ` · ${progressText(job)}`}
+                    </span>
+                  </div>
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function madeAt(job: LessonJob) {

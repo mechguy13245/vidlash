@@ -21,6 +21,7 @@ import ui from "./composer.module.css";
 
 type Props = {
   catalog: Catalog;
+  myVideos?: ReactNode;
   requestError?: ReactNode;
   retryAvailable?: boolean;
   initial: Draft;
@@ -31,7 +32,7 @@ type Props = {
   onDraft: (draft: Draft) => void;
 };
 
-export default function Composer({ catalog, requestError, retryAvailable, initial, generation, pending, getCredits, submit, onDraft }: Props) {
+export default function Composer({ catalog, myVideos, requestError, retryAvailable, initial, generation, pending, getCredits, submit, onDraft }: Props) {
   const [draft, setDraft] = useState(initial);
   const [showOptions, setShowOptions] = useState(false);
   const topic = useRef<HTMLTextAreaElement>(null);
@@ -257,6 +258,8 @@ export default function Composer({ catalog, requestError, retryAvailable, initia
           </span>
         </div>
       </div>
+
+      {myVideos}
 
       {!useNotes && (
         <section id="examples" className={styles.samples} aria-labelledby="samples-title">
