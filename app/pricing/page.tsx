@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Gift, Info, RotateCcw } from "lucide-react";
+import { PricingCard } from "@/components/ui/pricing-card";
+import { PricingSection } from "@/components/ui/pricing-section";
 import Brand from "@/components/brand";
 import css from "@/components/marketing/marketing.module.css";
 import { CHECKOUT_NOTE, PLAN_COUNT_NOTE, REFUND_NOTE } from "@/components/marketing/pricing-copy";
@@ -74,17 +76,26 @@ export default function Pricing() {
 
         <section aria-labelledby="plans-title">
           <h2 id="plans-title">Monthly plans</h2>
-          <ul className={css.plans}>
+          <PricingSection>
             {DEFAULT_PLANS.map((plan) => (
-              <li key={plan.id} className={css.plan}>
-                <h3>{plan.name}</h3>
-                <p><strong>${plan.priceUsd}</strong> / month</p>
-                <p>{plan.credits.toLocaleString("en-US")} credits per month</p>
-                <p>Enough for {Math.floor(plan.credits / perVideo)} new videos with one MP4 each</p>
-                <Link className={css.primary} href={`/billing/start?plan=${plan.name.toLowerCase()}`} aria-label={`Get started with ${plan.name}`}>Get started →</Link>
-              </li>
+              <PricingCard
+                key={plan.id}
+                name={plan.name}
+                price={`$${plan.priceUsd}`}
+                period="USD / month"
+                badge={plan.name === "Business" ? "Recommended" : undefined}
+                features={[
+                  `${plan.credits.toLocaleString("en-US")} credits per month`,
+                  `Up to ${Math.floor(plan.credits / perVideo)} new videos with one MP4 each`,
+                ]}
+                action={
+                  <Link className={plan.name === "Business" ? css.primary : `${css.primary} ${css.secondaryPlan}`} href={`/billing/start?plan=${plan.name.toLowerCase()}`} aria-label={`Get started with ${plan.name}`}>
+                    Get started <ArrowRight size={16} aria-hidden="true" />
+                  </Link>
+                }
+              />
             ))}
-          </ul>
+          </PricingSection>
           <p className={css.note}>{PLAN_COUNT_NOTE}</p>
         </section>
 

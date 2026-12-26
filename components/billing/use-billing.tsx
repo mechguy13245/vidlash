@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Coins, X } from "lucide-react";
 import { REFUND_NOTE } from "@/components/marketing/pricing-copy";
 import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, STYLE_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, fullVideoCredits, type ExportFile } from "@/lib/billing/pricing";
+import { PricingCard } from "@/components/ui/pricing-card";
+import { PricingSection } from "@/components/ui/pricing-section";
+import { PricingTab } from "@/components/ui/pricing-tab";
 import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
 import { formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payments/client";
 import css from "./billing.module.css";
@@ -222,34 +225,50 @@ export function useBilling() {
         {billing?.subscription?.status === "on_hold" && (
           <p className={css.alert}>Your last renewal payment failed. Update your card in Manage billing to keep exporting.</p>
         )}
-        <section aria-labelledby="monthly-plans">
-          <div className={css.planHeading}>
-            <h3 id="monthly-plans">Monthly plans</h3>
-            <span>Prices in USD</span>
-          </div>
-          <div className={css.plans}>
-            {DEFAULT_PLANS.map(plan => (
-              <article className={css.plan} key={plan.id} data-featured={!current && plan === DEFAULT_PLANS[0]}>
-                <h4>{plan.name}</h4>
-                <p className={css.price}><strong>${plan.priceUsd}</strong> <span>/ month</span></p>
-                <div className={css.allowance}>
-                  <strong>{plan.credits.toLocaleString("en-US")} credits</strong>
-                  <span>Up to {Math.floor(plan.credits / fullVideoCredits())} videos with MP4 exports</span>
-                </div>
-                {account?.sandbox && <button className={css.testPlan} type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>Test {plan.name}</button>}
-                {current?.id === plan.id ? <span className={css.current}>Current plan</span> : (
-                  <a className={css.choose} href={`/billing/start?plan=${plan.name.toLowerCase()}`}>
-                    Choose {plan.name} <ArrowRight size={15} aria-hidden="true" />
-                  </a>
-                )}
-              </article>
-            ))}
-          </div>
-          <p className={css.note}>{account?.sandbox
-            ? "Local test only. No payment or automatic renewal."
-            : "Paid plans unlock exports. Cancel anytime."}</p>
-        </section>
-        {billing?.signedIn && billing.current && <CreditPackCards />}
+        <PricingTab
+          credits={billing?.signedIn && billing.current ? <CreditPackCards /> : undefined}
+          plans={
+            <section aria-labelledby="monthly-plans">
+              <div className={css.planHeading}>
+                <h3 id="monthly-plans">Monthly plans</h3>
+                <span>Prices in USD</span>
+              </div>
+              <PricingSection>
+                {DEFAULT_PLANS.map(plan => (
+                  <PricingCard
+                    key={plan.id}
+                    heading="h4"
+                    name={plan.name}
+                    price={`$${plan.priceUsd}`}
+                    period="USD / month"
+                    badge={plan.name === "Business" ? "Recommended" : undefined}
+                    features={[
+                      `${plan.credits.toLocaleString("en-US")} credits`,
+                      `Up to ${Math.floor(plan.credits / fullVideoCredits())} videos with MP4 exports`,
+                    ]}
+                    action={
+                      <>
+                        {account?.sandbox && (
+                          <button className={css.testPlan} type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>
+                            Test {plan.name}
+                          </button>
+                        )}
+                        {current?.id === plan.id ? <span className={css.current}>Current plan</span> : (
+                          <a className={plan.name === "Business" ? `${css.choose} ${css.primary}` : css.choose} href={`/billing/start?plan=${plan.name.toLowerCase()}`}>
+                            Choose {plan.name} <ArrowRight size={15} aria-hidden="true" />
+                          </a>
+                        )}
+                      </>
+                    }
+                  />
+                ))}
+              </PricingSection>
+              <p className={css.note}>{account?.sandbox
+                ? "Local test only. No payment or automatic renewal."
+                : "Paid plans unlock exports. Cancel anytime."}</p>
+            </section>
+          }
+        />
         <div className={css.details}>
           <details className={css.disclosure}>
             <summary>How credits work <ChevronDown size={16} aria-hidden="true" /></summary>
