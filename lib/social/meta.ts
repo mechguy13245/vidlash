@@ -1,0 +1,151 @@
+import "server-only";
+import { setTimeout as delay } from "node:timers/promises";
+import { z } from "zod";
+import { isDatabaseConfigured } from "@/lib/db/connection";
+import { publicOrigin } from "@/lib/public-origin";
+import { metaId, socialKey } from "./security";
+import type { SocialPlatform } from "./types";
+
+export class SocialError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+export function metaConfig(platform: SocialPlatform) {
+  const prefix = platform === "instagram" ? "VIDLASH_INSTAGRAM" : "VIDLASH_FACEBOOK";
+  const id = process.env[prefix + "_APP_ID"]?.trim();
+  const secret = process.env[prefix + "_APP_SECRET"]?.trim();
+  const version = process.env.VIDLASH_META_GRAPH_VERSION?.trim();
+  if (process.env.VIDLASH_OFFLINE === "1" || !id || !secret || !version ||
+      !/^v\d+\.\d+$/.test(version) || !socialKey() || !isDatabaseConfigured() ||
+      !publicOrigin.startsWith("https://")) return;
+  return {
+    id, secret, version,
+    redirect: publicOrigin + "/api/social/callback?platform=" + platform,
+    graph: platform === "instagram" ? "https://graph.instagram.com/" : "https://graph.facebook.com/",
+  };
+}
+
+export function authorizeUrl(platform: SocialPlatform, state: string) {
+  const config = metaConfig(platform);
+  if (!config) throw new SocialError(503, "This connection isn’t available yet.");
+  const url = new URL(platform === "instagram"
+    ? "https://www.instagram.com/oauth/authorize"
+    : "https://www.facebook.com/" + config.version + "/dialog/oauth");
+  url.search = new URLSearchParams({
+    client_id: config.id, redirect_uri: config.redirect, response_type: "code", state,
+    scope: platform === "instagram" ? "instagram_business_basic,instagram_business_content_publish"
+      : "pages_show_list,pages_read_engagement,pages_manage_posts",
+  }).toString();
+  return url;
+}
+
+async function fetchMeta(url: string | URL, init?: RequestInit): Promise<unknown> {
+  const response = await fetch(url, {
+    ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(15_000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data || data.error) {
+    if (data?.error?.code === 190) throw new SocialError(409, "Reconnect this account and try again.");
+    throw new SocialError(502, "Meta couldn’t complete the request. Check your connection and try again.");
+  }
+  return data;
+}
+
+function graph(platform: SocialPlatform, path: string, token: string, fields?: string, form?: Record<string, string>) {
+  const config = metaConfig(platform);
+  if (!config) throw new SocialError(503, "Publishing isn’t available yet.");
+  const url = new URL(config.version + "/" + path, config.graph);
+  if (fields) url.searchParams.set("fields", fields);
+  return fetchMeta(url, {
+    headers: { Authorization: "Bearer " + token },
+    ...(form && { method: "POST", body: new URLSearchParams(form) }),
+  });
+}
+
+const tokenResponse = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() });
+type RemoteAccount = { id: string; name: string; token: string; expires: string | null };
+
+export async function exchangeAccounts(platform: SocialPlatform, code: string): Promise<RemoteAccount[]> {
+  const config = metaConfig(platform);
+  if (!config) throw new SocialError(503, "This connection isn’t available yet.");
+  const params = { client_id: config.id, client_secret: config.secret, redirect_uri: config.redirect, code };
+  if (platform === "instagram") {
+    const short = tokenResponse.parse(await fetchMeta("https://api.instagram.com/oauth/access_token", {
+      method: "POST", body: new URLSearchParams({ ...params, grant_type: "authorization_code" }),
+    }));
+    const long = new URL("access_token", config.graph);
+    long.search = new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: config.secret, access_token: short.access_token }).toString();
+    const token = tokenResponse.parse(await fetchMeta(long));
+    const me = z.object({ user_id: metaId, username: z.string().min(1) }).parse(
+      await graph(platform, "me", token.access_token, "user_id,username"),
+    );
+    return [{ id: me.user_id, name: me.username, token: token.access_token,
+      expires: new Date(Date.now() + 1000 * (token.expires_in ?? 5_184_000)).toISOString() }];
+  }
+  const url = new URL(config.version + "/oauth/access_token", config.graph);
+  url.search = new URLSearchParams(params).toString();
+  const short = tokenResponse.parse(await fetchMeta(url));
+  url.search = new URLSearchParams({
+    grant_type: "fb_exchange_token", client_id: config.id, client_secret: config.secret, fb_exchange_token: short.access_token,
+  }).toString();
+  const token = tokenResponse.parse(await fetchMeta(url));
+  const accounts = new URL(config.version + "/me/accounts", config.graph);
+  accounts.search = new URLSearchParams({ fields: "id,name,access_token,tasks", limit: "100" }).toString();
+  const pages = z.object({ data: z.array(z.object({
+    id: metaId, name: z.string(), access_token: z.string(), tasks: z.array(z.string()),
+  })) }).parse(await fetchMeta(accounts, { headers: { Authorization: "Bearer " + token.access_token } }));
+  return pages.data.filter(page => page.tasks.some(task => ["CREATE_CONTENT", "MANAGE", "PROFILE_PLUS_CREATE_CONTENT", "PROFILE_PLUS_FULL_CONTROL"].includes(task)))
+    .map(page => ({ id: page.id, name: page.name, token: page.access_token, expires: null }));
+}
+
+const reelId = z.object({ id: metaId });
+export async function prepareReel(platform: SocialPlatform, account: string, token: string, video: string, caption: string) {
+  if (platform === "facebook") {
+    const draft = z.object({ video_id: metaId, upload_url: z.string().url() }).parse(
+      await graph(platform, account + "/video_reels", token, undefined, { upload_phase: "start" }),
+    );
+    const upload = new URL(draft.upload_url);
+    if (upload.origin !== "https://rupload.facebook.com" || upload.username || upload.password)
+      throw new SocialError(502, "Facebook returned an unexpected upload destination.");
+    z.object({ success: z.literal(true) }).parse(await fetchMeta(upload, {
+      method: "POST", headers: { Authorization: "OAuth " + token, file_url: video },
+    }));
+    return draft.video_id;
+  }
+  const { id } = reelId.parse(await graph(platform, account + "/media", token, undefined, {
+    media_type: "REELS", video_url: video, caption, share_to_feed: "true",
+  }));
+  for (let i = 0; i < 15; i++) {
+    const { status_code } = z.object({ status_code: z.string() }).parse(await graph(platform, id, token, "status_code"));
+    if (status_code === "FINISHED") return id;
+    if (status_code !== "IN_PROGRESS") break;
+    await delay(4_000);
+  }
+  throw new SocialError(502, "Instagram couldn’t prepare this video. Try again or download it.");
+}
+
+export async function submitReel(platform: SocialPlatform, account: string, token: string, draft: string, caption: string) {
+  if (platform === "facebook") {
+    z.object({ success: z.literal(true) }).parse(await graph(platform, account + "/video_reels", token, undefined, {
+      upload_phase: "finish", video_state: "PUBLISHED", video_id: draft, description: caption,
+    }));
+    return draft;
+  }
+  return reelId.parse(await graph(platform, account + "/media_publish", token, undefined, { creation_id: draft })).id;
+}
+
+export async function reelLink(platform: SocialPlatform, id: string, token: string) {
+  const result = z.object({ permalink: z.string().optional(), permalink_url: z.string().optional(),
+    status: z.object({ video_status: z.string().optional(), publishing_phase: z.object({ status: z.string() }).optional() }).optional(),
+  }).parse(await graph(platform, id, token, platform === "instagram" ? "permalink" : "permalink_url,status"));
+  if (platform === "facebook" && [result.status?.video_status, result.status?.publishing_phase?.status]
+    .some(status => status === "error" || status === "failed"))
+    throw new SocialError(422, "Facebook couldn’t publish this video.");
+  if (platform === "facebook" && result.status?.publishing_phase?.status !== "complete") return;
+  const value = result.permalink ?? result.permalink_url ?? (platform === "facebook" ? "https://www.facebook.com/reel/" + id : undefined);
+  if (!value || !URL.canParse(value, "https://www.facebook.com")) return;
+  const url = new URL(value, "https://www.facebook.com");
+  const host = platform === "instagram" ? "instagram.com" : "facebook.com";
+  if (url.protocol === "https:" && !url.username && !url.password &&
+      (url.hostname === host || url.hostname === "www." + host)) return url.toString();
+}

@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
+import { exportCost } from "../lib/billing/pricing";
+import { connectionToken, disconnect, markSubmitted, publications, refundPreparation, reservePublication, saveConnections, saveRemotePost } from "../lib/social/store";
+import { mediaTicket, readMediaTicket, seal, unseal } from "../lib/social/security";
+
+const { PGlite } = createRequire(import.meta.url)("@electric-sql/pglite");
+const pg = new PGlite();
+const dialect = new PgDialect();
+const owner = randomUUID();
+const other = randomUUID();
+const lesson = randomUUID();
+const cost = exportCost("video.mp4");
+process.env.VIDLASH_SOCIAL_SECRET = "ab".repeat(32);
+
+function executor(client: typeof pg) {
+  return {
+    async execute(statement: SQL) {
+      const query = dialect.sqlToQuery(statement);
+      return (await client.query(query.sql, query.params)).rows;
+    },
+  };
+}
+async function balance() {
+  return Number((await pg.query("select coalesce(sum(delta),0) as balance from public.credit_ledger where user_id=$1", [owner])).rows[0].balance);
+}
+
+async function main() {
+  await pg.exec(`CREATE ROLE vidlash_app; CREATE ROLE anon; CREATE ROLE authenticated;
+    CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE SCHEMA vidlash;
+    GRANT USAGE ON SCHEMA vidlash TO vidlash_app;
+    CREATE TABLE public.credit_ledger(user_id text, delta integer, kind text, reason text, idempotency_key text UNIQUE);
+    GRANT SELECT, INSERT ON public.credit_ledger TO vidlash_app;`);
+  await pg.exec(await readFile("scripts/db/social-publishing.sql", "utf8"));
+  await pg.query("INSERT INTO auth.users VALUES ($1),($2)", [owner, other]);
+  await pg.query("INSERT INTO public.credit_ledger VALUES($1,$2,'grant','fixture','fixture')", [owner, cost * 2]);
+  Object.assign(globalThis, { vidlashDatabase: {
+    execute: (statement: SQL) => pg.transaction(async (tx: typeof pg) => {
+      await tx.exec("SET LOCAL ROLE vidlash_app");
+      return executor(tx).execute(statement);
+    }),
+    transaction: (run: (db: ReturnType<typeof executor>) => Promise<unknown>) => pg.transaction(async (tx: typeof pg) => {
+      await tx.exec("SET LOCAL ROLE vidlash_app");
+      return run(executor(tx));
+    }),
+  } });
+
+  const token = "fixture-token";
+  await saveConnections(owner, "instagram", [{ id: "100", name: "Fixture", token, expires: null }]);
+  assert.equal(await connectionToken(owner, "instagram", "100"), token);
+  await assert.rejects(connectionToken(other, "instagram", "100"), /Connect this account/);
+  assert.notEqual((await pg.query("SELECT token FROM vidlash.social_connections")).rows[0].token, token);
+  assert.throws(() => unseal(seal(token, "connection"), "reel-media"));
+  const media = mediaTicket(owner, lesson);
+  assert.equal(readMediaTicket(media)?.id, lesson);
+  assert.equal(readMediaTicket(media + "!"), undefined);
+  assert.equal(readMediaTicket(seal(JSON.stringify({ owner, id: lesson, expires: Date.now() - 1 }), "reel-media")), undefined);
+
+  const race = await Promise.all(Array.from({ length: 4 }, () => reservePublication(owner, lesson, "instagram", "100")));
+  assert.equal(race.filter(result => result.start).length, 1);
+  const id = race[0].post.id;
+  assert.equal(await balance(), cost);
+  await refundPreparation(owner, id);
+  await refundPreparation(owner, id);
+  assert.equal(await balance(), cost * 2);
+  const retry = await reservePublication(owner, lesson, "instagram", "100");
+  assert.notEqual(retry.post.id, id);
+  assert.equal((await markSubmitted(owner, retry.post.id)).length, 1);
+  await refundPreparation(owner, retry.post.id);
+  assert.equal(await balance(), cost);
+  assert.equal((await reservePublication(owner, lesson, "instagram", "100")).start, false);
+  await saveRemotePost(owner, retry.post.id, "200", "published", "https://www.instagram.com/reel/demo/");
+  assert.equal((await publications(owner, lesson))[0].state, "published");
+  assert.equal((await publications(other, lesson)).length, 0);
+  assert.equal((await reservePublication(owner, lesson, "instagram", "100")).start, false);
+  await disconnect(owner, "instagram", "100");
+  await assert.rejects(connectionToken(owner, "instagram", "100"), /Connect this account/);
+  console.log("PASS restricted social storage, token isolation, expiring media access, concurrent publish, one debit and idempotent refunds");
+}
+
+void main().finally(() => pg.close());

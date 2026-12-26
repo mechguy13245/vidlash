@@ -1,10 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CircleAlert, CircleUserRound, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
+import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
 import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
@@ -15,6 +14,7 @@ import { lessonIssues, lessonMessage } from "@/lib/lessons/messages";
 import { takePendingTopic } from "@/lib/pending-topic";
 import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
 import Composer from "./composer";
+import AccountMenu from "./account-menu";
 import LessonDetails, { clearLessonDraft, hasLessonDraft } from "./lesson-details";
 import { libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
 import styles from "./studio.module.css";
@@ -515,12 +515,16 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
               </a>
             )}
           </nav>
-          <Link prefetch={false} className={styles.accountLink} href="/account">
-            <CircleUserRound size={17} aria-hidden="true" />
-            My Account
-          </Link>
+          <AccountMenu balance={balance} openPlans={openPlans} />
         </div>
       </header>
+      <div className={styles.workspace}>
+        <nav className={styles.workspaceNav} aria-label="Workspace">
+          <a href="#new" aria-current={home ? "page" : undefined}><Plus size={18} aria-hidden="true" /> Create</a>
+          <a href="#videos" aria-current={!home ? "page" : undefined}>
+            <Film size={18} aria-hidden="true" /> My videos{active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
+          </a>
+        </nav>
       <main ref={main} tabIndex={-1} className={styles.main}>
         {offline && !problem && (
           <div role="status" className={styles.alert}>
@@ -566,6 +570,7 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
             jobs={jobs}
             generation={library.generation}
             billing={billing}
+            refreshBilling={refreshBilling}
             getCredits={getCredits}
             pending={pending}
             submit={submit}
@@ -589,6 +594,7 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
           {selected?.status === "done" && selected.lesson ? `Video ready. ${selected.lesson.title}` : ""}
         </span>
       </main>
+      </div>
     </div>
   );
   return <>{creator}{billing.panel}</>;

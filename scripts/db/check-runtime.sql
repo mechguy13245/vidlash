@@ -8,6 +8,9 @@ WITH required(schema_name, table_name, privileges) AS (
     ('vidlash','lesson_starts','SELECT,INSERT,UPDATE,DELETE'),
     ('vidlash','lesson_attempts','SELECT,INSERT,UPDATE,DELETE'),
     ('vidlash','lesson_cleanup','SELECT,INSERT,UPDATE,DELETE')
+  UNION ALL SELECT 'vidlash', social_table, 'SELECT,INSERT,UPDATE,DELETE'
+    FROM (VALUES ('social_connections'), ('social_publications')) AS social(social_table)
+    WHERE to_regclass('vidlash.' || social_table) IS NOT NULL
   UNION ALL SELECT 'vidlash','subscription_periods',''
     WHERE to_regclass('vidlash.subscription_periods') IS NOT NULL
 ), app AS (

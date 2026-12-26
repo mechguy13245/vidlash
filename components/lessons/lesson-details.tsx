@@ -22,6 +22,7 @@ import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@
 import { CAPTION_STYLES, normalizeCaptionStyle, type CaptionStyle } from "@/lib/lessons/caption-styles";
 import { lessonMessage, lengthIssue, titleIssue } from "@/lib/lessons/messages";
 import type { Submit } from "./lesson-studio";
+import SocialPanel from "./social-panel";
 import CaptionPicker from "./caption-picker";
 import { captionName, libraryLocation, refundNote, versionGroups, videoInfo, waitHint } from "./lesson-info";
 import Feedback from "./lesson-feedback";
@@ -38,6 +39,7 @@ type Props = {
   pending: boolean;
   generation: boolean;
   billing: Billing;
+  refreshBilling?: () => Promise<void>;
   getCredits?: () => void;
   submit: Submit;
   cancel: () => Promise<void>;
@@ -312,7 +314,7 @@ class Reader extends Component<ReaderProps, ReaderState, ReadingPosition> {
   }
 }
 
-export default function LessonDetails({ job, jobs, generation, billing, pending, getCredits, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
+export default function LessonDetails({ job, jobs, generation, billing, refreshBilling, pending, getCredits, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
   // A caption-style-only version costs less than a new idea; offer plans only
   // when the balance can't cover this particular start.
   const creditsFor = (cost: number) =>
@@ -544,6 +546,8 @@ export default function LessonDetails({ job, jobs, generation, billing, pending,
       )}
       <div className={styles.actions}>
         <ExportButton billing={billing} job={job} file="video.mp4" />
+        {process.env.NEXT_PUBLIC_VIDLASH_OFFLINE !== "1" &&
+          <SocialPanel lesson={job.id} title={lesson.title} paid={billing.paid} refreshBilling={refreshBilling} />}
         <ExportButton billing={billing} job={job} file="transcript.txt" />
         <p>
           Saved {libraryLocation} for 7 days, until{" "}

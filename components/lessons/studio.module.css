@@ -532,3 +532,55 @@
 @media (prefers-reduced-motion: reduce) {
   .frame::after { display: none; }
 }
+
+.accountSlot { position: relative; grid-area: account; }
+.accountLink { display: flex; cursor: pointer; list-style: none; }
+.accountLink::-webkit-details-marker { display: none; }
+.accountPopover {
+  position: absolute; z-index: 5; inset-inline-end: 0; top: 100%;
+  width: min(245px, 85vw); padding: 8px; display: grid; gap: 3px;
+  background: var(--white); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 12px 36px #241e1c20;
+}
+.accountPopover :is(button,a) {
+  display: block; border: 0; border-radius: 6px; text-align: left;
+  width: 100%; padding: 8px; min-height: 40px; color: var(--ink);
+}
+.accountPopover :is(button,a):hover { background: var(--faint); }
+.accountPopover p { margin: 3px 8px; }
+.accountEmail { overflow-wrap: anywhere; font-weight: 650; }
+.workspaceNav { display: none; }
+@media (min-width: 1000px) {
+  .workspace {
+    width: min(100% - 88px, 1440px); margin-inline: auto;
+    display: grid; grid-template-columns: 162px minmax(0, 1fr); column-gap: 32px;
+  }
+  .workspace > .main { width: min(100%, 900px); }
+  .workspaceNav { display: grid; align-content: start; gap: 4px; padding-top: 28px; }
+  .workspaceNav a { display: flex; gap: 8px; align-items: center; padding: 10px; border-radius: 9px; min-height: 44px; }
+  .workspaceNav a:is(:hover,[aria-current]) { background: var(--faint); }
+  .nav .navAction { display: none; }
+}
+.socialDialog {
+  position: fixed; inset: 0 0 0 auto; margin: 0; width: min(440px, 100%);
+  height: 100dvh; max-width: 100%; max-height: 100dvh; padding: 24px;
+  border: 1px solid var(--line); background: var(--white); color: var(--ink);
+  overscroll-behavior: contain; overflow: auto;
+}
+.socialDialog::backdrop { background: #241e1c73; }
+.panelHead, .connectionRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panelHead { margin-bottom: 20px; }
+.panelHead .icon { min-width: 44px; min-height: 44px; justify-content: center; }
+.connections { display: grid; gap: 12px; }
+.connections section { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.connections h3 { font-size: 16px; margin: 0 0 8px; }
+.connectionRow { margin-bottom: 8px; overflow-wrap: anywhere; }
+.publishForm { display: grid; gap: 12px; margin-block: 18px; }
+.publishForm label { display: grid; gap: 4px; }
+.publishForm :is(select,textarea) {
+  border: 1px solid var(--line); border-radius: 8px; color: var(--ink);
+  background: var(--white); padding: 8px; max-width: 100%;
+}
+@media (max-width: 540px) {
+  .socialDialog { inset: auto 0 0; width: 100%; height: auto; max-height: 90dvh; border-radius: 18px 18px 0 0; }
+}

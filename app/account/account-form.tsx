@@ -11,11 +11,13 @@ export default function AccountForm({
   userId,
   profile,
   databaseReady,
+  showSignOut = true,
 }: {
   email: string;
   userId: string;
   profile: Profile | null;
   databaseReady: boolean;
+  showSignOut?: boolean;
 }) {
   const [avatarUrl, setAvatarUrl] = useState(profile?.avatarUrl ?? "");
   const [message, setMessage] = useState("");
@@ -78,14 +80,14 @@ export default function AccountForm({
           {message}
         </p>
       </form>
-      <form action="/auth/signout" method="post" onSubmit={endPrivateDraftSession}>
+      {showSignOut && <form action="/auth/signout" method="post" onSubmit={endPrivateDraftSession}>
         <p className="notice">
           Signing out clears unsaved drafts in every open VidLash tab. Saved account videos remain available when you sign in again.
         </p>
         <button type="submit" className="secondary">
           Sign out
         </button>
-      </form>
+      </form>}
     </>
   );
 }
