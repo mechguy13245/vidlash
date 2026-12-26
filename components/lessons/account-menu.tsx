@@ -81,7 +81,7 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
           : identity?.email ? <p className={styles.accountEmail}>{identity.email}</p>
           : identity ? <a href="/login">Sign in</a> : <p role="status">Loading account…</p>}
         {balance !== null && <p>{balance.toLocaleString("en-US")} {balance === 1 ? "credit" : "credits"}</p>}
-        <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); openPlans(); }}>Plans and credits</button>
+        <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); openPlans(); }}>Manage plan</button>
         <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); setConnected(""); }}>Connected accounts</button>
         {identity?.email && <>
           <button type="button" aria-haspopup="dialog" onClick={() => void openProfile()}>Profile settings</button>

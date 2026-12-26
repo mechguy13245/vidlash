@@ -39,6 +39,7 @@ type Props = {
   pending: boolean;
   generation: boolean;
   billing: Billing;
+  publishingEnabled?: boolean;
   refreshBilling?: () => Promise<void>;
   getCredits?: () => void;
   submit: Submit;
@@ -314,7 +315,7 @@ class Reader extends Component<ReaderProps, ReaderState, ReadingPosition> {
   }
 }
 
-export default function LessonDetails({ job, jobs, generation, billing, refreshBilling, pending, getCredits, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
+export default function LessonDetails({ job, jobs, generation, billing, publishingEnabled, refreshBilling, pending, getCredits, submit, cancel, onEdit, requestError, retryAvailable }: Props) {
   // A caption-style-only version costs less than a new idea; offer plans only
   // when the balance can't cover this particular start.
   const creditsFor = (cost: number) =>
@@ -546,7 +547,7 @@ export default function LessonDetails({ job, jobs, generation, billing, refreshB
       )}
       <div className={styles.actions}>
         <ExportButton billing={billing} job={job} file="video.mp4" />
-        {process.env.NEXT_PUBLIC_VIDLASH_OFFLINE !== "1" &&
+        {publishingEnabled &&
           <SocialPanel lesson={job.id} title={lesson.title} paid={billing.paid} refreshBilling={refreshBilling} />}
         <ExportButton billing={billing} job={job} file="transcript.txt" />
         <p>

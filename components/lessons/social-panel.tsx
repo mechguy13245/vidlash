@@ -164,7 +164,7 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, notic
         </button>
       </div>
       {!loaded ? <p role="status">Loading accounts…</p> : <>
-        {social.available.length === 0 && !message && <p>Direct publishing is unavailable. You can download and post your video manually.</p>}
+        {social.available.length === 0 && !message && <p>Instagram and Facebook connections aren’t available yet.</p>}
         <div className={styles.connections}>
           {socialPlatforms.filter(p => social.available.includes(p)).map(platform => <section key={platform}>
             <h3>{socialLabels[platform]}</h3>

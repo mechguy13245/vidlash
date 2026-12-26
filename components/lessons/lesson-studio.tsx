@@ -151,11 +151,13 @@ function creating(job: LessonJob) {
   return job.status === "running" || job.status === "queued";
 }
 
-export default function LessonStudio({ catalog }: { catalog: Catalog }) {
-  return <PrivateDraftBoundary><LessonWorkspace catalog={catalog} /></PrivateDraftBoundary>;
+type WorkspaceProps = { catalog: Catalog; publishingEnabled?: boolean };
+
+export default function LessonStudio(props: WorkspaceProps) {
+  return <PrivateDraftBoundary><LessonWorkspace {...props} /></PrivateDraftBoundary>;
 }
 
-function LessonWorkspace({ catalog }: { catalog: Catalog }) {
+function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps) {
   const router = useRouter();
   const billing = useBilling();
   const { balance, openPlans, refresh: refreshBilling } = billing;
@@ -570,6 +572,7 @@ function LessonWorkspace({ catalog }: { catalog: Catalog }) {
             jobs={jobs}
             generation={library.generation}
             billing={billing}
+            publishingEnabled={publishingEnabled}
             refreshBilling={refreshBilling}
             getCredits={getCredits}
             pending={pending}

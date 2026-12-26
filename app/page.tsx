@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { catalog } from "@/lib/lessons/references";
+import { metaConfig } from "@/lib/social/meta";
+import { socialPlatforms } from "@/lib/social/types";
 import { publicOrigin } from "@/lib/public-origin";
 import LessonStudio from "@/components/lessons/lesson-studio";
 import { SITE_DESCRIPTION, SITE_TITLE } from "@/components/marketing/site";
@@ -16,7 +18,7 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <>
-      <LessonStudio catalog={catalog} />
+      <LessonStudio catalog={catalog} publishingEnabled={socialPlatforms.some(platform => !!metaConfig(platform))} />
       <SiteFooter current="home" />
     </>
   );
