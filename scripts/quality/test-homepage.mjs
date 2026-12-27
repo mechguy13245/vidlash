@@ -62,10 +62,12 @@ async function check(page, mobile) {
   await Promise.all([page.waitForResponse(`${origin}/api/lessons`), page.goto(origin)]);
   assert.equal(await page.getByRole("link", { name: "Advanced studio" }).count(), 0);
   const header = page.getByRole("banner");
-  const account = header.getByRole("link", { name: "My Account", exact: true });
+  const account = header.locator("summary").filter({ hasText: "My Account" });
   const headerBox = await header.boundingBox();
   const accountBox = await account.boundingBox();
-  assert.equal(await account.getAttribute("href"), "/account");
+  await activate(account);
+  await header.getByRole("button", { name: "Manage plan" }).waitFor();
+  await activate(account);
   assert(accountBox.x + accountBox.width > headerBox.width * 0.9, "Account link should be at the right edge");
   assert(accountBox.y < 32 && accountBox.height >= 44, "Account link should have a full-sized target at the top");
   const credits = header.getByRole("button", { name: "30 credits, view plans" });
@@ -92,6 +94,26 @@ async function check(page, mobile) {
   await fits();
   assert.deepEqual(videos, [], "No preview should download on page load");
   if (!mobile) await page.getByText(/Custom answers are checked by automated review/).waitFor();
+
+  const templates = page.getByRole("group", { name: "Video template", exact: true });
+  const classic = templates.getByRole("radio", { name: "Classic template" });
+  const story = templates.getByRole("radio", { name: "Story mode template" });
+  assert(await classic.isChecked());
+  assert.equal(await templates.getByRole("radio").first().getAttribute("value"), "story");
+  await activate(button("Preview Classic"));
+  await playing();
+  await activate(button("Close template preview"));
+  await activate(button("Preview Story mode"));
+  await playing();
+  assert.equal(await page.locator("dialog[open] video").getAttribute("src"), "/template-previews/story.mp4");
+  assert(await classic.isChecked(), "Opening a preview should leave the selection alone");
+  await activate(button("Use this template"));
+  assert(await story.isChecked());
+  assert.equal(await question.inputValue(), original);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('input[value="story"]')?.checked);
+  assert.equal(await question.inputValue(), original);
+  await fits();
 
   for (const [index, prompt] of questions.entries()) {
     if (index === 4) {
@@ -145,23 +167,31 @@ async function check(page, mobile) {
   await question.press("Enter");
   await button("Retry").waitFor();
   assert.equal(posts.length, 1);
-  assert.deepEqual({ ...posts[0], id: null }, { prompt: questions[0], duration: 30, captionStyle: "pop", id: null });
+  assert.deepEqual({ ...posts[0], id: null }, { prompt: questions[0], template: "story", duration: 30, captionStyle: "pop", id: null });
   assert.equal(await button("Make video").count(), 0);
+  await activate(button("Retry"));
+  await page.waitForFunction(() => !document.querySelector('input[value="classic"]:disabled'));
+  await button("Retry").waitFor();
+  assert.deepEqual(posts[1], posts[0], "Retry must preserve both template and request id");
+  await activate(classic);
   await activate(options);
   await page.getByRole("combobox", { name: "Target length" }).selectOption("60");
-  await page.getByRole("radio", { name: "Classic" }).check();
+  await page.getByRole("radio", { name: "Classic", exact: true }).check();
   await activate(options);
   await page.getByText(/60 sec · Classic captions/).waitFor();
   await activate(button("Use my script"));
+  assert.equal(await templates.count(), 0);
   await page.getByRole("textbox", { name: "Narration script" }).fill("First scene.\n\nSecond scene.");
   await activate(button("Ask a question"));
   assert.equal(await question.inputValue(), questions[0]);
   await fits();
   await activate(button("Make video"));
   await button("Retry").waitFor();
-  assert.equal(posts.length, 2);
-  assert.equal(posts[1].duration, 60);
-  assert.equal(posts[1].captionStyle, "classic");
+  assert.equal(posts.length, 3);
+  assert.equal(posts[2].duration, 60);
+  assert.equal(posts[2].template, "classic");
+  assert.notEqual(posts[0].id, posts[2].id);
+  assert.equal(posts[2].captionStyle, "classic");
   await question.fill("¿Por qué flotan los barcos? Explícalo en español.");
   await page.getByText(/Classic captions · Spanish narration/).waitFor();
   assert(!(await page.locator("main").innerText()).includes("English narration and captions"));
@@ -181,9 +211,10 @@ try {
   for (const viewport of [{ width: 1280, height: 810 }, { width: 375, height: 812 }]) {
     const mobile = viewport.width < 600;
     const page = await browser.newPage({ viewport, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" });
+    page.setDefaultTimeout(8000);
     await check(page, mobile);
     await page.close();
-    console.log(`PASS ${viewport.width}px homepage, account link, plans, nine examples, recovery, settings and simulated submissions`);
+    console.log(`PASS ${viewport.width}px homepage, account menu, plans, two template previews, nine examples, recovery, settings and simulated submissions`);
   }
 } finally {
   await browser.close();

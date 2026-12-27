@@ -16,6 +16,7 @@ import { captionName } from "./lesson-info";
 import CaptionPicker from "./caption-picker";
 import ExamplePreview from "./example-preview";
 import IdeaButton from "./idea-button";
+import TemplatePicker from "./template-picker";
 import styles from "./studio.module.css";
 import ui from "./composer.module.css";
 
@@ -101,7 +102,7 @@ export default function Composer({ catalog, myVideos, requestError, retryAvailab
             </svg>
           </em>
         </h1>
-        <p>Get a narrated vertical video with captions and diagrams, ready for Shorts, Reels and TikTok.</p>
+        <p>{useNotes ? "Paste your narration to turn it into a video." : "Ask a question and preview a template before you create."}</p>
         <ul className={ui.features} aria-label="What you get">
           <li><RectangleVertical size={15} aria-hidden="true" />9:16 vertical</li>
           <li><AudioLines size={15} aria-hidden="true" />Narration</li>
@@ -114,9 +115,9 @@ export default function Composer({ catalog, myVideos, requestError, retryAvailab
         className={styles.composer}
         onSubmit={(event) => {
           event.preventDefault();
-          if (valid && !pending && !retryAvailable && generation !== undefined)
-            window.dispatchEvent(new CustomEvent("helion:analytics", { detail: { event: "video creation clicked" } }));
-            submit({ ...draft, prompt: prompt.length >= 2 ? prompt : "My explainer" });
+          if (!valid || pending || retryAvailable || generation === undefined) return;
+          window.dispatchEvent(new CustomEvent("helion:analytics", { detail: { event: "video creation clicked" } }));
+          submit({ ...draft, prompt: prompt.length >= 2 ? prompt : "My explainer" });
         }}
       >
         {useNotes && (
@@ -175,6 +176,9 @@ export default function Composer({ catalog, myVideos, requestError, retryAvailab
           >
             Undo question change
           </button>
+        )}
+        {!useNotes && (
+          <TemplatePicker value={draft.template} disabled={pending} onChange={(template) => change({ template })} />
         )}
         <div className={`${styles.bar} ${ui.actions}`}>
           <button

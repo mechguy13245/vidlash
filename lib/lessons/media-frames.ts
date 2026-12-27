@@ -9,6 +9,7 @@ import type { Lesson } from "./types";
 import { lessonPalette, type LessonPalette } from "./visual-themes";
 import { directedDrawing } from "./motion-focus";
 import { editorialFilm } from "./motion-editorial";
+import { storyFilm } from "./motion-story-template";
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -80,12 +81,12 @@ function camera(pictures: Buffer[], length: number, reverse: boolean, starts: nu
 
 // Cache only consecutive identical holds. At 3.5 MB per image, retaining
 // every drawing would exhaust a worker before the end of one lesson.
-function animated(draw: MotionShot["draw"], palette?: LessonPalette, editorial = false) {
+function animated(draw: MotionShot["draw"], palette?: LessonPalette, portrait = false) {
   let last: { content: string; pixels: Promise<Buffer> } | undefined;
   return (frame: number) => {
     const content = draw(frame);
     if (last?.content === content) return last.pixels;
-    const picture = editorial
+    const picture = portrait
       ? `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEADER + WIDTH}">${content}</svg>`
       : svg(content, !palette, palette);
     const pixels = sharp(Buffer.from(picture))
@@ -139,7 +140,8 @@ export async function* frames(
 ) {
   const palette = lessonPalette(lesson.theme);
   const shots = voices.map((voice, i) => motionShot(lesson, i, voice.cues, voice.frames));
-  const editorial = shots.every(shot => !shot) ? editorialFilm(lesson, voices) : undefined;
+  const story = storyFilm(lesson, voices, shots.map(Boolean));
+  const editorial = !story && shots.every(shot => !shot) ? editorialFilm(lesson, voices) : undefined;
   const headerBytes = HEADER * WIDTH * 3;
   for (const index of lesson.scenes.keys()) {
     await progress(index);
@@ -147,8 +149,9 @@ export async function* frames(
     const shot = shots[index];
     const background = palette.light ? palette.background : shot?.background ?? palette.background;
     const heading = shot?.heading ?? displayHeading(lesson, index);
-    const top = editorial ? undefined : await band(HEADER, label(heading, 509, 190, 862, 85, palette.text, true), background);
-    const artwork = editorial ? animated(editorial[index], undefined, true) : await illustration(lesson, index, voice, shot);
+    const portrait = story?.[index] ?? editorial?.[index];
+    const top = portrait ? undefined : await band(HEADER, label(heading, 509, 190, 862, 85, palette.text, true), background);
+    const artwork = portrait ? animated(portrait, undefined, true) : await illustration(lesson, index, voice, shot);
     const captionAt = createCaptionRenderer(voice, captionStyle, background, palette);
     // The three regions are disjoint even during entrance animations. The
     // poster is exactly the first frame, including unanswered predictions.

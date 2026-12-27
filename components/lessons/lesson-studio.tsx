@@ -9,6 +9,7 @@ import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
 import { IDEA_COST, startCost } from "@/lib/billing/pricing";
 import { CAPTION_STYLES, DEFAULT_CAPTION_STYLE } from "@/lib/lessons/caption-styles";
+import { isVideoTemplate } from "@/lib/lessons/templates";
 import type { Catalog, LessonJob } from "@/lib/lessons/types";
 import { lessonIssues, lessonMessage } from "@/lib/lessons/messages";
 import { takePendingTopic } from "@/lib/pending-topic";
@@ -20,7 +21,7 @@ import LessonDetails, { clearLessonDraft, hasLessonDraft } from "./lesson-detail
 import { libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
 import styles from "./studio.module.css";
 
-export type Draft = Pick<LessonJob, "prompt" | "duration" | "parentId" | "captionStyle" | "captionOnly"> & {
+export type Draft = Pick<LessonJob, "prompt" | "duration" | "parentId" | "captionStyle" | "captionOnly" | "template"> & {
   notes?: string;
   inactiveNotes?: string;
   inactivePrompt?: string;
@@ -71,6 +72,7 @@ function readDraft(key: string): (Draft & { id?: string; clearDraft?: boolean; e
       typeof draft?.prompt === "string" &&
       [30, 60].includes(draft.duration) &&
       (draft.captionStyle === undefined || CAPTION_STYLES.includes(draft.captionStyle)) &&
+      (draft.template === undefined || isVideoTemplate(draft.template)) &&
       (draft.captionOnly === undefined || draft.captionOnly === true) &&
       (draft.notes === undefined || typeof draft.notes === "string") &&
       (draft.inactiveNotes === undefined || typeof draft.inactiveNotes === "string") &&
@@ -355,6 +357,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
       captionStyle: input.captionStyle,
       captionOnly: input.captionOnly,
       parentId: input.parentId,
+      template: input.notes === undefined ? input.template : undefined,
       notes: input.notes?.trim(),
     };
     // A lost response may still have started the render. Reuse the same job ID when resending.
@@ -366,6 +369,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
       prior.captionStyle === payload.captionStyle &&
       prior.captionOnly === payload.captionOnly &&
       prior.parentId === payload.parentId &&
+      prior.template === payload.template &&
       prior.duration === payload.duration
         ? prior.id
         : requestId();

@@ -156,7 +156,7 @@ button:is(:hover, :focus-visible) .play { background: var(--red, #c31f39); color
   border-radius: 12px;
 }
 .closePreview:hover { background: #f3efe7; }
-.previewAction {
+.preview .previewAction {
   display: flex;
   justify-content: center;
   align-items: center;

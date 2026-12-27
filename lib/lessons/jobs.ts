@@ -9,7 +9,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { mkdir, rm, writeFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { type LessonRequest, LessonError, prepareLesson, writeLesson } from "./author";
+import { type LessonRequest, LessonError, prepareLesson, requestedTemplate, withLessonTemplate, writeLesson } from "./author";
 import { normalizeCaptionStyle, type CaptionStyle } from "./caption-styles";
 import { FEEDBACK, type Lesson, type LessonJob, type LessonFeedback } from "./types";
 
@@ -193,11 +193,14 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson, c
     if (priorJob && (priorJob.status !== "done" || !priorJob.lesson)) {
       throw new LessonError(lessonIssues.original, 409);
     }
-    const parent = priorJob?.lesson;
+    const original = priorJob?.lesson;
+    const parent = original && (original.template === undefined && priorJob.template
+      ? withLessonTemplate(original, priorJob.template) : original);
     if (body.captionOnly && !parent) throw new LessonError(lessonIssues.original, 409);
+    const template = requestedTemplate(body, parent, prepared);
     // A caption-only version is a new export of the exact same lesson.
     // Preserve every visual, source and recording, even after a writer change.
-    const lesson = body.captionOnly ? parent : prepared ?? prepareLesson(body, parent);
+    const lesson = body.captionOnly ? parent : prepared ? withLessonTemplate(prepared, template) : prepareLesson(body, parent);
     // Only server-prepared edits can copy a prior soundtrack. Verify every
     // line, including scene boundaries, before authorizing stream copy.
     const visualOnly = !!(parent && lesson && !body.captionOnly && !body.notes &&
@@ -224,6 +227,7 @@ export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson, c
       id,
       prompt,
       duration: (body.captionOnly || visualOnly) && priorJob ? priorJob.duration : duration,
+      ...(template ? { template } : {}),
       captionStyle: normalizeCaptionStyle(body.captionStyle ?? priorJob?.captionStyle),
       captionOnly: body.captionOnly,
       visualOnly: visualOnly || undefined,

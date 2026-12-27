@@ -1,5 +1,10 @@
 # VidLash pending work
 
+## Video templates
+
+- [x] Add playable Classic and Story mode templates, editorial trend ranking and a locally narrated Stoicism story. [Catalog and workflow guide](video-templates.md)
+- [ ] Review the Story mode preview and additional custom prompts before merging. Evaluate a straw demonstration separately. Keep generated video shots off until approved.
+
 ## Editorial motion for short lessons
 
 **Status as of December 27, 2026.** The revised Stoicism cut is ready for another local design pass. The reviewer prefers it to the first word-timed cut and wants to combine additional improvements before merging. Production deployment comes after that review. [Prototype notes and local previews](research/editorial-motion-prototype.md)

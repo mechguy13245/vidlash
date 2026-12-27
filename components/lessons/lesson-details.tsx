@@ -385,6 +385,7 @@ export default function LessonDetails({ job, jobs, generation, billing, publishi
                   captionStyle,
                   captionOnly: supplied ? undefined : job.captionOnly,
                   parentId: parent?.id,
+                  template: parent || supplied ? undefined : job.template,
                   notes: supplied ? value : undefined,
                 });
             }}

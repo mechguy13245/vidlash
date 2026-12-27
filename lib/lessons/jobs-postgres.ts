@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql, type SQL } from "drizzle-orm";
 import { STARTING_CREDITS, startCost } from "../billing/pricing";
 import { getDatabase } from "../db";
-import { LessonError, prepareLesson, type LessonRequest } from "./author";
+import { LessonError, prepareLesson, requestedTemplate, withLessonTemplate, type LessonRequest } from "./author";
 import { normalizeCaptionStyle } from "./caption-styles";
 import { lessonIssues, lessonMessage } from "./messages";
 import { FEEDBACK, type Lesson, type LessonFeedback, type LessonJob } from "./types";
@@ -115,9 +115,12 @@ export class PostgresLessonStore {
       if (parentRow && (parentRow.state !== "done" || !parentRow.job.lesson))
         throw new LessonError(lessonIssues.original, 409);
       const priorJob = parentRow?.job;
-      const parent = priorJob?.lesson;
+      const original = priorJob?.lesson;
+      const parent = original && (original.template === undefined && priorJob.template
+        ? withLessonTemplate(original, priorJob.template) : original);
       if (body.captionOnly && !parent) throw new LessonError(lessonIssues.original, 409);
-      const lesson = body.captionOnly ? parent : prepared ?? prepareLesson(body, parent, owner);
+      const template = requestedTemplate(body, parent, prepared);
+      const lesson = body.captionOnly ? parent : prepared ? withLessonTemplate(prepared, template) : prepareLesson(body, parent, owner);
       const visualOnly = !!(parent && lesson && !body.captionOnly && !body.notes &&
         lesson.scenes.length === parent.scenes.length &&
         lesson.scenes.every((scene, i) => scene.narration === parent.scenes[i].narration) &&
@@ -153,6 +156,7 @@ export class PostgresLessonStore {
       const job: LessonJob = {
         id: body.id, prompt: body.prompt,
         duration: (body.captionOnly || visualOnly) && priorJob ? priorJob.duration : duration,
+        ...(template ? { template } : {}),
         captionStyle: normalizeCaptionStyle(body.captionStyle ?? priorJob?.captionStyle),
         captionOnly: body.captionOnly, visualOnly: visualOnly || undefined,
         parentId: body.parentId, lesson, status: "queued", stage: "Waiting to start", progress: 0,
