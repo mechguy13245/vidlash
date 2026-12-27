@@ -56,6 +56,8 @@ Treat the existing canvas as an optional editor candidate. Test whether people n
 
 ## 5. Make the video worth watching and accessible
 
+The [editorial motion prototype and its remaining review and release work](pending-work.md#editorial-motion-for-short-lessons) are tracked separately.
+
 - **Build** — Choose visuals that demonstrate the concept, including diagrams when helpful. Synchronize narration, captions, pauses and emphasis. Offer transcript, captions and familiar playback controls.
 - **UI** — Check long captions, safe areas, readable labels, muted playback, seeking, speed changes and portrait versus landscape screens.
 - **Backend** — Verify monotonically ordered timestamps, no missing audio, no clipped ending and expected frame duration. Inspect each transition and sample caption timing against speech.

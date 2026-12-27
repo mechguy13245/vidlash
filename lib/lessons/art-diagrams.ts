@@ -30,7 +30,12 @@ import {
 } from "./art-tools";
 
 const navy = lessonPalette();
-type Artwork = { layers: string[]; palette: LessonPalette };
+export type DiagramFocus = {
+  labels: string[];
+  box: [x: number, y: number, width: number, height: number];
+  accent: string;
+};
+export type Artwork = { layers: string[]; palette: LessonPalette; focus?: DiagramFocus[] };
 const mark = (d: string) => line(d, ink, 8);
 const person = circle(0, -24, 23, ink) + path("M-45 44Q-43 10 0 10Q43 10 45 44Z", ink);
 const bulb = mark("M-16 23Q-16 14 -25 4A33 33 0 1 1 25 4Q16 14 16 23ZM-14 38H14M-7 51H7") +
@@ -275,10 +280,14 @@ function symbol(text: string, i: number, x: number, y: number, scale: number, co
   return group(circle(0, 0, 84, color, ink, 6) + body + badge, x, y, scale);
 }
 
-function flow(rows: string[], { fills, text }: LessonPalette) {
+function flow(rows: string[], palette: LessonPalette): Artwork {
+  const { fills, text, accents } = palette;
   const step = Math.min(300, 820 / rows.length);
   const top = 540 - (step * (rows.length - 1)) / 2;
-  return rows.map((row, i) => {
+  const focus: DiagramFocus[] = rows.map((row, i) => ({
+    labels: [row], box: [109, top + step * i - 94, 888, 188], accent: accents[i],
+  }));
+  const layers = rows.map((row, i) => {
     const y = top + step * i;
     return (
       (i > 0 ? arrow(221, y - step + 76, 221, y - 76, text, 8) : "") +
@@ -288,6 +297,7 @@ function flow(rows: string[], { fills, text }: LessonPalette) {
       label(row, 667, y, 550, 62, text, true)
     );
   });
+  return { layers, palette, focus };
 }
 
 const lengths = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty".split(" ");
@@ -324,13 +334,16 @@ function rulers(names: string[], values: number[], unit: string, { fills, accent
   });
 }
 
-function compare([a, detailA, b, detailB]: string[], palette: LessonPalette) {
+function compare([a, detailA, b, detailB]: string[], palette: LessonPalette): Artwork {
   const { fills, accents, text, rule } = palette;
   const first = measurement(detailA);
   const second = measurement(detailB);
   if (first && second && first.unit === second.unit)
-    return rulers([a, b], [first.n, second.n], first.unit, palette);
-  return [a, b].map((title, i) => {
+    return { layers: rulers([a, b], [first.n, second.n], first.unit, palette), palette };
+  const focus: DiagramFocus[] = [[a, detailA], [b, detailB]].map((labels, i) => ({
+    labels, box: [72 + 485 * i, 102, 450, 817], accent: accents[i],
+  }));
+  const layers = [a, b].map((title, i) => {
     const x = 297 + i * 485;
     const detail = i === 0 ? detailA : detailB;
     // Picture the case itself. A feature may still name a physical
@@ -346,6 +359,7 @@ function compare([a, detailA, b, detailB]: string[], palette: LessonPalette) {
       label(detail, x, 794, 406, 54, text, true)
     );
   });
+  return { layers, palette, focus };
 }
 
 function cycle(rows: string[], { fills, text, rule }: LessonPalette) {
@@ -369,20 +383,18 @@ function cycle(rows: string[], { fills, text, rule }: LessonPalette) {
   });
 }
 
-function core([topic, ...items]: string[], { fills, text }: LessonPalette) {
-  const center = 305;
+function core([topic, ...items]: string[], palette: LessonPalette): Artwork {
+  const { fills, accents, text } = palette;
+  const focus: DiagramFocus[] = [{ labels: [topic], box: [159, 140, 762, 308], accent: accents[0] }];
   const root = rect(184, 165, 712, 258, 129, fills[0]) + label(topic, 540, 294, 598, 72, ink, true);
-  return [
-    root,
-    ...items.map((item, i) => {
-      const x = 217 + (646 * i) / (items.length - 1);
-      return (
-        line(`M540 ${center + 118}Q540 538 ${x} 642`, fills[i + 1], 7) +
-        symbol(item, i, x, 677, 0.87, fills[i + 1], "neutral") +
-        label(item, x, 863, 288, 52, text, true)
-      );
-    }),
-  ];
+  const layers = items.map((item, i) => {
+    const x = 217 + (646 * i) / (items.length - 1);
+    focus.push({ labels: [item], box: [x - 151, 580, 302, 360], accent: accents[i + 1] });
+    return line(`M540 423Q540 538 ${x} 642`, fills[i + 1], 7) +
+      symbol(item, i, x, 677, 0.87, fills[i + 1], "neutral") +
+      label(item, x, 863, 288, 52, text, true);
+  });
+  return { layers: [root, ...layers], palette, focus };
 }
 
 function scale([a, numA, b, numB, unit]: string[], { fills, accents, text }: LessonPalette) {
@@ -535,10 +547,10 @@ export function diagramArtwork(scene: LessonScene, index: number, context: strin
       const orbital = orbitDiagram(scene.narration);
       if (orbital) return native(orbital);
     }
-    if (kind === "flow" && parts.length >= 2 && parts.length <= 4) return themed(flow(parts, palette));
-    if (kind === "compare" && parts.length === 4) return themed(compare(parts, palette));
+    if (kind === "flow" && parts.length >= 2 && parts.length <= 4) return flow(parts, palette);
+    if (kind === "compare" && parts.length === 4) return compare(parts, palette);
     if (kind === "cycle" && parts.length >= 3 && parts.length <= 4) return themed(cycle(parts, palette));
-    if (kind === "core" && parts.length >= 3 && parts.length <= 4) return themed(core(parts, palette));
+    if (kind === "core" && parts.length >= 3 && parts.length <= 4) return core(parts, palette);
     if (
       kind === "scale" &&
       parts.length === 5 &&

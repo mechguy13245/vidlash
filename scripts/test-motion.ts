@@ -3,6 +3,9 @@ import sharp from "sharp";
 import { motionShot, timedSteps } from "../lib/lessons/motion";
 import { projection } from "../lib/lessons/motion-lab";
 import { originalTiming } from "../lib/lessons/caption-retime";
+import { sceneArtwork } from "../lib/lessons/art";
+import { directedDrawing } from "../lib/lessons/motion-focus";
+import { editorialFilm } from "../lib/lessons/motion-editorial";
 import { storyboardFeedback } from "../lib/lessons/editor";
 import { frames, WIDTH, HEIGHT } from "../lib/lessons/media-frames";
 import { CAPTION_STYLES } from "../lib/lessons/caption-styles";
@@ -26,6 +29,47 @@ const setup = lesson(
   ["Back near the wall the shadow shrinks.", "shadow|far"],
 );
 async function main() {
+  const practice = lesson(["Try choosing an action and notice the outcome.", "core|Practice|Choose an action|Outcome"]);
+  const practiceArt = sceneArtwork(practice, 0);
+  const practiceWords = [
+    cue("choosing", 30, 39), cue("an", 39, 43), cue("action", 43, 52), cue("outcome.", 115, 128),
+  ];
+  const guided = directedDrawing(practiceArt, practiceWords, [0, 54, 108], 180)!;
+  assert.doesNotMatch(guided(29), />Choose<.*>an action</);
+  assert.match(guided(30), />Choose<.*>an action</, "show the idea at the onset of its spoken phrase");
+  assert.equal(guided(30), guided(42), "hold the revealed idea without a repeated pulse");
+  assert.doesNotMatch(guided(114), />Outcome</);
+  assert.match(guided(115), />Outcome</);
+  const closing = directedDrawing(practiceArt, practiceWords, [0, 54, 108], 180, true)!;
+  assert.match(closing(0), />Outcome</, "hold the full closing diagram throughout the summary");
+  assert.equal(closing(179), practiceArt.layers.join(""), "the closing hold restores equal emphasis");
+  assert.equal(directedDrawing(practiceArt, [cue("aside", 10, 20)], [0, 54, 108], 180), undefined);
+  assert.equal(directedDrawing(practiceArt, [cue("outcome", 10, 20), cue("outcome", 55, 70)], [0, 54, 108], 180), undefined);
+  assert.equal(sceneArtwork(lesson(["How far?", "choice|Near|Far"]), 0).focus, undefined);
+
+  const essay = { ...lesson(
+    ["Looks calm and practices fair judgment.", "compare|Appearance|Looks calm|Practice|Fair judgment"],
+    ["A reaction and a judgment differ.", "compare|Reaction|Immediate feeling|Judgment|Interpretation"],
+    ["Examine the situation and choose an action.", "core|Make a choice|Examine the situation|Choose an action"],
+    ["Maya feels hurt and asks for details.", "core|Maya|Feels hurt|Asks for details|Responds fairly"],
+    ["Virtue is the aim. Guaranteed calm is not promised.", "compare|The aim|Virtue|Not promised|Guaranteed calm"],
+  ), theme: "parchment" as const, title: "How Stoicism Works" };
+  const clocks = essay.scenes.map(scene => ({
+    frames: 168,
+    words: scene.narration.split(/\s+/).map((word, i) => cue(word, i * 9, i * 9 + 8)),
+  }));
+  const pages = editorialFilm(essay, clocks)!;
+  assert.equal(pages.length, 5);
+  assert.match(pages[0](30), />Stoicism</);
+  assert.match(pages[1](3), /essay-wipe/);
+  assert.doesNotMatch(pages[1](40), /essay-wipe/);
+  assert.match(pages[2](144), />Choose an action</);
+  assert.match(pages[3](167), />Responds fairly</);
+  assert.match(pages[4](167), /NOT PROMISED.*Guaranteed calm/);
+  assert.equal(pages[4](150), pages[4](167), "the final takeaway holds after the entrance");
+  assert.equal(editorialFilm(essay, clocks.map(clock => ({ frames: clock.frames }))), undefined);
+  assert.equal(editorialFilm({ ...essay, theme: "navy" }, clocks), undefined);
+
   assert.match(storyboardFeedback("Predict the shadow", setup)!, /second scene/);
   const question = shot(setup, 2)!;
   assert.equal(question.draw(0), question.draw(179), "a prediction must not give away the change");

@@ -1,12 +1,14 @@
 import sharp from "sharp";
-import { artSteps, sceneArt } from "./art";
+import { sceneArtwork } from "./art";
 import { label, rect, svg } from "./art-tools";
 import { FPS, type Voice } from "./media-speech";
 import { captionPages, createCaptionRenderer } from "./captions";
 import { DEFAULT_CAPTION_STYLE, type CaptionStyle } from "./caption-styles";
 import { motionShot, timedSteps, type MotionShot } from "./motion";
 import type { Lesson } from "./types";
-import { lessonPalette } from "./visual-themes";
+import { lessonPalette, type LessonPalette } from "./visual-themes";
+import { directedDrawing } from "./motion-focus";
+import { editorialFilm } from "./motion-editorial";
 
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
@@ -78,12 +80,15 @@ function camera(pictures: Buffer[], length: number, reverse: boolean, starts: nu
 
 // Cache only consecutive identical holds. At 3.5 MB per image, retaining
 // every drawing would exhaust a worker before the end of one lesson.
-function animated(shot: MotionShot) {
+function animated(draw: MotionShot["draw"], palette?: LessonPalette, editorial = false) {
   let last: { content: string; pixels: Promise<Buffer> } | undefined;
   return (frame: number) => {
-    const content = shot.draw(frame);
+    const content = draw(frame);
     if (last?.content === content) return last.pixels;
-    const pixels = sharp(Buffer.from(svg(content, true)))
+    const picture = editorial
+      ? `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEADER + WIDTH}">${content}</svg>`
+      : svg(content, !palette, palette);
+    const pixels = sharp(Buffer.from(picture))
       .removeAlpha()
       .raw()
       .toBuffer();
@@ -94,20 +99,32 @@ function animated(shot: MotionShot) {
 
 type Timing = Pick<Voice, "cues" | "frames"> & Partial<Pick<Voice, "words">>;
 async function illustration(lesson: Lesson, index: number, voice: Timing, shot?: MotionShot) {
-  if (shot) return animated(shot);
+  if (shot) return animated(shot.draw);
+  const art = sceneArtwork(lesson, index);
+  const scene = lesson.scenes[index];
+  const defaults = revealFrames(voice.frames, art.layers.length, index === 0);
+  // Keep shots that pose questions neutral. Older recordings without word
+  // timings and specialized demonstrations retain their original choreography.
+  if (voice.words && !scene.narration.includes("?")) {
+    // Keep both sides of a comparison legible while attention shifts.
+    // The closing scene and repeated diagrams also stay fully assembled.
+    const whole = scene.visual.startsWith("compare|") || index === lesson.scenes.length - 1 ||
+      scene.visual === lesson.scenes[index - 1]?.visual;
+    const draw = directedDrawing(art, voice.words, defaults, voice.frames, whole);
+    if (draw) return animated(draw, art.palette);
+  }
   const pictures = await Promise.all(
-    Array.from({ length: artSteps(lesson, index) }, async (_, step) =>
-      sharp(await sceneArt(lesson, index, step))
-        .resize(WIDTH, WIDTH)
+    art.layers.map((_, step) =>
+      sharp(Buffer.from(svg(art.layers.slice(0, step + 1).join(""), false, art.palette)))
         .removeAlpha()
         .raw()
         .toBuffer(),
     ),
   );
   const starts = timedSteps(
-    lesson.scenes[index].visual,
-    lesson.scenes[index].visual.startsWith("pizza|") ? captionPages(voice, "classic").flatMap(page => page.tokens) : voice.cues,
-    revealFrames(voice.frames, pictures.length, index === 0),
+    scene.visual,
+    scene.visual.startsWith("pizza|") ? captionPages(voice, "classic").flatMap(page => page.tokens) : voice.cues,
+    defaults,
     voice.frames,
   );
   return camera(pictures, voice.frames, index % 2 === 1, starts);
@@ -121,14 +138,17 @@ export async function* frames(
   captionStyle: CaptionStyle = DEFAULT_CAPTION_STYLE,
 ) {
   const palette = lessonPalette(lesson.theme);
+  const shots = voices.map((voice, i) => motionShot(lesson, i, voice.cues, voice.frames));
+  const editorial = shots.every(shot => !shot) ? editorialFilm(lesson, voices) : undefined;
+  const headerBytes = HEADER * WIDTH * 3;
   for (const index of lesson.scenes.keys()) {
     await progress(index);
     const voice = voices[index];
-    const shot = motionShot(lesson, index, voice.cues, voice.frames);
+    const shot = shots[index];
     const background = palette.light ? palette.background : shot?.background ?? palette.background;
     const heading = shot?.heading ?? displayHeading(lesson, index);
-    const top = await band(HEADER, label(heading, 509, 190, 862, 85, palette.text, true), background);
-    const artwork = await illustration(lesson, index, voice, shot);
+    const top = editorial ? undefined : await band(HEADER, label(heading, 509, 190, 862, 85, palette.text, true), background);
+    const artwork = editorial ? animated(editorial[index], undefined, true) : await illustration(lesson, index, voice, shot);
     const captionAt = createCaptionRenderer(voice, captionStyle, background, palette);
     // The three regions are disjoint even during entrance animations. The
     // poster is exactly the first frame, including unanswered predictions.
@@ -138,9 +158,11 @@ export async function* frames(
       );
       for (const [j, art] of batch.entries()) {
         const caption = await captionAt(start + j);
-        if (!index && !start && !j) await savePoster(Buffer.concat([top, art, caption]));
-        yield top;
-        yield art;
+        const title = top ?? art.subarray(0, headerBytes);
+        const picture = top ? art : art.subarray(headerBytes);
+        if (!index && !start && !j) await savePoster(Buffer.concat([title, picture, caption]));
+        yield title;
+        yield picture;
         yield caption;
       }
     }
