@@ -1,6 +1,6 @@
 # VidLash publishing setup
 
-The account menu and connection panels live in the Creator workspace. Direct publishing is enabled per provider only when its configuration is present. It requires a paid plan and uses the MP4 export credit cost per video and destination. The user confirms the destination and caption before VidLash sends anything to Meta.
+Connect Instagram and manage connected accounts from the Creator workspace navigation. On desktop it sits in the left sidebar. On smaller screens it appears above the workspace. The video’s Publish panel uses an existing connection. Direct publishing is enabled per provider only when its configuration is present. It requires a paid plan and uses the MP4 export credit cost per video and destination. The user confirms the destination and caption before VidLash sends anything to Meta.
 
 ## Enable on a test deployment first
 

@@ -15,6 +15,7 @@ import { takePendingTopic } from "@/lib/pending-topic";
 import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
 import Composer from "./composer";
 import AccountMenu from "./account-menu";
+import SocialPanel from "./social-panel";
 import LessonDetails, { clearLessonDraft, hasLessonDraft } from "./lesson-details";
 import { libraryLocation, progressText, versionGroups, videoInfo } from "./lesson-info";
 import styles from "./studio.module.css";
@@ -526,6 +527,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
           <a href="#videos" aria-current={!home ? "page" : undefined}>
             <Film size={18} aria-hidden="true" /> My videos{active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
           </a>
+          {publishingEnabled && billing.signedIn && <SocialPanel returnLesson={selected?.id} />}
         </nav>
       <main ref={main} tabIndex={-1} className={styles.main}>
         {offline && !problem && (

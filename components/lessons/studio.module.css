@@ -549,17 +549,30 @@
 .accountPopover :is(button,a):hover { background: var(--faint); }
 .accountPopover p { margin: 3px 8px; }
 .accountEmail { overflow-wrap: anywhere; font-weight: 650; }
-.workspaceNav { display: none; }
+.workspaceNav {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  width: min(100% - 32px, 900px); margin-inline: auto; padding-top: 12px;
+}
+.workspaceNav > :is(a, button) {
+  display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 9px;
+  min-height: 44px; min-width: 0; color: var(--ink); text-align: start;
+}
+.workspaceNav > :is(a, button):is(:hover,[aria-current]) { background: var(--faint); }
+.workspaceNav > :is(a, button) svg { flex: none; }
+.nav .navAction { display: none; }
+.sidebarSocial { background: transparent; border: 0; font: inherit; }
+.sidebarSocial > span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.sidebarSocial small, .sidebarSocialNotice { color: var(--muted); font-size: 12px; }
+.sidebarSocialNotice { flex-basis: 100%; margin: 2px 10px; }
+.sidebarSocialNotice:empty, .workspaceNav:has(.sidebarSocialDialog[open]) .sidebarSocialNotice { display: none; }
 @media (min-width: 1000px) {
   .workspace {
     width: min(100% - 88px, 1440px); margin-inline: auto;
-    display: grid; grid-template-columns: 162px minmax(0, 1fr); column-gap: 32px;
+    display: grid; grid-template-columns: 174px minmax(0, 1fr); column-gap: 32px;
   }
   .workspace > .main { width: min(100%, 900px); }
-  .workspaceNav { display: grid; align-content: start; gap: 4px; padding-top: 28px; }
-  .workspaceNav a { display: flex; gap: 8px; align-items: center; padding: 10px; border-radius: 9px; min-height: 44px; }
-  .workspaceNav a:is(:hover,[aria-current]) { background: var(--faint); }
-  .nav .navAction { display: none; }
+  .workspaceNav { width: auto; margin: 0; display: grid; align-content: start; padding-top: 28px; }
+  .workspaceNav > .sidebarSocial { margin-top: 8px; }
 }
 .socialDialog {
   position: fixed; inset: 0 0 0 auto; margin: 0; width: min(440px, 100%);
@@ -567,6 +580,7 @@
   border: 1px solid var(--line); background: var(--white); color: var(--ink);
   overscroll-behavior: contain; overflow: auto;
 }
+.socialDialog.sidebarSocialDialog { inset-inline: 0 auto; }
 .socialDialog::backdrop { background: #241e1c73; }
 .panelHead, .connectionRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .panelHead { margin-bottom: 20px; }
@@ -582,7 +596,7 @@
   background: var(--white); padding: 8px; max-width: 100%;
 }
 @media (max-width: 540px) {
-  .socialDialog { inset: auto 0 0; width: 100%; height: auto; max-height: 90dvh; border-radius: 18px 18px 0 0; }
+  .socialDialog, .socialDialog.sidebarSocialDialog { inset: auto 0 0; width: 100%; height: auto; max-height: 90dvh; border-radius: 18px 18px 0 0; }
 }
 
 .homeVideos { margin-top: clamp(32px, 5vh, 54px); }

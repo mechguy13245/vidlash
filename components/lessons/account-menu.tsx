@@ -5,7 +5,6 @@ import { ChevronDown, CircleUserRound, X } from "lucide-react";
 import AccountForm from "@/app/account/account-form";
 import type { Profile } from "@/lib/db/schema";
 import { endPrivateDraftSession } from "@/lib/private-draft-session";
-import SocialPanel, { takeSocialReturn } from "./social-panel";
 import styles from "./studio.module.css";
 
 type Identity = { email: string | null };
@@ -17,7 +16,6 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
   const heading = useId();
   const [identity, setIdentity] = useState<Identity>();
   const [identityError, setIdentityError] = useState(false);
-  const [connected, setConnected] = useState<string>();
   const [profile, setProfile] = useState<ProfileDetails>();
   const [profileError, setProfileError] = useState(false);
 
@@ -29,11 +27,6 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
       if (event.key !== "Escape" || !menu.current?.open) return;
       menu.current.open = false;
       summary.current?.focus();
-    }
-    // The video panel consumes its own OAuth return once the video loads.
-    if (!window.location.hash.startsWith("#watch/")) {
-      const notice = takeSocialReturn();
-      if (notice) queueMicrotask(() => setConnected(notice));
     }
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", escape);
@@ -82,7 +75,6 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
           : identity ? <a href="/login">Sign in</a> : <p role="status">Loading account…</p>}
         {balance !== null && <p>{balance.toLocaleString("en-US")} {balance === 1 ? "credit" : "credits"}</p>}
         <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); openPlans(); }}>Manage plan</button>
-        <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); setConnected(""); }}>Connected accounts</button>
         {identity?.email && <>
           <button type="button" aria-haspopup="dialog" onClick={() => void openProfile()}>Profile settings</button>
           <form method="post" action="/auth/signout" onSubmit={endPrivateDraftSession}>
@@ -91,7 +83,6 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
         </>}
       </div>
     </details>
-    {connected !== undefined && <SocialPanel notice={connected} onClose={() => { setConnected(undefined); summary.current?.focus(); }} />}
     <dialog ref={profileDialog} className={styles.socialDialog} aria-labelledby={heading} onClose={() => summary.current?.focus()}>
       <div className={styles.panelHead}>
         <h2 id={heading}>Profile settings</h2>

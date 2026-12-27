@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Send, X } from "lucide-react";
+import { Camera, Send, X } from "lucide-react";
 import { exportCost } from "@/lib/billing/pricing";
 import { socialLabels, socialPlatforms, type Publication, type SocialAccount, type SocialPlatform } from "@/lib/social/types";
 import styles from "./studio.module.css";
@@ -11,7 +11,7 @@ const empty: SocialState = { available: [], accounts: [], posts: [] };
 const returnMessages: Record<string, string> = {
   connected: "Account connected.",
   cancelled: "Connection cancelled.",
-  "no-pages": "No Facebook Pages with publishing access were found.",
+  "no-pages": "No accounts with publishing access were found.",
   error: "Couldn’t connect the account. Try again.",
 };
 
@@ -29,7 +29,7 @@ function displayError(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong. Try again.";
 }
 
-export function takeSocialReturn() {
+function takeSocialReturn() {
   const url = new URL(window.location.href);
   const result = url.searchParams.get("social");
   if (!result) return "";
@@ -38,8 +38,8 @@ export function takeSocialReturn() {
   return returnMessages[result] ?? "";
 }
 
-export default function SocialPanel({ lesson, title, paid, refreshBilling, notice, onClose }: {
-  lesson?: string; title?: string; paid?: boolean; refreshBilling?: () => Promise<void>; notice?: string; onClose?: () => void;
+export default function SocialPanel({ lesson, title, paid, refreshBilling, returnLesson }: {
+  lesson?: string; title?: string; paid?: boolean; refreshBilling?: () => Promise<void>; returnLesson?: string;
 }) {
   const publishing = !!lesson;
   const id = useId();
@@ -47,7 +47,7 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, notic
   const [social, setSocial] = useState<SocialState>(empty);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState(notice ?? "");
+  const [message, setMessage] = useState("");
   const [caption, setCaption] = useState(title ?? "");
   const [destination, setDestination] = useState("");
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -72,15 +72,15 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, notic
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      if (!publishing) { open(); return; }
-      const result = takeSocialReturn();
+      // A return to a video is shown by that video's publish panel.
+      const result = publishing || !window.location.hash.startsWith("#watch/") ? takeSocialReturn() : "";
       if (result) {
         setMessage(result);
         open();
-      }
+      } else if (!publishing) void load();
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [open, publishing]);
+  }, [load, open, publishing]);
 
   async function connect(platform: SocialPlatform) {
     if (locked.current) return;
@@ -88,7 +88,7 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, notic
     setBusy(true);
     setMessage("");
     try {
-      const { url } = await request<{ url: string }>("/authorize", { platform, lesson });
+      const { url } = await request<{ url: string }>("/authorize", { platform, lesson: returnLesson });
       window.location.assign(url);
     } catch (error) {
       setMessage(displayError(error));
@@ -150,13 +150,22 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, notic
     }
   }
 
+  const instagram = availableAccounts.find(a => a.platform === "instagram" && !a.reconnect)
+    ?? availableAccounts.find(a => a.platform === "instagram");
+  const hasInstagram = social.available.includes("instagram");
   const heading = publishing ? "Publish video" : "Connected accounts";
+  const label = instagram ? "@" + instagram.name.replace(/^@/, "") : hasInstagram ? "Connect Instagram" : "Connected accounts";
   return <>
-    {publishing && <button className={styles.inkButton} type="button" aria-haspopup="dialog" onClick={open}>
+    {publishing ? <button className={styles.inkButton} type="button" aria-haspopup="dialog" onClick={open}>
       <Send size={16} aria-hidden="true" /> Publish
+    </button> : loaded && <button className={styles.sidebarSocial} type="button" title={label}
+      aria-haspopup={hasInstagram && !instagram ? undefined : "dialog"} disabled={busy}
+      onClick={() => hasInstagram && !instagram ? void connect("instagram") : open()}>
+      <Camera size={18} aria-hidden="true" />
+      <span>{label}{instagram && <small>{instagram.reconnect ? "Reconnect Instagram" : "Instagram connected"}</small>}</span>
     </button>}
-    <dialog ref={dialog} className={styles.socialDialog} aria-labelledby={id}
-      onClose={onClose}>
+    {!publishing && <p className={styles.sidebarSocialNotice} role="status">{message}</p>}
+    <dialog ref={dialog} className={`${styles.socialDialog} ${!publishing ? styles.sidebarSocialDialog : ""}`} aria-labelledby={id}>
       <div className={styles.panelHead}>
         <h2 id={id}>{heading}</h2>
         <button className={styles.icon} type="button" aria-label={"Close " + heading.toLowerCase()} onClick={() => dialog.current?.close()}>
@@ -165,20 +174,22 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, notic
       </div>
       {!loaded ? <p role="status">Loading accounts…</p> : <>
         {social.available.length === 0 && !message && <p>Instagram and Facebook connections aren’t available yet.</p>}
-        <div className={styles.connections}>
+        {!publishing && <div className={styles.connections}>
           {socialPlatforms.filter(p => social.available.includes(p)).map(platform => <section key={platform}>
             <h3>{socialLabels[platform]}</h3>
             {availableAccounts.filter(a => a.platform === platform).map(a => <div className={styles.connectionRow} key={key(a)}>
               <span>{a.name}</span>
               {a.reconnect && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void connect(platform)}>Reconnect</button>}
-              {!publishing && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void unlink(a)}>Disconnect</button>}
+              <button type="button" className={styles.secondary} disabled={busy} onClick={() => void unlink(a)}>Disconnect</button>
             </div>)}
-            {(!publishing || !availableAccounts.some(a => a.platform === platform && !a.reconnect)) &&
+            {!availableAccounts.some(a => a.platform === platform) &&
               <button type="button" className={styles.secondary} disabled={busy} onClick={() => void connect(platform)}>
                 Connect {socialLabels[platform]}
               </button>}
           </section>)}
-        </div>
+        </div>}
+        {publishing && social.available.length > 0 && usable.length === 0 &&
+          <p>Connect a publishing account in the workspace navigation.</p>}
         {publishing && usable.length > 0 && <form className={styles.publishForm} onSubmit={event => {
           event.preventDefault();
           void publish();
