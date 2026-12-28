@@ -1,3 +1,4 @@
+import { riverFilm } from "./motion-river";
 import { sceneArtwork } from "./art";
 import { circle, group, label, line, opacity, path, rect } from "./art-tools";
 import { captionPages } from "./captions";
@@ -310,6 +311,8 @@ export function storyFilm(lesson: Lesson, voices: Clock[], protectedScenes: bool
   // A complete teaching prediction belongs to the original setup, question
   // and reveal. Keep that sequence intact even if only one scene is a choice.
   if (lesson.scenes.some(scene => scene.visual.startsWith("choice|"))) return;
+  const river = riverFilm(lesson, voices);
+  if (river) return river;
   const phone = phoneStory(lesson, voices);
   if (phone) return phone;
   const plan = validateStoryPlan(lesson.storyPlan, lesson.scenes);

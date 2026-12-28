@@ -1,3 +1,4 @@
+import { riverStory } from "./river-story";
 import { questionKey, type Lesson, type LessonScene } from "./types";
 
 // A complete, local story that doubles as the template's playable example.
@@ -20,6 +21,8 @@ const long = [
 ];
 
 export function storySample(prompt: string, duration: 30 | 60): Lesson | undefined {
+  const river = riverStory(prompt, duration);
+  if (river) return river;
   if (questionKey(prompt) !== "stoicism in one text message" && !/^(?:what is |what's |explain |teach me about )?stoicism$/.test(questionKey(prompt))) return;
   const scenes = (duration === 30 ? short : long).map(([heading, narration, visual]) => ({ heading, narration, visual }));
   return { title: "Stoicism in one text message", template: "story", theme: "parchment", mode: "sample", scenes, sources: [] };

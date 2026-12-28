@@ -108,6 +108,19 @@ async function main() {
   };
   assert.equal(storyFilm(measured, clock(measured)), undefined);
 
+  for (const duration of [30, 60] as const) {
+    const river = storySample("How do hydroelectric dams work?", duration)!;
+    const timing = clock(river).map(v => ({ ...v, words: undefined }));
+    const film = storyFilm(river, timing)!;
+    assert.equal(film.length, duration === 60 ? 6 : 5);
+    assert.match(film[3]!(128), /id="glow"/);
+    assert.match(film[4]!(155), /opacity="1"><circle cx="845" cy="752"/);
+    const edited = { ...river, scenes: river.scenes.map((scene, i) => i === 3 ? { ...scene, narration: "A new example." } : scene) };
+    assert.doesNotMatch(storyFilm(edited, timing)?.[3]?.(128) ?? "", /id="glow"/);
+    for (const shot of film) for (const f of [0, 65, 155]) assert.doesNotMatch(shot!(f), /NaN|Infinity/);
+  }
+  assert.equal(storySample("How do dams affect salmon?", 60), undefined);
+
   const sample = storySample("Stoicism in one text message", 30)!;
   const samplePictures = storyFilm(sample, clock(sample))!;
   assert.match(samplePictures[0]!(0), />Your work is sloppy\.</);
