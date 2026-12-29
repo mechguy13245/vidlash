@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Gift, Info, RotateCcw } from "lucide-react";
+import { PurchaseButton, PurchaseOptions } from "@/components/billing/purchase";
 import { PricingCard } from "@/components/ui/pricing-card";
 import { PricingSection } from "@/components/ui/pricing-section";
 import Brand from "@/components/brand";
@@ -76,6 +77,7 @@ export default function Pricing() {
 
         <section aria-labelledby="plans-title">
           <h2 id="plans-title">Monthly plans</h2>
+          <PurchaseOptions>
           <PricingSection>
             {DEFAULT_PLANS.map((plan) => (
               <PricingCard
@@ -89,13 +91,14 @@ export default function Pricing() {
                   `Up to ${Math.floor(plan.credits / perVideo)} new videos with one MP4 each`,
                 ]}
                 action={
-                  <Link className={plan.name === "Business" ? css.primary : `${css.primary} ${css.secondaryPlan}`} href={`/billing/start?plan=${plan.name.toLowerCase()}`} aria-label={`Get started with ${plan.name}`}>
+                  <PurchaseButton className={plan.name === "Business" ? css.primary : `${css.primary} ${css.secondaryPlan}`} offer={plan.name.toLowerCase()} label={`Get started with ${plan.name}`}>
                     Get started <ArrowRight size={16} aria-hidden="true" />
-                  </Link>
+                  </PurchaseButton>
                 }
               />
             ))}
           </PricingSection>
+          </PurchaseOptions>
           <p className={css.note}>{PLAN_COUNT_NOTE}</p>
         </section>
 

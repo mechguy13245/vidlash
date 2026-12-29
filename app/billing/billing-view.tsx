@@ -1,26 +1,50 @@
-import { readUserAccount } from "@/lib/server/account-snapshot";
-import { DEFAULT_PLANS } from "../../lib/billing/pricing";
-import { PlanReview } from "../../lib/payments/plan-review";
-export async function BillingView({
-  searchParams,
-}: {
-  searchParams: Promise<{ plan?: string }>;
-}) {
-  const [{ plan: selected = "" }, account] = await Promise.all([searchParams, readUserAccount()]);
-  const active = account && typeof account === "object" ? DEFAULT_PLANS.find(item => item.id === account.period?.planId) : null;
-  const plan = DEFAULT_PLANS.find((p) => p.name.toLowerCase() === selected);
+"use client";
+
+import { useState } from "react";
+import { BillingPage } from "@/components/billing/billing-page";
+import { CreditOffers, MonthlyOffers } from "@/components/billing/offers";
+import type { UserSnapshot } from "@/lib/account-snapshot";
+import { DEFAULT_PLANS } from "@/lib/billing/pricing";
+import { formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payments/client";
+import css from "@/components/billing/billing.module.css";
+
+export function BillingView({ account, selected }: { account: UserSnapshot; selected: string }) {
+  const user = account && typeof account === "object" ? account : null;
+  const { status, failed, refresh } = useBillingStatus(account !== "guest");
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState("");
+  const period = user?.period ?? status?.current;
+  const plan = DEFAULT_PLANS.find(item => item.id === period?.planId);
+
+  async function manage() {
+    setOpening(true);
+    setError("");
+    const problem = await openBillingPortal();
+    if (problem) setError(problem.message);
+    setOpening(false);
+  }
+
   return (
-    <PlanReview
-      app="VidLash"
-      activePlanName={active?.name}
-      selected={typeof selected === "string" ? selected : ""}
-      site="https://www.vidlash.si"
-      summary={
-        plan
-          ? plan.credits.toLocaleString("en-US") +
-            " credits per month. Clean MP4 exports require an active plan and enough credits."
-          : "Create videos with monthly credits and export MP4s during your paid period."
-      }
-    />
+    <BillingPage title={plan ? "Your plan" : "Choose a plan"}>
+      {plan && period ? <>
+        <div className={css.summary}>
+          <strong>{plan.name} plan</strong>
+          {user && <span>{user.balance.toLocaleString("en-US")} {user.balance === 1 ? "credit" : "credits"} available</span>}
+        </div>
+        <p className={css.note}>{status?.subscription?.cancelAtPeriodEnd ? "Your plan ends" : "Current period ends"} {formatPlanDate(period.endsAt)}.</p>
+      </> : <>
+        <p className={css.note}>Your plan renews monthly until you cancel. Each MP4 export uses credits.</p>
+        <MonthlyOffers selected={selected} />
+      </>}
+      {status?.canManage && <button className={css.manage} type="button" disabled={opening} onClick={manage}>
+        {opening ? "Opening billing…" : "Manage billing"}
+      </button>}
+      {error && <p className={css.alert} role="alert">{error}</p>}
+      {failed && <p className={css.alert} role="alert">Couldn’t load billing details. <button className={css.manage} onClick={refresh}>Retry</button></p>}
+      {plan && <>
+        <div className={css.planHeading}><h2>Buy more credits</h2></div>
+        <CreditOffers />
+      </>}
+    </BillingPage>
   );
 }

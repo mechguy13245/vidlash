@@ -74,8 +74,8 @@ async function check(page, mobile) {
   const plans = page.getByRole("dialog", { name: "Plans and credits" });
   await plans.getByRole("group", { name: "Credit balance" }).getByText("30 credits", { exact: true }).waitFor();
   for (const name of ["Starter", "Business", "Enterprise"]) {
-    const action = plans.getByRole("link", { name: "Choose " + name, exact: true });
-    assert.equal(await action.getAttribute("href"), "/billing/start?plan=" + name.toLowerCase());
+    const action = plans.getByRole("button", { name: "Choose " + name, exact: true });
+    assert(await action.isEnabled());
   }
   const mp4Cost = plans.getByText("20 credits", { exact: true });
   assert.equal(await mp4Cost.isVisible(), false);

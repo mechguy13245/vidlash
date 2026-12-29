@@ -168,15 +168,17 @@ export function billing(): Promise<BillingService> {
 }
 
 async function billingUser() {
-  const id = await getOwnerId();
-  if (!id) return null;
-  if (process.env.VIDLASH_OFFLINE === "1") return { id };
+  if (process.env.VIDLASH_OFFLINE === "1") {
+    const id = await getOwnerId();
+    return id ? { id } : null;
+  }
+  // Use the same verified identity for ownership and checkout prefill.
   try {
     const { createClient } = await import("@/lib/supabase/server");
     const { data } = await (await createClient()).auth.getUser();
-    return { id, email: data.user?.id === id ? (data.user.email ?? null) : null };
+    return data.user ? { id: data.user.id, email: data.user.email ?? null } : null;
   } catch {
-    return { id };
+    return null;
   }
 }
 

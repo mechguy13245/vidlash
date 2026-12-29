@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import type { UserSnapshot } from "@/lib/account-snapshot";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -516,7 +515,8 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
               {credits}
               {balance !== null && <span className={styles.unit}>{unit}</span>}
             </button>
-            {billing.paid && <Link href="/billing/credits" className={styles.buyCredits}>Buy more credits</Link>}
+            {billing.paid && <button type="button" className={`${styles.primary} ${styles.buyCredits}`} aria-haspopup="dialog"
+              aria-label="Buy more credits" onClick={billing.openCredits}>Buy<span> more</span> credits</button>}
           </nav>
         </div>
       </header>
@@ -526,7 +526,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
             {balance !== null && (balance < IDEA_COST || !billing.paid) && (
               <div className={styles.creditNotice}>
                 {balance < IDEA_COST && <p>{balance.toLocaleString("en-US")} {unit} left</p>}
-                <button type="button" aria-haspopup="dialog" onClick={openCreditPrompt}>
+                <button type="button" aria-haspopup="dialog" onClick={billing.paid ? billing.openCredits : openCreditPrompt}>
                   {billing.paid ? "Buy more credits" : "Get a subscription"}
                 </button>
               </div>

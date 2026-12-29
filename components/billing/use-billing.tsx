@@ -2,13 +2,12 @@
 
 import type { UserSnapshot } from "@/lib/account-snapshot";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronDown, Coins, X } from "lucide-react";
+import { ChevronDown, Coins, X } from "lucide-react";
 import { REFUND_NOTE } from "@/components/marketing/pricing-copy";
-import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, STYLE_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, fullVideoCredits, type ExportFile } from "@/lib/billing/pricing";
-import { PricingCard } from "@/components/ui/pricing-card";
-import { PricingSection } from "@/components/ui/pricing-section";
+import { DEFAULT_PLANS, IDEA_COST, EXPORT_COST, STYLE_COST, TEXT_EXPORT_COST, STARTING_CREDITS, exportCost, formatCreditUSD, type ExportFile } from "@/lib/billing/pricing";
+import { CreditPicker } from "./credit-picker";
 import { PricingTab } from "@/components/ui/pricing-tab";
-import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
+import { CreditOffers, MonthlyOffers } from "./offers";
 import { formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payments/client";
 import css from "./billing.module.css";
 
@@ -46,6 +45,11 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
   const [problem, setProblem] = useState("");
   const [visible, setVisible] = useState(false);
   const [creditPrompt, setCreditPrompt] = useState(false);
+  const [buying, setBuying] = useState(false);
+  const openCredits = useCallback(() => {
+    setCreditPrompt(false);
+    setBuying(true);
+  }, []);
   const notified = useRef(false);
   const [exporting, setExporting] = useState(false);
   const [activating, setActivating] = useState(false);
@@ -251,48 +255,8 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
           <p className={css.alert}>Your last renewal payment failed. Update your card in Manage billing to keep exporting.</p>
         )}
         <PricingTab
-          credits={account?.paid ? <CreditPackCards /> : undefined}
-          plans={
-            <section aria-labelledby="monthly-plans">
-              <div className={css.planHeading}>
-                <h3 id="monthly-plans">Monthly plans</h3>
-                <span>Prices in USD</span>
-              </div>
-              <PricingSection>
-                {DEFAULT_PLANS.map(plan => (
-                  <PricingCard
-                    key={plan.id}
-                    heading="h4"
-                    name={plan.name}
-                    price={`$${plan.priceUsd}`}
-                    period="USD / month"
-                    badge={plan.name === "Business" ? "Recommended" : undefined}
-                    features={[
-                      `${plan.credits.toLocaleString("en-US")} credits`,
-                      `Up to ${Math.floor(plan.credits / fullVideoCredits())} videos with MP4 exports`,
-                    ]}
-                    action={
-                      <>
-                        {account?.sandbox && (
-                          <button className={css.testPlan} type="button" disabled={activating} onClick={() => void testMonth(plan.id)}>
-                            Test {plan.name}
-                          </button>
-                        )}
-                        {current?.id === plan.id ? <span className={css.current}>Current plan</span> : (
-                          <a className={plan.name === "Business" ? `${css.choose} ${css.primary}` : css.choose} href={`/billing/start?plan=${plan.name.toLowerCase()}`}>
-                            Choose {plan.name} <ArrowRight size={15} aria-hidden="true" />
-                          </a>
-                        )}
-                      </>
-                    }
-                  />
-                ))}
-              </PricingSection>
-              <p className={css.note}>{account?.sandbox
-                ? "Local test only. No payment or automatic renewal."
-                : "Paid plans unlock exports. Cancel anytime."}</p>
-            </section>
-          }
+          credits={account?.paid ? <CreditOffers /> : undefined}
+          plans={<MonthlyOffers active={current?.id} testPlan={account?.sandbox ? testMonth : undefined} activating={activating} />}
         />
         <div className={css.details}>
           <details className={css.disclosure}>
@@ -315,6 +279,22 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
       </div>
     </dialog>
   ) : null;
+  const packs = buying && account?.paid ? (
+    <dialog className={`${css.dialog} ${css.picker}`} aria-labelledby="credit-title"
+      ref={node => { if (node && !node.open) node.showModal(); }}
+      onClose={() => setBuying(false)}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <div className={css.sheet}>
+        <header className={css.heading}>
+          <h2 id="credit-title">Buy more credits</h2>
+          <form method="dialog">
+            <button aria-label="Close credit packs" type="submit"><X size={20} aria-hidden="true" /></button>
+          </form>
+        </header>
+        <CreditPicker account={account} />
+      </div>
+    </dialog>
+  ) : null;
   const title = account?.paid ? "You’re running low on credits" :
     account ? "Choose a subscription" : state === "guest" ? "Sign in to continue" : "Check your credit balance";
   const prompt = creditPrompt ? (
@@ -333,9 +313,11 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
           <p>{account.paid
             ? `You have ${account.balance.toLocaleString("en-US")} ${account.balance === 1 ? "credit" : "credits"} left. Buy more to keep creating.`
             : "Subscribe to get monthly credits, export videos, and buy extra credits when you need them."}</p>
-          <a className={`${css.choose} ${css.primary}`} href={account.paid ? "/billing/credits" : "/billing"}>
-            {account.paid ? "Buy more credits" : "View subscriptions"}
-          </a>
+          <button className={`${css.choose} ${css.primary}`} type="button" onClick={() => {
+            setCreditPrompt(false);
+            if (account.paid) openCredits();
+            else openPlans();
+          }}>{account.paid ? "Buy more credits" : "View subscriptions"}</button>
         </> : state === "guest" ? <a className={`${css.choose} ${css.primary}`} href="/login">Sign in</a>
           : state === "unavailable" ? <p role="status">Balance unavailable. <button type="button" onClick={refresh}>Retry</button></p>
           : <p role="status">Checking your balance…</p>}
@@ -344,6 +326,6 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
   ) : null;
   return {
     email: account?.email ?? null, planName: DEFAULT_PLANS.find(plan => plan.id === account?.period?.planId)?.name, balance: account?.balance ?? null, signedIn: !!account, paid: !!account?.paid,
-    loading: state === null, sandbox: !!account?.sandbox, refresh, openPlans, openCreditPrompt, exportFile, exporting, panel: <>{plansPanel}{prompt}</>,
+    loading: state === null, sandbox: !!account?.sandbox, refresh, openPlans, openCredits, openCreditPrompt, exportFile, exporting, panel: <>{plansPanel}{packs}{prompt}</>,
   };
 }
