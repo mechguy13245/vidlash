@@ -174,7 +174,7 @@ describe("VidLash billing on Postgres", () => {
     const gateway = new DodoGateway({
       environment: "live_mode", apiKey: "fixture", webhookKey: "fixture", brandId: null,
       products: { starter: "starter", business: "business", enterprise: "enterprise" },
-      creditProducts: { "credit-100": "pack100" },
+      creditProducts: { "credit-10000": "pack100" },
     });
     const sessionId = "complimentary-pack-session";
     const url = "https://example.test/credit-checkout";
@@ -193,9 +193,9 @@ describe("VidLash billing on Postgres", () => {
     const checkout = await as("vidlash_billing", async () => {
       assert.equal(await store.activePeriod(owner, now, true), null);
       assert.equal(await store.hasActivePlan(owner, new Date().toISOString(), false), false);
-      await assert.rejects(start(randomUUID(), "credit-100"), { code: "active_plan_required" });
+      await assert.rejects(start(randomUUID(), "credit-10000"), { code: "active_plan_required" });
       await assert.rejects(start(owner, "creator-monthly"), { code: "already_subscribed" });
-      return start(owner, "credit-100");
+      return start(owner, "credit-10000");
     });
     assert.equal(checkout.url, url);
     assert.equal(session.mock.callCount(), 1);
@@ -204,18 +204,18 @@ describe("VidLash billing on Postgres", () => {
     t.mock.method(gateway, "getPayment", async () => ({
       paymentId: "payment-complimentary-pack", checkoutSessionId: sessionId, subscriptionId: null,
       customerId: "purchaser", status: "succeeded", currency: "USD", settlementCurrency: "USD",
-      totalCents: 999, taxCents: 0, chargeType: null, servicePeriods: [],
+      totalCents: 99_900, taxCents: 0, chargeType: null, servicePeriods: [],
       products: [{ productId: "pack100", quantity: 1 }],
-      metadata: { app: "vidlash", user_id: owner, checkout_id: checkout.checkoutId, plan_id: "credit-100" },
+      metadata: { app: "vidlash", user_id: owner, checkout_id: checkout.checkoutId, plan_id: "credit-10000" },
       refundedCents: 0, disputeLost: false, createdAt: now,
     }));
     for (let i = 0; i < 2; i++) {
       const receipt = await as("vidlash_billing", () => service.confirmCheckout(owner, checkout.checkoutId));
-      assert.equal(receipt.credits, 100);
-      assert.equal(await balance(owner), 100);
+      assert.equal(receipt.credits, 10_000);
+      assert.equal(await balance(owner), 10_000);
     }
     await db.query("UPDATE vidlash.subscription_periods SET revoked_at = now() WHERE user_id = $1", [owner]);
-    await as("vidlash_billing", () => assert.rejects(start(owner, "credit-100"), { code: "active_plan_required" }));
+    await as("vidlash_billing", () => assert.rejects(start(owner, "credit-10000"), { code: "active_plan_required" }));
   });
 
   it("ships the generated shared billing tables", async () => {

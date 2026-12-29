@@ -38,7 +38,7 @@ for (const engine of [chromium, webkit]) {
     const button = name => page.getByRole("button", { name, exact: true });
     const picker = page.getByRole("dialog", { name: "Buy more credits" });
     const open = button("Buy more credits");
-    const first = picker.getByRole("button", { name: /\$9\.99/ });
+    const first = picker.getByRole("button", { name: /\$999/ });
     // The offline server may have already rendered a free visitor. Simulate
     // the focus refresh after that user acquired a plan in another tab.
     await page.clock.install();
@@ -77,24 +77,24 @@ for (const engine of [chromium, webkit]) {
     release();
     await open.click();
     await first.waitFor();
-    assert.deepEqual(posts, ["credit-100"], "Repeated clicks must send one request");
+    assert.deepEqual(posts, ["credit-10000"], "Repeated clicks must send one request");
     assert.equal(page.url(), origin + "/");
 
     reply = route => route.fulfill({ status: 503, json: { error: "Try again in a moment." } });
-    await picker.getByRole("button", { name: /\$49\.99/ }).click();
+    await picker.getByRole("button", { name: /\$4,999/ }).click();
     await picker.getByRole("alert").filter({ hasText: "Try again in a moment." }).waitFor();
     assert(await first.isEnabled());
     reply = success;
-    await picker.getByRole("button", { name: /\$99\.99/ }).click();
+    await picker.getByRole("button", { name: /\$9,999/ }).click();
     await page.waitForURL(origin + "/test-checkout");
     await page.goBack();
     await page.reload();
-    assert.deepEqual(posts, ["credit-100", "credit-500", "credit-1000"]);
-    await page.goto(origin + "/billing/start?plan=credit-100");
+    assert.deepEqual(posts, ["credit-10000", "credit-50000", "credit-100000"]);
+    await page.goto(origin + "/billing/start?plan=credit-10000");
     await button("Continue to checkout").waitFor();
     await page.reload();
     await button("Continue to checkout").waitFor();
-    assert.equal(posts.length, 3, "An old saved pack link must not auto-submit");
+    assert.equal(posts.length, 3, "A direct pack link must not auto-submit");
     for (const name of ["Starter", "Business", "Enterprise"]) {
       await page.goto(origin + "/pricing");
       await button("Get started with " + name).click();
