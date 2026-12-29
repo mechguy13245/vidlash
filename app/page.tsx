@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { readUserAccount } from "@/lib/server/account-snapshot";
 import { catalog } from "@/lib/lessons/references";
 import { metaConfig } from "@/lib/social/meta";
 import { socialPlatforms } from "@/lib/social/types";
@@ -15,10 +16,11 @@ export const metadata: Metadata = {
   alternates: { canonical: publicOrigin + "/" },
 };
 
-export default function Home() {
+export default async function Home() {
+  const initialUser = await readUserAccount();
   return (
     <>
-      <LessonStudio catalog={catalog} publishingEnabled={socialPlatforms.some(platform => !!metaConfig(platform))} />
+      <LessonStudio initialUser={initialUser} catalog={catalog} publishingEnabled={socialPlatforms.some(platform => !!metaConfig(platform))} />
       <SiteFooter current="home" />
     </>
   );

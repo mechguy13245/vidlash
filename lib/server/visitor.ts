@@ -3,6 +3,12 @@ import { cookies } from "next/headers";
 import { createHash, randomBytes } from "node:crypto";
 
 const session = "vidlash-library";
+
+export async function existingLibraryId() {
+  const key = (await cookies()).get(session)?.value;
+  return key && /^[a-f0-9]{64}$/.test(key) ? createHash("sha256").update(key).digest("hex") : null;
+}
+
 export async function libraryId() {
   const jar = await cookies();
   let key = jar.get(session)?.value;

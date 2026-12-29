@@ -1,5 +1,6 @@
 "use client";
 
+import type { UserSnapshot } from "@/lib/account-snapshot";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, Coins, X } from "lucide-react";
 import { REFUND_NOTE } from "@/components/marketing/pricing-copy";
@@ -22,15 +23,6 @@ export function showPlans() {
   return !!open;
 }
 
-type Account = {
-  balance: number;
-  paid: boolean;
-  period?: { planId: string; endsAt: string };
-  ledger?: { id: string; reason: string; delta: number }[];
-  sandbox: boolean;
-};
-type State = Account | "guest" | "unavailable" | null;
-
 const creditCosts = [
   { label: "New video or version", credits: IDEA_COST },
   { label: "Caption style change", credits: STYLE_COST },
@@ -46,8 +38,11 @@ async function message(response: Response, fallback: string) {
   return fallback;
 }
 
-export function useBilling({ notifyLowBalance = false } = {}) {
-  const [state, setState] = useState<State>(null);
+export function useBilling({ initialUser = null, notifyLowBalance = false }: {
+  initialUser?: UserSnapshot;
+  notifyLowBalance?: boolean;
+} = {}) {
+  const [state, setState] = useState<UserSnapshot>(initialUser);
   const [problem, setProblem] = useState("");
   const [visible, setVisible] = useState(false);
   const [creditPrompt, setCreditPrompt] = useState(false);
@@ -55,43 +50,51 @@ export function useBilling({ notifyLowBalance = false } = {}) {
   const [exporting, setExporting] = useState(false);
   const [activating, setActivating] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
-  const { status: billing, refresh: refreshBilling } = useBillingStatus(visible);
+  const { status: billing, refresh: refreshBilling } = useBillingStatus(false);
+  const requestedBilling = useRef(false);
   const locked = useRef(false);
   const pendingKeys = useRef(new Map<string, string>());
   const sequence = useRef(0);
+  const lastRefresh = useRef(0);
   const account = state && typeof state === "object" ? state : null;
   const refresh = useCallback(async () => {
     const current = ++sequence.current;
+    lastRefresh.current = Date.now();
     try {
-      const response = await fetch("/api/credits", { cache: "no-store" });
-      const info = response.ok ? await response.json() : null;
-      if (sequence.current !== current) return;
-      setState(response.status === 401 ? "guest" : Number.isInteger(info?.balance) ? info : "unavailable");
+      const response = await fetch("/api/user", { cache: "no-store" });
+      if (!response.ok) throw new Error("User snapshot unavailable");
+      const { account } = await response.json();
+      if (sequence.current === current) setState(account ?? "guest");
     } catch {
-      if (sequence.current === current) setState("unavailable");
+      if (sequence.current === current) setState(previous => previous ?? "unavailable");
     }
   }, []);
   useEffect(() => {
-    const timer = window.setTimeout(() => void refresh(), 0);
-    const focus = () => void refresh();
+    if (initialUser !== null && lastRefresh.current === 0) lastRefresh.current = Date.now();
+    const timer = initialUser === null ? window.setTimeout(() => void refresh(), 0) : null;
+    const focus = () => {
+      if (Date.now() - lastRefresh.current >= 60_000) void refresh();
+    };
     window.addEventListener("focus", focus);
     return () => {
-      window.clearTimeout(timer);
+      if (timer !== null) window.clearTimeout(timer);
       window.removeEventListener("focus", focus);
     };
-  }, [refresh]);
+  }, [initialUser, refresh]);
   const openPlans = useCallback(() => {
     setProblem("");
     setVisible(true);
-    void refresh();
-    void refreshBilling();
-  }, [refresh, refreshBilling]);
+    // Provider reconciliation and management can load separately from the visible balance and plan.
+    if (!requestedBilling.current && billing === null) {
+      requestedBilling.current = true;
+      void refreshBilling().finally(() => { requestedBilling.current = false; });
+    }
+  }, [billing, refreshBilling]);
 
   const openCreditPrompt = useCallback(() => {
     notified.current = true;
     setCreditPrompt(true);
-    void refresh();
-  }, [refresh]);
+  }, []);
 
   const lowBalance = !!account?.paid && account.balance < IDEA_COST;
   useEffect(() => {
@@ -176,6 +179,7 @@ export function useBilling({ notifyLowBalance = false } = {}) {
       if (!response.ok) {
         if (response.status < 500 && response.status !== 408) confirmed();
         if (response.status === 402) {
+          await refresh();
           openCreditPrompt();
           return;
         }
@@ -206,7 +210,7 @@ export function useBilling({ notifyLowBalance = false } = {}) {
     }
   }
 
-  const period = billing?.current ?? account?.period;
+  const period = account?.period ?? billing?.current;
   const current = DEFAULT_PLANS.find(plan => plan.id === period?.planId);
   const plansPanel = visible ? (
     <dialog className={css.dialog} aria-labelledby="billing-title"
@@ -247,7 +251,7 @@ export function useBilling({ notifyLowBalance = false } = {}) {
           <p className={css.alert}>Your last renewal payment failed. Update your card in Manage billing to keep exporting.</p>
         )}
         <PricingTab
-          credits={billing?.signedIn && billing.current ? <CreditPackCards /> : undefined}
+          credits={account?.paid ? <CreditPackCards /> : undefined}
           plans={
             <section aria-labelledby="monthly-plans">
               <div className={css.planHeading}>
@@ -339,7 +343,7 @@ export function useBilling({ notifyLowBalance = false } = {}) {
     </dialog>
   ) : null;
   return {
-    balance: account?.balance ?? null, signedIn: !!account, paid: !!account?.paid,
+    email: account?.email ?? null, planName: DEFAULT_PLANS.find(plan => plan.id === account?.period?.planId)?.name, balance: account?.balance ?? null, signedIn: !!account, paid: !!account?.paid,
     loading: state === null, sandbox: !!account?.sandbox, refresh, openPlans, openCreditPrompt, exportFile, exporting, panel: <>{plansPanel}{prompt}</>,
   };
 }

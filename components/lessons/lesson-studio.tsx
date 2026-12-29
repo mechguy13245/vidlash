@@ -1,6 +1,8 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
+import type { UserSnapshot } from "@/lib/account-snapshot";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
@@ -155,15 +157,15 @@ function creating(job: LessonJob) {
   return job.status === "running" || job.status === "queued";
 }
 
-type WorkspaceProps = { catalog: Catalog; publishingEnabled?: boolean };
+type WorkspaceProps = { catalog: Catalog; publishingEnabled?: boolean; initialUser: UserSnapshot };
 
 export default function LessonStudio(props: WorkspaceProps) {
   return <PrivateDraftBoundary><LessonWorkspace {...props} /></PrivateDraftBoundary>;
 }
 
-function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps) {
+function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: WorkspaceProps) {
   const router = useRouter();
-  const billing = useBilling({ notifyLowBalance: true });
+  const billing = useBilling({ initialUser, notifyLowBalance: true });
   const { balance, openPlans, openCreditPrompt, refresh: refreshBilling } = billing;
   const getCredits = balance !== null && balance < IDEA_COST ? openCreditPrompt : undefined;
   const view = useSyncExternalStore(
@@ -413,7 +415,10 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
         if (err.status === 401 || err.status === 402) {
           setFailure(undefined);
           if (err.status === 401) router.push("/login");
-          else openCreditPrompt();
+          else {
+            await refreshBilling();
+            openCreditPrompt();
+          }
           return;
         }
       }
@@ -511,7 +516,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
               {credits}
               {balance !== null && <span className={styles.unit}>{unit}</span>}
             </button>
-            {billing.paid && <a href="/billing/credits" className={styles.buyCredits}>Buy more credits</a>}
+            {billing.paid && <Link href="/billing/credits" className={styles.buyCredits}>Buy more credits</Link>}
           </nav>
         </div>
       </header>
@@ -526,7 +531,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
                 </button>
               </div>
             )}
-            <AccountMenu balance={balance} openPlans={openPlans} />
+            <AccountMenu email={billing.email} planName={billing.planName} balance={balance} openPlans={openPlans} />
           </>
         }>
           <nav className={styles.workspaceNav} aria-label="Workspace">

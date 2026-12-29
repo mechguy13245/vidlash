@@ -77,6 +77,16 @@ const memoryHooks = {
 // functions (scripts/db/subscription-periods.sql and billing.sql). Test-mode
 // payments stay in the billing tables and never touch real credits.
 export const paidMonthHooks = {
+  async planAccess(tx: SqlClient, userId: string, at: string, live: boolean) {
+    if (!live || process.env.VIDLASH_PAID_PERIODS !== "1") return undefined;
+    const rows = await tx.query(
+      `SELECT 1 FROM vidlash.subscription_periods
+       WHERE user_id = $1 AND plan_id = ANY($2::text[]) AND revoked_at IS NULL
+         AND starts_at <= $3 AND ends_at > $3 LIMIT 1`,
+      [userId, DEFAULT_PLANS.map(plan => plan.id), at],
+    );
+    return rows.length > 0;
+  },
   async creditsChanged(tx: SqlClient, grant: CreditGrant, delta: number) {
     if (!grant.live) return;
     const kind = delta > 0 ? "purchase" : "adjust";

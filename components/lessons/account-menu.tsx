@@ -7,15 +7,12 @@ import type { Profile } from "@/lib/db/schema";
 import { endPrivateDraftSession } from "@/lib/private-draft-session";
 import styles from "./studio.module.css";
 
-type Identity = { email: string | null };
 type ProfileDetails = { email: string; userId: string; databaseReady: boolean; profile: Profile | null };
-export default function AccountMenu({ balance, openPlans }: { balance: number | null; openPlans: () => void }) {
+export default function AccountMenu({ email, planName, balance, openPlans }: { email: string | null; planName?: string; balance: number | null; openPlans: () => void }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const profileDialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const [identity, setIdentity] = useState<Identity>();
-  const [identityError, setIdentityError] = useState(false);
   const [profile, setProfile] = useState<ProfileDetails>();
   const [profileError, setProfileError] = useState(false);
 
@@ -37,15 +34,6 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
     };
   }, []);
 
-  async function loadIdentity() {
-    setIdentityError(false);
-    try {
-      const response = await fetch("/api/account", { cache: "no-store" });
-      if (!response.ok) throw new Error();
-      setIdentity(await response.json());
-    } catch { setIdentityError(true); }
-  }
-
   function closeMenu() {
     if (menu.current) menu.current.open = false;
     summary.current?.focus();
@@ -64,19 +52,15 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
   }
 
   return <div className={styles.accountSlot}>
-    <details ref={menu} className={styles.accountMenu} onToggle={(event) => {
-      if (event.currentTarget.open) void loadIdentity();
-    }}>
+    <details ref={menu} className={styles.accountMenu}>
       <summary ref={summary} className={styles.accountLink}>
         <CircleUserRound size={17} aria-hidden="true" /> <span>My Account</span> <ChevronUp size={15} aria-hidden="true" />
       </summary>
       <div className={styles.accountPopover}>
-        {identityError ? <button type="button" onClick={() => void loadIdentity()}>Retry account details</button>
-          : identity?.email ? <p className={styles.accountEmail}>{identity.email}</p>
-          : identity ? <a href="/login">Sign in</a> : <p role="status">Loading account…</p>}
-        {balance !== null && <p>{balance.toLocaleString("en-US")} {balance === 1 ? "credit" : "credits"}</p>}
+        {email ? <p className={styles.accountEmail}>{email}</p> : <a href="/login">Sign in</a>}
+        {balance !== null && <p>{planName && `${planName} · `}{balance.toLocaleString("en-US")} {balance === 1 ? "credit" : "credits"}</p>}
         <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); openPlans(); }}>Manage plan</button>
-        {identity?.email && <>
+        {email && <>
           <button type="button" aria-haspopup="dialog" onClick={() => void openProfile()}>Profile settings</button>
           <form method="post" action="/auth/signout" onSubmit={endPrivateDraftSession}>
             <button type="submit">Sign out</button>

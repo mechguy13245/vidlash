@@ -26,11 +26,11 @@ export default function CheckoutReturn({
   useEffect(() => {
     if (state !== "paid") return;
     let current = true;
-    fetch("/api/credits", { cache: "no-store" })
+    fetch("/api/user", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((body: { balance?: unknown } | null) => {
-        if (current && typeof body?.balance === "number")
-          setBalance(body.balance);
+      .then((body: { account?: { balance?: unknown } } | null) => {
+        if (current && typeof body?.account?.balance === "number")
+          setBalance(body.account.balance);
       })
       .catch(() => {});
     return () => {
@@ -133,7 +133,7 @@ export default function CheckoutReturn({
             <span>Paid through</span>
             <strong>{formatPlanDate(outcome.period.endsAt)}</strong>
           </div>)}
-          <Link className={success.action} href="/">
+          <Link className={success.action} href="/" prefetch={false}>
             Start creating <span aria-hidden="true">→</span>
           </Link>
         </div>

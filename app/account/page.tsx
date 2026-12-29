@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { loadUserAccount } from "@/lib/server/account-snapshot";
 import { createClient } from "@/lib/supabase/server";
 import { getDatabase } from "@/lib/db";
 import { isDatabaseConfigured } from "@/lib/db/connection";
@@ -15,6 +16,7 @@ export default async function Account() {
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims?.sub) redirect("/login");
   const claims = data.claims;
+  const snapshot = loadUserAccount(claims.sub, typeof claims.email === "string" ? claims.email : null).catch(() => "unavailable" as const);
   let profile: Profile | null = null;
   let databaseError = "";
 
@@ -36,7 +38,7 @@ export default async function Account() {
   }
 
   return (
-    <AccountOverview>
+    <AccountOverview initialUser={await snapshot}>
       {databaseError && (
         <p className="notice" role="status">
           {databaseError}

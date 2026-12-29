@@ -1,0 +1,12 @@
+export type CreditPeriod = { planId: string; startsAt: string; endsAt: string };
+
+export type UserAccount = {
+  email: string | null;
+  balance: number;
+  paid: boolean;
+  period: CreditPeriod | null;
+  sandbox: boolean;
+  ledger: { id: string; reason: string; delta: number }[];
+};
+
+export type UserSnapshot = UserAccount | "guest" | "unavailable" | null;

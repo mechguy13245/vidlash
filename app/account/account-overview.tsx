@@ -1,13 +1,14 @@
 "use client";
 
+import type { UserSnapshot } from "@/lib/account-snapshot";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import Brand from "@/components/brand";
 import { useBilling } from "@/components/billing/use-billing";
 import styles from "./account.module.css";
 
-export default function AccountOverview({ children }: { children: ReactNode }) {
-  const { balance, loading, sandbox, openPlans, panel } = useBilling();
+export default function AccountOverview({ children, initialUser }: { children: ReactNode; initialUser: UserSnapshot }) {
+  const { balance, loading, sandbox, openPlans, panel } = useBilling({ initialUser });
   const unit = balance === 1 ? "credit" : "credits";
 
   return (

@@ -342,7 +342,10 @@ export class BillingService {
     const at = this.at();
     const buyingCredits = "credits" in plan;
     if (buyingCredits) {
-      if (!(await this.store.activePeriod(input.user.id, at, this.live))) {
+      const active = this.store.hasActivePlan
+        ? await this.store.hasActivePlan(input.user.id, at, this.live)
+        : Boolean(await this.store.activePeriod(input.user.id, at, this.live));
+      if (!active) {
         throw new BillingError(
           403,
           "active_plan_required",
@@ -351,7 +354,9 @@ export class BillingService {
       }
     } else {
       const [period, stored] = await Promise.all([
-        this.store.activePeriod(input.user.id, at, this.live),
+        this.store.hasActivePlan
+          ? this.store.hasActivePlan(input.user.id, at, this.live)
+          : this.store.activePeriod(input.user.id, at, this.live),
         this.store.latestSubscription(input.user.id, this.live),
       ]);
       let subscription = stored;

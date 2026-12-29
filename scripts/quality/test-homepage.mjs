@@ -32,7 +32,7 @@ async function check(page, mobile) {
       errors.push("Unexpected external request");
       return route.abort();
     }
-    if (url.pathname === "/api/credits") return route.fulfill({ json: { paid: false, balance: 30 } });
+    if (url.pathname === "/api/user") return route.fulfill({ json: { account: { email: null, paid: false, balance: 30, period: null, sandbox: false, ledger: [] } } });
     if (url.pathname === "/api/lessons") {
       if (request.method() === "POST") {
         posts.push(request.postDataJSON());
@@ -62,14 +62,13 @@ async function check(page, mobile) {
   await Promise.all([page.waitForResponse(`${origin}/api/lessons`), page.goto(origin)]);
   assert.equal(await page.getByRole("link", { name: "Advanced studio" }).count(), 0);
   const header = page.getByRole("banner");
-  const account = header.locator("summary").filter({ hasText: "My Account" });
-  const headerBox = await header.boundingBox();
-  const accountBox = await account.boundingBox();
+  assert.equal(await header.locator("summary").filter({ hasText: "My Account" }).count(), 0);
+  if (mobile) await activate(button("Workspace"));
+  const account = page.locator("summary").filter({ hasText: "My Account" });
   await activate(account);
-  await header.getByRole("button", { name: "Manage plan" }).waitFor();
+  await page.getByRole("button", { name: "Manage plan" }).waitFor();
   await activate(account);
-  assert(accountBox.x + accountBox.width > headerBox.width * 0.9, "Account link should be at the right edge");
-  assert(accountBox.y < 32 && accountBox.height >= 44, "Account link should have a full-sized target at the top");
+  if (mobile) await activate(button("Close workspace menu"));
   const credits = header.getByRole("button", { name: "30 credits, view plans" });
   await activate(credits);
   const plans = page.getByRole("dialog", { name: "Plans and credits" });
