@@ -49,7 +49,8 @@
   gap: 26px;
 }
 
-.nav > a { display: flex; }
+.nav > a { display: flex; flex-shrink: 0; white-space: nowrap; }
+.nav > a :global(.brand-star) { flex-shrink: 0; }
 .nav nav { margin-left: auto; gap: 26px; flex-wrap: wrap; justify-content: flex-end; }
 .shell .credits {
   display: inline-flex;
@@ -392,7 +393,8 @@
   .shell .inkButton { font-size: 13px; padding: 0 11px; gap: 6px; }
 }
 @media (max-width: 480px) {
-  .nav nav { gap: 4px 8px; }
+  .nav nav { gap: 0 8px; }
+  .nav > a { align-self: center; }
   .buyCredits { font-size: 13px; }
   .shell .credits { padding-inline: 8px; }
 }

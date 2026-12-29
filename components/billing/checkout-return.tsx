@@ -141,7 +141,9 @@ export default function CheckoutReturn({
     );
   }
   const heading =
-    state === "paid"
+    state === "review"
+      ? "Your credit purchase needs review"
+      : state === "paid"
       ? BILLING_COPY.paid(plan)
       : state === "inactive"
         ? BILLING_COPY.inactive
@@ -164,6 +166,7 @@ export default function CheckoutReturn({
       {state === "processing" && (
         <p>{slow ? BILLING_COPY.slow : BILLING_COPY.processingDetail}</p>
       )}
+      {state === "review" && <p>We couldn’t verify this payment. Contact support before trying another purchase.</p>}
       {state === "open" && !slow && <p>{BILLING_COPY.checking}</p>}
       <div className="actions">
         {state === "paid" && (
@@ -181,7 +184,8 @@ export default function CheckoutReturn({
             Sign in
           </Link>
         )}
-        {(slow || state === "error") && (
+        {state === "review" && <a className="button" href="mailto:team@helion.agency">Contact billing support</a>}
+        {(slow || state === "error" || state === "review") && (
           <button type="button" className="secondary" onClick={retry}>
             Check again
           </button>

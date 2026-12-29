@@ -93,7 +93,7 @@ export type BillingStatus = {
 export type CheckoutOutcome = {
   checkoutId: string;
   live: boolean;
-  status: "paid" | "processing" | "open" | "failed" | "inactive";
+  status: "paid" | "processing" | "open" | "failed" | "inactive" | "review";
   planId: string;
   planName: string;
   credits?: number;
@@ -425,6 +425,9 @@ export class BillingService {
           await this.store.setCheckoutStatus(previous.id, "failed", this.at());
           previous = { ...previous, status: "failed" };
         } else if (outcome?.status === "open") return { ...previous.launch, checkoutId: previous.id };
+        if (outcome?.status === "review") {
+          throw new BillingError(409, "payment_processing", "A previous credit purchase needs review. Contact billing support before trying again.");
+        }
         if (outcome?.status === "processing") {
           throw new BillingError(409, "payment_processing", "Your payment is being confirmed. Check billing for an update.");
         }
@@ -531,9 +534,14 @@ export class BillingService {
         }
         status = "processing";
         if (payment.status === "succeeded") {
-          await this.applyPayment(gateway, payment);
+          const result = await this.applyPayment(gateway, payment);
           if (payment.disputeLost || payment.refundedCents >= payment.totalCents)
             status = "inactive";
+          else if (plan && "credits" in plan && result.startsWith("rejected:")) {
+            this.log("warn", "Credit payment needs review", { gateway: gateway.id, checkout: checkout.id, reason: result });
+            status = "review";
+            this.confirmedAt.delete(checkoutId);
+          }
         } else if (payment.status === "failed" || payment.status === "cancelled") {
           await this.store.setCheckoutStatus(checkoutId, "failed", this.at());
           this.captureFailure(gateway, payment, checkout);

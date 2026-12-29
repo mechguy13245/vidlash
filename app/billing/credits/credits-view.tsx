@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Brand from "@/components/brand";
 import { BILLING_COPY, useBillingStatus } from "@/lib/payments/client";
 import { CreditPackCards } from "@/lib/payments/credit-pack-cards";
 import styles from "@/lib/payments/plan-review.module.css";
@@ -10,10 +11,9 @@ export function CreditsView() {
 
   return (
     <main className={styles.review}>
-      <Link href="/" className={styles.brand}>VidLash</Link>
+      <Link href="/" className={styles.brand} aria-label="VidLash home"><Brand /></Link>
       {status?.signedIn && status.current ? (
         <>
-          {typeof status.creditBalance === "number" && <p>{status.creditBalance.toLocaleString("en-US")} credits available</p>}
           <CreditPackCards />
         </>
       ) : (
