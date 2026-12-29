@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { UserSnapshot } from "@/lib/account-snapshot";
+import { billing } from "@/lib/billing/payments";
 import { createClient } from "@/lib/supabase/server";
 import { getBalance } from "./credits";
 import { store, usingMemoryStore } from "./store";
@@ -18,7 +19,10 @@ export async function loadUserAccount(id: string, email: string | null): Promise
     })(),
     subscription(id),
   ]);
-  return { email, ...credits, paid: Boolean(period), period, sandbox: billingSandbox() };
+  const creditPackIds = period
+    ? await billing().then(service => service.configuredCreditPackIds, () => [])
+    : [];
+  return { email, ...credits, paid: Boolean(period), period, sandbox: billingSandbox(), creditPackIds };
 }
 
 /** On a fresh offline page the route handler establishes a local visitor cookie. */

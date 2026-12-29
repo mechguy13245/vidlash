@@ -11,7 +11,7 @@ export function CreditPicker({ account }: { account: UserAccount }) {
         <span>{plan?.name ?? "Active"} plan</span>
         <strong>{account.balance.toLocaleString("en-US")} {account.balance === 1 ? "credit" : "credits"} available</strong>
       </div>
-      <CreditOffers />
+      <CreditOffers available={account.creditPackIds ?? []} />
     </>
   );
 }

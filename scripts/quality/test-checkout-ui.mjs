@@ -8,6 +8,7 @@ assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/, "Pass the offline loop
 const { chromium, webkit } = createRequire(import.meta.url)("playwright-core");
 const account = {
   email: null, paid: true, balance: 4990, sandbox: false, ledger: [],
+  creditPackIds: ["credit-10000", "credit-50000-2999", "credit-100000-4998"],
   period: { planId: "pro-monthly", startsAt: "2026-01-01", endsAt: "2027-01-01" },
 };
 

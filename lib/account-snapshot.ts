@@ -6,6 +6,7 @@ export type UserAccount = {
   paid: boolean;
   period: CreditPeriod | null;
   sandbox: boolean;
+  creditPackIds?: string[];
   ledger: { id: string; reason: string; delta: number }[];
 };
 

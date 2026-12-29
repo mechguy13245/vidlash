@@ -43,7 +43,7 @@ export function BillingView({ account, selected }: { account: UserSnapshot; sele
       {failed && <p className={css.alert} role="alert">Couldn’t load billing details. <button className={css.manage} onClick={refresh}>Retry</button></p>}
       {plan && <>
         <div className={css.planHeading}><h2>Buy more credits</h2></div>
-        <CreditOffers />
+        <CreditOffers available={status?.creditPackIds ?? user?.creditPackIds ?? []} />
       </>}
     </BillingPage>
   );

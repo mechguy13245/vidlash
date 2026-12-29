@@ -20,7 +20,7 @@ function FilmTickets({ count }: { count: number }) {
   );
 }
 
-export function CreditOffers() {
+export function CreditOffers({ available }: { available: readonly string[] }) {
   return (
     <section aria-label="Credit packs" className={css.offers}>
       <PurchaseOptions>
@@ -34,13 +34,18 @@ export function CreditOffers() {
                 <span>{formatUsd(pack.displayPriceCents)} USD · Pay {formatUsd(pack.priceCents)} at checkout before tax</span>
               )}
             </div>
-            <PurchaseButton
+            {available.includes(pack.id) ? <PurchaseButton
               offer={pack.id}
               label={pack.displayPriceCents ? `Buy now, ${pack.name}` : `Buy ${pack.name} for ${formatUsd(pack.priceCents)}`}
               className={css.buy}
             >
               {pack.displayPriceCents ? "Buy now" : `Buy for ${formatUsd(pack.priceCents)}`}
-            </PurchaseButton>
+            </PurchaseButton> : (
+              <div className={css.info}>
+                {!pack.displayPriceCents && <strong>{formatUsd(pack.priceCents)} USD</strong>}
+                <span>Unavailable</span>
+              </div>
+            )}
           </article>
         ))}
       </PurchaseOptions>

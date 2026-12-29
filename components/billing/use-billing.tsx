@@ -255,7 +255,7 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
           <p className={css.alert}>Your last renewal payment failed. Update your card in Manage billing to keep exporting.</p>
         )}
         <PricingTab
-          credits={account?.paid ? <CreditOffers /> : undefined}
+          credits={account?.paid ? <CreditOffers available={billing?.creditPackIds ?? account.creditPackIds ?? []} /> : undefined}
           plans={<MonthlyOffers active={current?.id} testPlan={account?.sandbox ? testMonth : undefined} activating={activating} />}
         />
         <div className={css.details}>
