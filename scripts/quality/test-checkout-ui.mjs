@@ -81,15 +81,17 @@ for (const engine of [chromium, webkit]) {
     assert.equal(page.url(), origin + "/");
 
     reply = route => route.fulfill({ status: 503, json: { error: "Try again in a moment." } });
-    await picker.getByRole("button", { name: /\$4,999/ }).click();
+    await picker.getByRole("button", { name: /\$2,999/ }).click();
     await picker.getByRole("alert").filter({ hasText: "Try again in a moment." }).waitFor();
     assert(await first.isEnabled());
     reply = success;
-    await picker.getByRole("button", { name: /\$9,999/ }).click();
+    const largestPack = picker.getByRole("article", { name: "100,000 credits" });
+    await largestPack.getByText("$4,999 USD · Pay $4,998 at checkout before tax").waitFor();
+    await largestPack.getByRole("button", { name: "Buy now, 100,000 credits" }).click();
     await page.waitForURL(origin + "/test-checkout");
     await page.goBack();
     await page.reload();
-    assert.deepEqual(posts, ["credit-10000", "credit-50000", "credit-100000"]);
+    assert.deepEqual(posts, ["credit-10000", "credit-50000-2999", "credit-100000-4998"]);
     await page.goto(origin + "/billing/start?plan=credit-10000");
     await button("Continue to checkout").waitFor();
     await page.reload();

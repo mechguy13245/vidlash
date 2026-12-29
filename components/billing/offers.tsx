@@ -30,9 +30,16 @@ export function CreditOffers() {
             <div className={css.info}>
               <strong>{pack.name}</strong>
               <span>Up to {Math.floor(pack.credits / fullVideoCredits())} videos with MP4 exports</span>
+              {pack.displayPriceCents && (
+                <span>{formatUsd(pack.displayPriceCents)} USD · Pay {formatUsd(pack.priceCents)} at checkout before tax</span>
+              )}
             </div>
-            <PurchaseButton offer={pack.id} label={`Buy ${pack.name} for ${formatUsd(pack.priceCents)}`} className={css.buy}>
-              Buy for {formatUsd(pack.priceCents)}
+            <PurchaseButton
+              offer={pack.id}
+              label={pack.displayPriceCents ? `Buy now, ${pack.name}` : `Buy ${pack.name} for ${formatUsd(pack.priceCents)}`}
+              className={css.buy}
+            >
+              {pack.displayPriceCents ? "Buy now" : `Buy for ${formatUsd(pack.priceCents)}`}
             </PurchaseButton>
           </article>
         ))}
