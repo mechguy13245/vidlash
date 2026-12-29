@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, CircleUserRound, X } from "lucide-react";
+import { ChevronUp, CircleUserRound, X } from "lucide-react";
 import AccountForm from "@/app/account/account-form";
 import type { Profile } from "@/lib/db/schema";
 import { endPrivateDraftSession } from "@/lib/private-draft-session";
@@ -25,6 +25,7 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
     }
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || !menu.current?.open) return;
+      event.preventDefault();
       menu.current.open = false;
       summary.current?.focus();
     }
@@ -67,7 +68,7 @@ export default function AccountMenu({ balance, openPlans }: { balance: number | 
       if (event.currentTarget.open) void loadIdentity();
     }}>
       <summary ref={summary} className={styles.accountLink}>
-        <CircleUserRound size={17} aria-hidden="true" /> My Account <ChevronDown size={15} aria-hidden="true" />
+        <CircleUserRound size={17} aria-hidden="true" /> <span>My Account</span> <ChevronUp size={15} aria-hidden="true" />
       </summary>
       <div className={styles.accountPopover}>
         {identityError ? <button type="button" onClick={() => void loadIdentity()}>Retry account details</button>

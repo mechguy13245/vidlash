@@ -46,10 +46,12 @@ async function message(response: Response, fallback: string) {
   return fallback;
 }
 
-export function useBilling() {
+export function useBilling({ notifyLowBalance = false } = {}) {
   const [state, setState] = useState<State>(null);
   const [problem, setProblem] = useState("");
   const [visible, setVisible] = useState(false);
+  const [creditPrompt, setCreditPrompt] = useState(false);
+  const notified = useRef(false);
   const [exporting, setExporting] = useState(false);
   const [activating, setActivating] = useState(false);
   const [redirecting, setRedirecting] = useState(false);
@@ -84,6 +86,21 @@ export function useBilling() {
     void refresh();
     void refreshBilling();
   }, [refresh, refreshBilling]);
+
+  const openCreditPrompt = useCallback(() => {
+    notified.current = true;
+    setCreditPrompt(true);
+    void refresh();
+  }, [refresh]);
+
+  const lowBalance = !!account?.paid && account.balance < IDEA_COST;
+  useEffect(() => {
+    if (!notifyLowBalance || !lowBalance) return;
+    const timer = window.setTimeout(() => {
+      if (!notified.current && !document.querySelector("dialog:modal")) openCreditPrompt();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [notifyLowBalance, lowBalance, openCreditPrompt]);
 
   async function manageBilling() {
     if (locked.current) return;
@@ -130,7 +147,7 @@ export function useBilling() {
   async function exportFile(id: string, file: ExportFile, title: string, seconds?: number) {
     if (locked.current) return;
     if (!account?.paid || account.balance < exportCost(file)) {
-      openPlans();
+      openCreditPrompt();
       return;
     }
     setProblem("");
@@ -158,6 +175,10 @@ export function useBilling() {
       });
       if (!response.ok) {
         if (response.status < 500 && response.status !== 408) confirmed();
+        if (response.status === 402) {
+          openCreditPrompt();
+          return;
+        }
         setProblem(await message(response, fallback));
         setVisible(true);
         return;
@@ -187,7 +208,7 @@ export function useBilling() {
 
   const period = billing?.current ?? account?.period;
   const current = DEFAULT_PLANS.find(plan => plan.id === period?.planId);
-  const panel = visible ? (
+  const plansPanel = visible ? (
     <dialog className={css.dialog} aria-labelledby="billing-title"
       ref={node => { if (node && !node.open) node.showModal(); }}
       onClose={() => setVisible(false)}
@@ -290,8 +311,35 @@ export function useBilling() {
       </div>
     </dialog>
   ) : null;
+  const title = account?.paid ? "You’re running low on credits" :
+    account ? "Choose a subscription" : state === "guest" ? "Sign in to continue" : "Check your credit balance";
+  const prompt = creditPrompt ? (
+    <dialog className={`${css.dialog} ${css.creditPrompt}`} aria-labelledby="credit-prompt-title"
+      ref={node => { if (node && !node.open) node.showModal(); }}
+      onClose={() => setCreditPrompt(false)}
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
+      <div className={css.sheet}>
+        <header className={css.heading}>
+          <h2 id="credit-prompt-title">{title}</h2>
+          <form method="dialog">
+            <button aria-label="Close credit prompt" type="submit"><X size={20} aria-hidden="true" /></button>
+          </form>
+        </header>
+        {account ? <>
+          <p>{account.paid
+            ? `You have ${account.balance.toLocaleString("en-US")} ${account.balance === 1 ? "credit" : "credits"} left. Buy more to keep creating.`
+            : "Subscribe to get monthly credits, export videos, and buy extra credits when you need them."}</p>
+          <a className={`${css.choose} ${css.primary}`} href={account.paid ? "/billing/credits" : "/billing"}>
+            {account.paid ? "Buy more credits" : "View subscriptions"}
+          </a>
+        </> : state === "guest" ? <a className={`${css.choose} ${css.primary}`} href="/login">Sign in</a>
+          : state === "unavailable" ? <p role="status">Balance unavailable. <button type="button" onClick={refresh}>Retry</button></p>
+          : <p role="status">Checking your balance…</p>}
+      </div>
+    </dialog>
+  ) : null;
   return {
     balance: account?.balance ?? null, signedIn: !!account, paid: !!account?.paid,
-    loading: state === null, sandbox: !!account?.sandbox, refresh, openPlans, exportFile, exporting, panel,
+    loading: state === null, sandbox: !!account?.sandbox, refresh, openPlans, openCreditPrompt, exportFile, exporting, panel: <>{plansPanel}{prompt}</>,
   };
 }

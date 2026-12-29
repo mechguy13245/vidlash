@@ -142,3 +142,7 @@
 }
 .costs dd { margin: 0; text-align: right; flex-shrink: 0; }
 .costs dd span { color: var(--muted); }
+
+.creditPrompt { width: min(440px, calc(100vw - 24px)); }
+.creditPrompt .sheet > p { margin-block: 14px; }
+.creditPrompt .choose { margin-top: 4px; }

@@ -162,7 +162,7 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, retur
       aria-haspopup={hasInstagram && !instagram ? undefined : "dialog"} disabled={busy}
       onClick={() => hasInstagram && !instagram ? void connect("instagram") : open()}>
       <Camera size={18} aria-hidden="true" />
-      <span>{label}{instagram && <small>{instagram.reconnect ? "Reconnect Instagram" : "Instagram connected"}</small>}</span>
+      <span data-sidebar-label>{label}{instagram && <small>{instagram.reconnect ? "Reconnect Instagram" : "Instagram connected"}</small>}</span>
     </button>}
     {!publishing && <p className={styles.sidebarSocialNotice} role="status">{message}</p>}
     <dialog ref={dialog} className={`${styles.socialDialog} ${!publishing ? styles.sidebarSocialDialog : ""}`} aria-labelledby={id}>

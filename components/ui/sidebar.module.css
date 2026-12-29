@@ -1,0 +1,68 @@
+.slot {
+  --sidebar-gap: 8px;
+  min-width: 0;
+}
+
+.menu, .close {
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: 9px;
+  color: inherit;
+}
+.menu:hover, .close:hover { background: var(--faint); }
+.menu { display: inline-flex; gap: 8px; padding-inline: 12px; }
+.close { display: inline-flex; width: 44px; }
+.controls { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--sidebar-gap); }
+.title { padding-left: 10px; font-size: 15px; font-weight: 650; }
+
+.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  width: min(320px, calc(100vw - 36px));
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--white);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+.drawer::backdrop { background: #241e1c73; }
+.content { display: flex; flex-direction: column; gap: 12px; min-height: 100%; padding-block: 12px; }
+.footer { margin-top: auto; padding: 12px var(--sidebar-gap) 0; border-top: 1px solid var(--line); }
+@media (width < 1000px) {
+  .slot { width: min(100% - 32px, 900px); margin: 10px auto 0; }
+  .drawer[open] { animation: slide-in 180ms ease-out; }
+  @keyframes slide-in { from { translate: -100% 0; } }
+}
+
+@media (min-width: 1000px) {
+  .slot {
+    --sidebar-gap: 16px;
+    background: var(--white);
+    border-inline-end: 1px solid var(--line);
+  }
+  .menu, .close { display: none; }
+  .drawer {
+    /* The desktop panel is in the grid. Only mobile opens it as a modal. */
+    display: block;
+    position: sticky;
+    top: 0;
+    width: 100%;
+    height: auto;
+    max-height: 100dvh;
+    border: 0;
+    background: transparent;
+  }
+  .content { min-height: calc(100dvh - 79px); padding-block: 28px 16px; }
+  .title { padding-inline-start: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer[open] { animation: none; }
+}

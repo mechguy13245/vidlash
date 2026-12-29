@@ -31,7 +31,7 @@ import VideoProgress from "./video-progress";
 import styles from "./studio.module.css";
 
 type Billing = Pick<ReturnType<typeof useBilling>, "exportFile" | "exporting" | "paid" | "loading"> &
-  Partial<Pick<ReturnType<typeof useBilling>, "balance" | "openPlans">>;
+  Partial<Pick<ReturnType<typeof useBilling>, "balance" | "openCreditPrompt">>;
 
 type Props = {
   job: LessonJob;
@@ -319,7 +319,7 @@ export default function LessonDetails({ job, jobs, generation, billing, publishi
   // A caption-style-only version costs less than a new idea; offer plans only
   // when the balance can't cover this particular start.
   const creditsFor = (cost: number) =>
-    typeof billing.balance === "number" && billing.openPlans ? (billing.balance < cost ? billing.openPlans : undefined) : getCredits;
+    typeof billing.balance === "number" && billing.openCreditPrompt ? (billing.balance < cost ? billing.openCreditPrompt : undefined) : getCredits;
   const canRevise = generation || job.lesson?.mode === "sample" || job.lesson?.mode === "reference";
   const [draft, setDraft] = useState(() => readLessonDraft(job.id));
   const [storageBlocked, setStorageBlocked] = useState(false);

@@ -36,7 +36,7 @@
 .shell :is(a,button) { touch-action: manipulation; }
 .shell svg { flex-shrink: 0; }
 .header { border-bottom: 1px solid var(--line); }
-.nav, .nav nav, .navAction, .bar, .options, .duration,
+.nav, .nav nav, .bar, .options, .duration,
 .primary, .secondary, .inkButton, .alert, .actions, .entry, .confirm, .icon,
 .breadcrumb, .breadcrumb a, .formHead, .formHead button, .reviseActions, .versions,
 .transcript summary, .transcript a, .loading { display: flex; align-items: center; }
@@ -65,7 +65,9 @@
 }
 .credits svg { color: var(--red); }
 .credits:hover { color: var(--red); }
-.navAction, .breadcrumb a {
+.buyCredits { display: inline-flex; align-items: center; min-height: 38px; font-size: 14px; font-weight: 650; color: var(--red); }
+.buyCredits:hover { text-decoration: underline; }
+.breadcrumb a {
   gap: 7px;
   min-height: 42px;
   font-weight: 550;
@@ -73,7 +75,7 @@
   white-space: nowrap;
 }
 
-.navAction:hover, .breadcrumb a:hover { color: var(--red); }
+.breadcrumb a:hover { color: var(--red); }
 .accountLink {
   align-items: center;
   gap: 7px;
@@ -346,7 +348,7 @@
   .shell .credits { font-size: 13px; padding-inline: 9px; }
   .nav :global(.brand-wordmark) { font-size: 21px; }
   .nav :global(.brand-star) { font-size: 23px; margin-left: 3px; }
-  .navAction, .accountLink { font-size: 13px; gap: 5px; }
+  .accountLink { font-size: 13px; gap: 5px; }
   .sampleGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 21px 14px; }
   .columns { display: flex; flex-direction: column; gap: 24px; }
   .result { padding-top: 12px; }
@@ -390,20 +392,9 @@
   .shell .inkButton { font-size: 13px; padding: 0 11px; gap: 6px; }
 }
 @media (max-width: 480px) {
-  .nav {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas: "brand account" "tools tools";
-    padding-block: 4px;
-    row-gap: 0;
-  }
-  .nav > a:first-child { grid-area: brand; justify-self: start; }
-  .nav .accountLink { grid-area: account; }
-  .nav nav { grid-area: tools; margin-left: 0; justify-content: flex-start; gap: 8px; }
+  .nav nav { gap: 4px 8px; }
+  .buyCredits { font-size: 13px; }
   .shell .credits { padding-inline: 8px; }
-  .navAction svg, .navAction:has(+ .navAction) span { display: none; }
-  .navAction:has(+ .navAction) svg { display: block; }
-  .navAction:has(+ .navAction) { justify-content: center; min-width: 34px; }
 }
 @media (max-width: 430px) {
   .shell .details .actions > button { flex-grow: 1; }
@@ -533,12 +524,14 @@
   .frame::after { display: none; }
 }
 
-.accountSlot { position: relative; grid-area: account; }
-.accountLink { display: flex; cursor: pointer; list-style: none; }
+.accountSlot { position: relative; }
+.accountLink { display: flex; cursor: pointer; list-style: none; padding-inline: 10px; border-radius: 8px; }
+.accountLink > span { flex: 1; }
+.accountLink:hover, .accountMenu[open] .accountLink { background: var(--faint); }
 .accountLink::-webkit-details-marker { display: none; }
 .accountPopover {
-  position: absolute; z-index: 5; inset-inline-end: 0; top: 100%;
-  width: min(245px, 85vw); padding: 8px; display: grid; gap: 3px;
+  position: absolute; z-index: 5; inset-inline: 0; bottom: calc(100% + 4px);
+  max-height: min(360px, 60dvh); overflow: auto; padding: 8px; display: grid; gap: 3px;
   background: var(--white); border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 12px 36px #241e1c20;
 }
@@ -549,30 +542,40 @@
 .accountPopover :is(button,a):hover { background: var(--faint); }
 .accountPopover p { margin: 3px 8px; }
 .accountEmail { overflow-wrap: anywhere; font-weight: 650; }
+.creditNotice { display: grid; gap: 4px; margin-bottom: 10px; padding: 9px 10px; background: var(--faint); border-radius: 8px; }
+.creditNotice p { margin: 0; font-size: 13px; }
+.creditNotice button { text-align: start; padding: 4px 0; color: var(--red); font-size: 14px; }
+.creditNotice button:hover { text-decoration: underline; }
+
 .workspaceNav {
-  display: flex; flex-wrap: wrap; gap: 4px;
-  width: min(100% - 32px, 900px); margin-inline: auto; padding-top: 12px;
+  display: grid; align-content: start; gap: 3px;
+  padding-inline: var(--sidebar-gap, 8px);
 }
 .workspaceNav > :is(a, button) {
-  display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 9px;
+  display: flex; gap: 12px; align-items: center; padding: 8px 13px; border-radius: 8px;
   min-height: 44px; min-width: 0; color: var(--ink); text-align: start;
+  position: relative; overflow: hidden; white-space: nowrap;
 }
 .workspaceNav > :is(a, button):is(:hover,[aria-current]) { background: var(--faint); }
-.workspaceNav > :is(a, button) svg { flex: none; }
-.nav .navAction { display: none; }
+.workspaceNav > :is(a, button):focus-visible { outline-offset: -3px; }
+.workspaceNav > :is(a, button) svg { flex: none; color: var(--muted); }
+.workspaceNav > [aria-current] { font-weight: 650; }
+.workspaceNav > [aria-current] svg { color: var(--red); }
+.workspaceNav [data-sidebar-label] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.workspaceNav :has(> .dot) { padding-right: 24px; }
+.workspaceNav .dot { position: absolute; top: 9px; right: 7px; width: 6px; height: 6px; }
 .sidebarSocial { background: transparent; border: 0; font: inherit; }
-.sidebarSocial > span { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.workspaceNav > .sidebarSocial { margin-top: 5px; }
+.sidebarSocial small { display: block; }
 .sidebarSocial small, .sidebarSocialNotice { color: var(--muted); font-size: 12px; }
-.sidebarSocialNotice { flex-basis: 100%; margin: 2px 10px; }
+.sidebarSocialNotice { margin: 2px 10px; }
 .sidebarSocialNotice:empty, .workspaceNav:has(.sidebarSocialDialog[open]) .sidebarSocialNotice { display: none; }
 @media (min-width: 1000px) {
   .workspace {
-    width: min(100% - 88px, 1440px); margin-inline: auto;
-    display: grid; grid-template-columns: 174px minmax(0, 1fr); column-gap: 32px;
+    display: grid; grid-template-columns: clamp(224px, 18vw, 272px) minmax(0, 1fr);
+    min-height: calc(100svh - 79px);
   }
-  .workspace > .main { width: min(100%, 900px); }
-  .workspaceNav { width: auto; margin: 0; display: grid; align-content: start; padding-top: 28px; }
-  .workspaceNav > .sidebarSocial { margin-top: 8px; }
+  .workspace > .main { width: min(100% - 64px, 900px); }
 }
 .socialDialog {
   position: fixed; inset: 0 0 0 auto; margin: 0; width: min(440px, 100%);

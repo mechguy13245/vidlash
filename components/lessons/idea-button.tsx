@@ -15,7 +15,7 @@ type Props = {
 export default function IdeaButton({ label, pending, disabled, getCredits, cost = IDEA_COST }: Props) {
   const priceId = useId();
   const revision = label === "New version";
-  const action = pending ? "Starting…" : getCredits ? "View plans" : label;
+  const action = pending ? "Starting…" : getCredits ? "Get credits" : label;
   return (
     <button
       type={getCredits ? "button" : "submit"}

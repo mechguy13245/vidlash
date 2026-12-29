@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
+import { Sidebar, SidebarLink } from "@/components/ui/sidebar";
 import PrivateDraftBoundary from "@/components/private-draft-boundary";
 import { useBilling } from "@/components/billing/use-billing";
 import { IDEA_COST, startCost } from "@/lib/billing/pricing";
@@ -162,9 +163,9 @@ export default function LessonStudio(props: WorkspaceProps) {
 
 function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps) {
   const router = useRouter();
-  const billing = useBilling();
-  const { balance, openPlans, refresh: refreshBilling } = billing;
-  const getCredits = balance !== null && balance < IDEA_COST ? openPlans : undefined;
+  const billing = useBilling({ notifyLowBalance: true });
+  const { balance, openPlans, openCreditPrompt, refresh: refreshBilling } = billing;
+  const getCredits = balance !== null && balance < IDEA_COST ? openCreditPrompt : undefined;
   const view = useSyncExternalStore(
     subscribe,
     () => window.location.hash,
@@ -346,7 +347,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
     const replay = input === lastRequest.current;
     if (!privateDraftActive() || (!library && !replay) || busy.current) return;
     // A caption-style-only version costs less than a new idea.
-    if (!replay && balance !== null && balance < startCost(input.captionOnly)) return openPlans();
+    if (!replay && balance !== null && balance < startCost(input.captionOnly)) return openCreditPrompt();
     busy.current = true;
     setPending(true);
     if (!replay) setFailure(undefined);
@@ -412,7 +413,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
         if (err.status === 401 || err.status === 402) {
           setFailure(undefined);
           if (err.status === 401) router.push("/login");
-          else openPlans();
+          else openCreditPrompt();
           return;
         }
       }
@@ -510,29 +511,32 @@ function LessonWorkspace({ catalog, publishingEnabled = false }: WorkspaceProps)
               {credits}
               {balance !== null && <span className={styles.unit}>{unit}</span>}
             </button>
-            {!home && (
-              <a className={styles.navAction} href="#new" aria-label="New video">
-                <Plus aria-hidden="true" size={17} /> <span>New video</span>
-              </a>
-            )}
-            {!inLibrary && (
-              <a className={styles.navAction} href="#videos" aria-label={active ? "My videos, rendering in progress" : "My videos"}>
-                <Film aria-hidden="true" size={17} />
-                My videos{active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
-              </a>
-            )}
+            {billing.paid && <a href="/billing/credits" className={styles.buyCredits}>Buy more credits</a>}
           </nav>
-          <AccountMenu balance={balance} openPlans={openPlans} />
         </div>
       </header>
       <div className={styles.workspace}>
-        <nav className={styles.workspaceNav} aria-label="Workspace">
-          <a href="#new" aria-current={home ? "page" : undefined}><Plus size={18} aria-hidden="true" /> Create</a>
-          <a href="#videos" aria-current={!home ? "page" : undefined}>
-            <Film size={18} aria-hidden="true" /> My videos{active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
-          </a>
-          {publishingEnabled && billing.signedIn && <SocialPanel returnLesson={selected?.id} />}
-        </nav>
+        <Sidebar footer={
+          <>
+            {balance !== null && (balance < IDEA_COST || !billing.paid) && (
+              <div className={styles.creditNotice}>
+                {balance < IDEA_COST && <p>{balance.toLocaleString("en-US")} {unit} left</p>}
+                <button type="button" aria-haspopup="dialog" onClick={openCreditPrompt}>
+                  {billing.paid ? "Buy more credits" : "Get a subscription"}
+                </button>
+              </div>
+            )}
+            <AccountMenu balance={balance} openPlans={openPlans} />
+          </>
+        }>
+          <nav className={styles.workspaceNav} aria-label="Workspace">
+            <SidebarLink href="#new" label="Create" active={home} icon={<Plus size={18} aria-hidden="true" />} />
+            <SidebarLink href="#videos" label="My videos" active={!home} icon={<Film size={18} aria-hidden="true" />}>
+              {active && <span className={styles.dot} role="img" aria-label="Rendering in progress" />}
+            </SidebarLink>
+            {publishingEnabled && billing.signedIn && <SocialPanel returnLesson={selected?.id} />}
+          </nav>
+        </Sidebar>
       <main ref={main} tabIndex={-1} className={styles.main}>
         {offline && !problem && (
           <div role="status" className={styles.alert}>
