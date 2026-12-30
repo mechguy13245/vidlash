@@ -8,7 +8,7 @@ assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/, "Pass the offline loop
 const { chromium, webkit } = createRequire(import.meta.url)("playwright-core");
 const account = {
   email: null, paid: true, balance: 4990, sandbox: false, ledger: [],
-  creditPackIds: ["credit-10000", "credit-50000-2999", "credit-100000-4998"],
+  creditPackIds: ["credit-10000", "credit-50000-1999", "credit-100000-2999"],
   period: { planId: "pro-monthly", startsAt: "2026-01-01", endsAt: "2027-01-01" },
 };
 
@@ -82,17 +82,16 @@ for (const engine of [chromium, webkit]) {
     assert.equal(page.url(), origin + "/");
 
     reply = route => route.fulfill({ status: 503, json: { error: "Try again in a moment." } });
-    await picker.getByRole("button", { name: /\$2,999/ }).click();
+    await picker.getByRole("button", { name: /\$1,999/ }).click();
     await picker.getByRole("alert").filter({ hasText: "Try again in a moment." }).waitFor();
     assert(await first.isEnabled());
     reply = success;
     const largestPack = picker.getByRole("article", { name: "100,000 credits" });
-    await largestPack.getByText("$4,999 USD · Pay $4,998 at checkout before tax").waitFor();
-    await largestPack.getByRole("button", { name: "Buy now, 100,000 credits" }).click();
+    await largestPack.getByRole("button", { name: "Buy 100,000 credits for $2,999" }).click();
     await page.waitForURL(origin + "/test-checkout");
     await page.goBack();
     await page.reload();
-    assert.deepEqual(posts, ["credit-10000", "credit-50000-2999", "credit-100000-4998"]);
+    assert.deepEqual(posts, ["credit-10000", "credit-50000-1999", "credit-100000-2999"]);
     await page.goto(origin + "/billing/start?plan=credit-10000");
     await button("Continue to checkout").waitFor();
     await page.reload();
