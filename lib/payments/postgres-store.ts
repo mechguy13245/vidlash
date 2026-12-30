@@ -310,7 +310,9 @@ export class PostgresBillingStore implements BillingStore {
     return rows[0] ? checkout(rows[0]) : null;
   }
 
-  reserveCheckout(r: CheckoutRecord) {
+  reserveCheckout(r: CheckoutRecord, legacyFresh?: boolean) {
+    // Older app store wrappers still forward this flag. It must never bypass the lock.
+    void legacyFresh;
     return this.sql.transaction(async (tx) => {
       await this.lockAccount(tx, r.userId);
       const credits = isCreditOffer(r.planId);

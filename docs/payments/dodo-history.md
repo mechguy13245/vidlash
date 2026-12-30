@@ -30,6 +30,13 @@ The checkout dashboard once contained only failed or cancelled sandbox records. 
 | Real checkouts could be blocked by Dodo website review, even with valid live credentials. Root and app hostnames are reviewed separately. | The Dodo adapter checks the configured live checkout host and matching brand before sending a buyer to sign in. Fit the user message to review status versus provider failure. Keep public product output, AI disclosures, pricing, support and policies reachable without a session. | DNS/TLS checks of the exact hostname, provider dashboard state for that domain, and a guest checkout block test. |
 | The hosted billing form presented an unintended country or implied a conversion. | Default to editable United States, request USD explicitly, and keep the buyer's actual country editable. Verify checkout quote, order amount and settlement. | Request-shape contract test and a sandbox card checkout with an actual test address. |
 
+## Recovery checks added on 30 December 2026
+
+- Delay checkout creation by one second and start the same offer from a second service instance. Both must return the same link. A still-pending creation keeps its reservation, and a failed provider read must never authorize another link.
+- Decline a card, then pay in that session without a success webhook or browser return. Billing status checks the latest failed session per category for 24 hours. A valid payment must restore the correct month or pack once.
+- Suppress the refund webhook. Billing visits check the three newest unreversed packs, with reconciliation throttled per account for one minute per service instance. An individual receipt can also be checked directly. A partial refund keeps the grant. A full refund or lost dispute reverses it once.
+- Supply conflicting payment and subscription owners, or a cart or subscription with a quantity other than one. A mismatched order must never grant a paid month. Run these cases against both stores.
+
 ## Code history
 
 - [Invoice and webhook coordination, SDK verification, stale-grant fixes](https://github.com/mechguy13245/vidlash/commit/d9873b3)

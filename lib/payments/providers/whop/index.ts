@@ -1,4 +1,4 @@
-import { WhopClient, WhopEnvironment, type Whop } from "@whop/sdk";
+import { WhopClient, WhopEnvironment } from "@whop/sdk";
 import { unwrapWebhook } from "@whop/sdk/helpers";
 import { z } from "zod";
 import { CREDIT_PACKS_FOR_RECONCILIATION } from "../../catalog";

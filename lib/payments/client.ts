@@ -209,6 +209,8 @@ type Outcome = {
  * half a minute, then every 5 seconds for up to 3 minutes.
  */
 export function useCheckoutReturn(checkoutId: string | null, _gatewayStatus: string | null) {
+  // Keep the shared caller signature. Redirect hints never prove settlement.
+  void _gatewayStatus;
   const [state, setState] = useState<ReturnState>("checking");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [slow, setSlow] = useState(false);

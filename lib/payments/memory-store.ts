@@ -70,7 +70,9 @@ export class MemoryBillingStore implements BillingStore {
     return latest ? { ...latest } : null;
   }
 
-  reserveCheckout(record: CheckoutRecord) {
+  reserveCheckout(record: CheckoutRecord, legacyFresh?: boolean) {
+    // Older app store wrappers still forward this flag. It must never bypass the lock.
+    void legacyFresh;
     return this.exclusive(async () => {
       const credits = isCreditOffer(record.planId);
       if (credits) {
