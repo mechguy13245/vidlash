@@ -1,3 +1,5 @@
+import { CREDIT_PACKS } from "@/lib/payments/catalog";
+import { GATEWAY_IDS } from "@/lib/payments/types";
 import Script from "next/script";
 import { ResumeLandingCheckout } from "@/lib/payments/landing-checkout";
 import type { Metadata } from "next";
@@ -35,6 +37,8 @@ export default function RootLayout({
             id="helion-analytics"
             src="/helion-analytics.js"
             strategy="beforeInteractive"
+            data-credit-packs={CREDIT_PACKS.map(pack => pack.id).join(",")}
+            data-gateways={GATEWAY_IDS.join(",")}
             data-product="vidlash"
             data-surface="app"
             data-project-token={process.env.POSTHOG_PROJECT_TOKEN}

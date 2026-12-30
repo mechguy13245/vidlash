@@ -87,8 +87,105 @@ async function testInstagramPublishing() {
   console.log("PASS Instagram Unified Login, shared account discovery, and Reel publishing");
 }
 
+async function testFacebookDiscovery() {
+  Object.assign(process.env, { VIDLASH_FACEBOOK_APP_ID: "111", VIDLASH_FACEBOOK_APP_SECRET: "fixture" });
+  let pages = 0;
+  let cyclic = true;
+  const original = globalThis.fetch;
+  globalThis.fetch = async input => {
+    assert(input instanceof URL);
+    assert.equal(input.origin, "https://graph.facebook.com");
+    if (input.pathname.endsWith("/oauth/access_token")) return Response.json({ access_token: "fixture" });
+    assert.equal(input.pathname, "/v27.0/me/accounts");
+    assert.equal(input.searchParams.get("after"), pages ? String(pages) : null);
+    pages++;
+    assert(pages <= 20);
+    const page = { name: "Fixture", id: "101", access_token: "fixture", tasks: ["CREATE_CONTENT"] };
+    return Response.json({
+      data: pages === 1
+        ? Array.from({ length: 100 }, (_, i) => ({ ...page, id: String(i + 1), tasks: ["ANALYZE"] }))
+        : [page, page],
+      paging: { next: "https://untrusted.invalid", cursors: { after: cyclic ? "1" : String(pages) } },
+    });
+  };
+  try {
+    for (cyclic of [true, false]) {
+      pages = 0;
+      assert.deepEqual((await exchangeAccounts("facebook", "fixture")).map(row => row.id), ["101"]);
+      assert.equal(pages, cyclic ? 2 : 20);
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+  console.log("PASS Facebook eligibility on later pages, repeated cursors, account deduplication and page cap");
+}
+
+async function testPublicationResponses() {
+  const requireLocal = createRequire(import.meta.url);
+  const original = globalThis.fetch;
+  const stubs = [
+    ["../lib/server/auth", { getOwnerId: async () => owner }],
+    ["../lib/server/subscriptions", { subscription: async () => true }],
+    ["../lib/lessons/jobs-postgres", { ownedArtifacts: async () => ({}) }],
+  ] as const;
+  const saved = new Map<string, NodeJS.Module | undefined>();
+  for (const [name, exports] of stubs) {
+    const path = requireLocal.resolve(name);
+    saved.set(path, requireLocal.cache[path]);
+    requireLocal.cache[path] = { exports, loaded: true, filename: path, id: path } as NodeJS.Module;
+  }
+  let outcome = "rejected";
+  let attempts = 0;
+  globalThis.fetch = async input => {
+    assert(input instanceof URL);
+    if (input.pathname.endsWith("/media")) return Response.json({ id: "333" });
+    if (input.pathname.endsWith("/333")) return Response.json({ status_code: "FINISHED" });
+    if (input.pathname.endsWith("/444")) return Response.json({ permalink: "https://www.instagram.com/reel/fixture/" });
+    assert(input.pathname.endsWith("/media_publish"));
+    attempts++;
+    if (outcome === "rejected") return Response.json({ error: { code: 190 } }, { status: 400 });
+    if (outcome === "timeout") throw new Error("Lost response");
+    return Response.json({ id: "444" });
+  };
+  try {
+    const { POST } = requireLocal("../app/api/social/route") as typeof import("../app/api/social/route");
+    const publish = (lesson: string) => POST(new Request("https://fixture.invalid/api/social", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "publish", platform: "instagram", account: "100", lesson, caption: "Fixture" }),
+    }));
+    const before = await balance();
+    const video = randomUUID();
+    const rejection = await publish(video);
+    assert.equal(rejection.status, 409);
+    assert.match((await rejection.json()).error, /Reconnect/);
+    const [failed] = await publications(owner, video);
+    assert.equal(failed.state, "failed");
+    await refundPreparation(owner, failed.id, "submitted");
+    assert.equal(await balance(), before);
+    outcome = "accepted";
+    await saveConnections(owner, "instagram", [{ id: "100", name: "Fixture", token: "renewed", expires: null }]);
+    assert.equal((await (await publish(video)).json()).post.state, "published");
+    assert.equal(await balance(), before - cost);
+    assert.equal(attempts, 2);
+    outcome = "timeout";
+    const otherVideo = randomUUID();
+    assert.equal((await publish(otherVideo)).status, 202);
+    assert.equal((await (await publish(otherVideo)).json()).post.state, "submitted");
+    assert.equal(attempts, 3);
+    assert.equal(await balance(), before - cost * 2);
+  } finally {
+    for (const [path, value] of saved) {
+      if (value) requireLocal.cache[path] = value;
+      else delete requireLocal.cache[path];
+    }
+    globalThis.fetch = original;
+  }
+  console.log("PASS rejected publish refunded once, deliberate retry after reconnect and lost-response duplicate protection");
+}
+
 async function main() {
   await testInstagramPublishing();
+  await testFacebookDiscovery();
   await pg.exec(`CREATE ROLE vidlash_app; CREATE ROLE anon; CREATE ROLE authenticated;
     CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY); CREATE SCHEMA vidlash;
     GRANT USAGE ON SCHEMA vidlash TO vidlash_app;
@@ -136,6 +233,8 @@ async function main() {
   assert.equal((await publications(owner, lesson))[0].state, "published");
   assert.equal((await publications(other, lesson)).length, 0);
   assert.equal((await reservePublication(owner, lesson, "instagram", "100")).start, false);
+  await pg.query("INSERT INTO public.credit_ledger VALUES($1,$2,'grant','fixture','publish-cases')", [owner, cost]);
+  await testPublicationResponses();
   await disconnect(owner, "instagram", "100");
   await assert.rejects(connectionToken(owner, "instagram", "100"), /Connect this account/);
   console.log("PASS restricted social storage, token isolation, expiring media access, concurrent publish, one debit and idempotent refunds");

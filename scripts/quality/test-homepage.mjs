@@ -32,7 +32,7 @@ async function check(page, mobile) {
       errors.push("Unexpected external request");
       return route.abort();
     }
-    if (url.pathname === "/api/user") return route.fulfill({ json: { account: { email: null, paid: false, balance: 30, period: null, sandbox: false, ledger: [] } } });
+    if (url.pathname === "/api/user") return route.fulfill({ json: { account: { draftOwner: "home-fixture", email: null, paid: false, balance: 30, period: null, sandbox: false, ledger: [] } } });
     if (url.pathname === "/api/lessons") {
       if (request.method() === "POST") {
         posts.push(request.postDataJSON());

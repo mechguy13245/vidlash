@@ -120,6 +120,7 @@ async function journey(browser, width, height, question) {
     assert.equal(data.generation, false);
     assert.deepEqual(data.jobs, []);
     await fits("home");
+    if (mobile) await activate(page.getByText("More VidLash videos", {exact:true}));
     await click("Watch " + question);
     await page.waitForFunction(() => {
       const v = document.querySelector("dialog[open] video");
@@ -198,8 +199,8 @@ async function journey(browser, width, height, question) {
     assert.equal(await button("Helpful").getAttribute("aria-pressed"), "true");
     await click("Clear feedback");
     await page.getByText("Cleared", { exact: true }).waitFor();
-    // The footer repeats "My videos"; use the header navigation.
-    await activate(page.getByRole("navigation", { name: "Video tools" }).getByRole("link", exact("My videos")));
+    if (mobile) await click("Workspace");
+    await activate(page.getByRole("navigation", { name: "Workspace" }).getByRole("link", exact("My videos")));
     await page.getByRole("heading", exact("My videos")).waitFor();
     await page.waitForFunction(() => {
       const posters = [...document.querySelectorAll("main li img")];

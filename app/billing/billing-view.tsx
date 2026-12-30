@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useReconciledAccount } from "@/components/billing/use-reconciled-account";
 import { BillingPage } from "@/components/billing/billing-page";
 import { CreditOffers, MonthlyOffers } from "@/components/billing/offers";
 import type { UserSnapshot } from "@/lib/account-snapshot";
@@ -9,11 +10,11 @@ import { formatPlanDate, openBillingPortal, useBillingStatus } from "@/lib/payme
 import css from "@/components/billing/billing.module.css";
 
 export function BillingView({ account, selected }: { account: UserSnapshot; selected: string }) {
-  const user = account && typeof account === "object" ? account : null;
   const { status, failed, refresh } = useBillingStatus(account !== "guest");
+  const { account: user } = useReconciledAccount(account, status);
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState("");
-  const period = user?.period ?? status?.current;
+  const period = user?.period;
   const plan = DEFAULT_PLANS.find(item => item.id === period?.planId);
 
   async function manage() {

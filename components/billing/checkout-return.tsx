@@ -142,7 +142,7 @@ export default function CheckoutReturn({
   }
   const heading =
     state === "review"
-      ? "Your credit purchase needs review"
+      ? "Your payment needs review"
       : state === "paid"
       ? BILLING_COPY.paid(plan)
       : state === "inactive"

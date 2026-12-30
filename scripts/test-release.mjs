@@ -32,9 +32,18 @@ try {
     await delay(150);
   }
   if (!ready) throw new Error("Start a successful offline production build before exercising the release.");
-  const child = spawn(process.execPath, ["scripts/test-http.mjs"], { env, stdio: "inherit" });
-  const [exit] = await once(child, "exit");
-  process.exitCode = exit ?? 1;
+  const checks = process.argv.includes("--browser")
+    ? [["scripts/test-studio-session.mjs"], ...["test-checkout-ui", "test-workspace-account", "test-journey"].map(name =>
+      ["scripts/quality/" + name + ".mjs", "http://127.0.0.1:" + port])]
+    : [["scripts/test-http.mjs"]];
+  for (const args of checks) {
+    const child = spawn(process.execPath, args, { env, stdio: "inherit" });
+    const [exit] = await once(child, "exit");
+    if (exit !== 0) {
+      process.exitCode = exit ?? 1;
+      break;
+    }
+  }
 } finally {
   server.kill("SIGTERM");
   await closed;

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import type { Profile } from "@/lib/db/schema";
 import Avatar from "./avatar";
 import { updateProfile } from "./actions";
-import { endPrivateDraftSession } from "@/lib/private-draft-session";
+import SignOutForm from "@/components/sign-out-form";
 
 export default function AccountForm({
   email,
@@ -80,14 +80,11 @@ export default function AccountForm({
           {message}
         </p>
       </form>
-      {showSignOut && <form action="/auth/signout" method="post" onSubmit={endPrivateDraftSession}>
+      {showSignOut && <SignOutForm buttonClassName="secondary">
         <p className="notice">
           Signing out clears unsaved drafts in every open VidLash tab. Saved account videos remain available when you sign in again.
         </p>
-        <button type="submit" className="secondary">
-          Sign out
-        </button>
-      </form>}
+      </SignOutForm>}
     </>
   );
 }

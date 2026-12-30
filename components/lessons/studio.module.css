@@ -594,7 +594,7 @@
 .connections { display: grid; gap: 12px; }
 .connections section { border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
 .connections h3 { font-size: 16px; margin: 0 0 8px; }
-.connectionRow { margin-bottom: 8px; overflow-wrap: anywhere; }
+.connectionRow { flex-wrap: wrap; margin-bottom: 8px; overflow-wrap: anywhere; }
 .publishForm { display: grid; gap: 12px; margin-block: 18px; }
 .publishForm label { display: grid; gap: 4px; }
 .publishForm :is(select,textarea) {

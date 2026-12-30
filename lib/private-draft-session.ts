@@ -1,7 +1,9 @@
+const ownerKey = "vidlash-draft-owner";
 const epochKey = "vidlash-private-session";
 const channelName = "vidlash-private-session";
 
 function clearTabDrafts(storage: Storage) {
+  storage.removeItem(ownerKey);
   storage.removeItem("vidlash-draft");
   storage.removeItem("vidlash-submission");
   for (let i = storage.length - 1; i >= 0; i--) {
@@ -14,6 +16,7 @@ function clearTabDrafts(storage: Storage) {
 export class PrivateDraftSession {
   private readonly epoch: string;
   private ended = false;
+  private owner: string | null = null;
   private readonly listeners = new Set<() => void>();
   private channel?: BroadcastChannel;
 
@@ -68,13 +71,33 @@ export class PrivateDraftSession {
     return !this.ended;
   }
 
+  /** Bind before restoring drafts. Legacy unowned drafts cannot be attributed safely. */
+  bindOwner(owner: string | null) {
+    this.owner = null;
+    if (!owner || !this.isActive()) return;
+    try {
+      const tab = this.browser.sessionStorage;
+      if (tab.getItem(ownerKey) !== owner) {
+        clearTabDrafts(tab);
+        tab.setItem(ownerKey, owner);
+      }
+      this.owner = owner;
+    } catch { /* Leave storage disabled if ownership cannot be recorded. */ }
+  }
+
+  private ownsTab() {
+    if (!this.owner || !this.isActive()) return false;
+    try { return this.browser.sessionStorage.getItem(ownerKey) === this.owner; }
+    catch { return false; }
+  }
+
   readTab(key: string) {
-    if (!this.isActive()) return null;
+    if (!this.ownsTab()) return null;
     try { return this.browser.sessionStorage.getItem(key); } catch { return null; }
   }
 
   writeTab(key: string, value?: string) {
-    if (!this.isActive()) return false;
+    if (!this.ownsTab()) return false;
     try {
       if (value === undefined) this.browser.sessionStorage.removeItem(key);
       else this.browser.sessionStorage.setItem(key, value);

@@ -1,6 +1,6 @@
 /* Helion's common PostHog browser events. This file is shared by all product sites. */
 (() => {
-  const { product, surface, projectToken } = document.currentScript?.dataset ?? {};
+  const { product, surface, projectToken, creditPacks = "", gateways = "" } = document.currentScript?.dataset ?? {};
   if (!/^phc_[A-Za-z0-9_-]+$/.test(projectToken ?? "") || window.helionAnalytics) return;
 
   const root = ["vidlash.si", "gateleaf.org", "siftwake.org", "sealbyte.org", "helion.agency"]
@@ -28,7 +28,7 @@
   if (!persisted || persisted !== visitor) write(visitorCookie, visitor, 7_776_000);
 
   const pages = new Set([
-    "/", "/account", "/billing", "/billing/start", "/billing/return", "/company", "/error",
+    "/", "/account", "/billing", "/billing/credits", "/billing/start", "/billing/return", "/company", "/error",
     "/forgot-password", "/login", "/pricing", "/privacy", "/privacy-policy", "/refunds",
     "/reset-password", "/signup", "/studio", "/terms", "/terms-of-service",
     "/guides/make-an-educational-short", "/guides/japan-visa-itinerary-example",
@@ -49,9 +49,12 @@
     "gateway_unavailable", "active_plan_required", "already_subscribed", "other_checkout",
     "billing_error", "billing_unavailable", "network_error",
   ]);
+  // The site supplies public catalog IDs. Never copy unrecognized event values.
+  const packs = new Set(creditPacks.split(",").filter(id => /^credit-\d+(?:-\d+)?$/.test(id)));
+  const providers = new Set(gateways.split(",").filter(id => /^[a-z]{2,20}$/.test(id)));
   const offer = (value) => typeof value === "string" ?
     value.match(/(?:^|-)(starter|business|enterprise)$/)?.[1] ??
-      (/^credit-(100|500|1000)$/.test(value) ? value : undefined) : undefined;
+      (packs.has(value) ? value : undefined) : undefined;
   function pathname() {
     const path = location.pathname.replace(/\/$/, "") || "/";
     if (pages.has(path)) return path;
@@ -79,7 +82,7 @@
       $referrer: referrer, view: tab(),
       ...(plan ? { offer: plan, purchase_type: plan.startsWith("credit-") ? "credits" : "subscription" } : {}),
       ...(checkoutCodes.has(data.reason) ? { reason: data.reason } : {}),
-      ...(["dodo", "razorpay", "cashfree"].includes(data.gateway) ? { gateway: data.gateway } : {}),
+      ...(providers.has(data.gateway) ? { gateway: data.gateway } : {}),
     };
     void fetch("https://us.i.posthog.com/i/v0/e/", {
       method: "POST", mode: "no-cors", credentials: "omit", keepalive: true,
@@ -96,7 +99,7 @@
     if (key === lastView) return;
     lastView = key;
     capture("$pageview");
-    if (["/billing", "/pricing"].includes(pathname()) || ["pricing", "plans"].includes(tab()))
+    if (["/billing", "/billing/credits", "/pricing"].includes(pathname()) || ["pricing", "plans"].includes(tab()))
       capture("pricing viewed");
     if (pathname() === "/billing/return") capture("checkout returned");
   }

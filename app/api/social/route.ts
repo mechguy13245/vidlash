@@ -4,7 +4,7 @@ import { getOwnerId } from "@/lib/server/auth";
 import { parseBody } from "@/lib/server/http";
 import { subscription } from "@/lib/server/subscriptions";
 import { ownedArtifacts } from "@/lib/lessons/jobs-postgres";
-import { metaConfig, prepareReel, reelLink, SocialError, submitReel } from "@/lib/social/meta";
+import { metaConfig, MetaRejection, prepareReel, reelLink, SocialError, submitReel } from "@/lib/social/meta";
 import { mediaTicket, metaId, videoId } from "@/lib/social/security";
 import { socialPlatforms } from "@/lib/social/types";
 import {
@@ -89,6 +89,10 @@ export async function POST(request: Request) {
       if (url) return reply({ post: publicPost((await saveRemotePost(owner, post.id, remote, "published", url))[0]) });
       return reply({ post: publicPost(saved) });
     } catch (error) {
+      if (submitted && error instanceof MetaRejection) {
+        await refundPreparation(owner, post.id, "submitted");
+        throw error;
+      }
       // A lost reply after the publish call might mean Meta posted it. Keep
       // the reservation and never issue a second publish automatically.
       if (submitted) return reply({ post: publicPost({ ...post, state: "submitted" }) }, 202);

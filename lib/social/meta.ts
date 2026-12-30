@@ -10,6 +10,9 @@ export class SocialError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
+/** The provider explicitly rejected a request before publishing. */
+export class MetaRejection extends SocialError {}
+
 export function metaConfig(platform: SocialPlatform) {
   const prefix = platform === "instagram" ? "VIDLASH_INSTAGRAM" : "VIDLASH_FACEBOOK";
   const id = process.env[prefix + "_APP_ID"]?.trim();
@@ -46,7 +49,11 @@ async function fetchMeta(url: string | URL, init?: RequestInit): Promise<unknown
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || !data || data.error) {
-    if (data?.error?.code === 190) throw new SocialError(409, "Reconnect this account and try again.");
+    if ([400, 401, 403, 422].includes(response.status) &&
+        Number.isInteger(data?.error?.code) && !data.error.is_transient) {
+      if (data.error.code === 190) throw new MetaRejection(409, "Reconnect this account and try again.");
+      throw new MetaRejection(400, "Meta rejected the request. Check your permissions and try again.");
+    }
     throw new SocialError(502, "Meta couldn’t complete the request. Check your connection and try again.");
   }
   return data;
@@ -66,6 +73,31 @@ function graph(platform: SocialPlatform, path: string, token: string, fields?: s
 const tokenResponse = z.object({ access_token: z.string().min(1), expires_in: z.number().optional() });
 type RemoteAccount = { id: string; name: string; token: string; expires: string | null };
 
+const paging = z.object({
+  next: z.string().optional(),
+  cursors: z.object({ after: z.string().optional() }).optional(),
+}).optional();
+
+async function discoverAccounts<T>(url: URL, token: string, schema: z.ZodType<T>,
+  convert: (account: T) => RemoteAccount | undefined) {
+  const pageSchema = z.object({ data: z.array(schema), paging });
+  const found = new Map<string, RemoteAccount>();
+  const cursors = new Set<string>();
+  // Keep requests on the configured Graph host. Never follow a returned URL with our token.
+  for (let index = 0; index < 20; index++) {
+    const page = pageSchema.parse(await fetchMeta(url, { headers: { Authorization: "Bearer " + token } }));
+    for (const row of page.data) {
+      const account = convert(row);
+      if (account) found.set(account.id, account);
+    }
+    const after = page.paging?.next && page.paging.cursors?.after;
+    if (!after || cursors.has(after)) break;
+    cursors.add(after);
+    url.searchParams.set("after", after);
+  }
+  return [...found.values()];
+}
+
 export async function exchangeAccounts(platform: SocialPlatform, code: string): Promise<RemoteAccount[]> {
   const config = metaConfig(platform);
   if (!config) throw new SocialError(503, "This connection isn’t available yet.");
@@ -74,25 +106,12 @@ export async function exchangeAccounts(platform: SocialPlatform, code: string): 
   url.search = new URLSearchParams(params).toString();
   const short = tokenResponse.parse(await fetchMeta(url));
   if (platform === "instagram") {
-    const accounts = z.object({ data: z.array(z.object({ id: metaId, username: z.string().min(1) })),
-      paging: z.object({ next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional() }).optional(),
-    });
     const assigned = new URL(config.version + "/me/assigned_instagram_accounts", config.graph);
     assigned.searchParams.set("fields", "id,username");
     const expires = short.expires_in && short.expires_in > 0
       ? new Date(Date.now() + 1000 * short.expires_in).toISOString() : null;
-    const found = new Map<string, RemoteAccount>();
-    const cursors = new Set<string>();
-    for (;;) {
-      const page = accounts.parse(await fetchMeta(assigned, { headers: { Authorization: "Bearer " + short.access_token } }));
-      for (const account of page.data) {
-        found.set(account.id, { id: account.id, name: account.username, token: short.access_token, expires });
-      }
-      const after = page.paging?.next && page.paging.cursors?.after;
-      if (!after || cursors.has(after)) return [...found.values()];
-      cursors.add(after);
-      assigned.searchParams.set("after", after);
-    }
+    return discoverAccounts(assigned, short.access_token, z.object({ id: metaId, username: z.string().min(1) }),
+      account => ({ id: account.id, name: account.username, token: short.access_token, expires }));
   }
   url.search = new URLSearchParams({
     grant_type: "fb_exchange_token", client_id: config.id, client_secret: config.secret, fb_exchange_token: short.access_token,
@@ -100,11 +119,13 @@ export async function exchangeAccounts(platform: SocialPlatform, code: string): 
   const token = tokenResponse.parse(await fetchMeta(url));
   const accounts = new URL(config.version + "/me/accounts", config.graph);
   accounts.search = new URLSearchParams({ fields: "id,name,access_token,tasks", limit: "100" }).toString();
-  const pages = z.object({ data: z.array(z.object({
+  return discoverAccounts(accounts, token.access_token, z.object({
     id: metaId, name: z.string(), access_token: z.string(), tasks: z.array(z.string()),
-  })) }).parse(await fetchMeta(accounts, { headers: { Authorization: "Bearer " + token.access_token } }));
-  return pages.data.filter(page => page.tasks.some(task => ["CREATE_CONTENT", "MANAGE", "PROFILE_PLUS_CREATE_CONTENT", "PROFILE_PLUS_FULL_CONTROL"].includes(task)))
-    .map(page => ({ id: page.id, name: page.name, token: page.access_token, expires: null }));
+  }), page => {
+    const canPublish = page.tasks.some(task =>
+      ["CREATE_CONTENT", "MANAGE", "PROFILE_PLUS_CREATE_CONTENT", "PROFILE_PLUS_FULL_CONTROL"].includes(task));
+    if (canPublish) return { id: page.id, name: page.name, token: page.access_token, expires: null };
+  });
 }
 
 const reelId = z.object({ id: metaId });

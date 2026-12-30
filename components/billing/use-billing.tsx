@@ -1,5 +1,7 @@
 "use client";
 
+import { readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
+import { useReconciledAccount } from "./use-reconciled-account";
 import type { UserSnapshot } from "@/lib/account-snapshot";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, Coins, X } from "lucide-react";
@@ -41,7 +43,6 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
   initialUser?: UserSnapshot;
   notifyLowBalance?: boolean;
 } = {}) {
-  const [state, setState] = useState<UserSnapshot>(initialUser);
   const [problem, setProblem] = useState("");
   const [visible, setVisible] = useState(false);
   const [creditPrompt, setCreditPrompt] = useState(false);
@@ -58,33 +59,7 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
   const requestedBilling = useRef(false);
   const locked = useRef(false);
   const pendingKeys = useRef(new Map<string, string>());
-  const sequence = useRef(0);
-  const lastRefresh = useRef(0);
-  const account = state && typeof state === "object" ? state : null;
-  const refresh = useCallback(async () => {
-    const current = ++sequence.current;
-    lastRefresh.current = Date.now();
-    try {
-      const response = await fetch("/api/user", { cache: "no-store" });
-      if (!response.ok) throw new Error("User snapshot unavailable");
-      const { account } = await response.json();
-      if (sequence.current === current) setState(account ?? "guest");
-    } catch {
-      if (sequence.current === current) setState(previous => previous ?? "unavailable");
-    }
-  }, []);
-  useEffect(() => {
-    if (initialUser !== null && lastRefresh.current === 0) lastRefresh.current = Date.now();
-    const timer = initialUser === null ? window.setTimeout(() => void refresh(), 0) : null;
-    const focus = () => {
-      if (Date.now() - lastRefresh.current >= 60_000) void refresh();
-    };
-    window.addEventListener("focus", focus);
-    return () => {
-      if (timer !== null) window.clearTimeout(timer);
-      window.removeEventListener("focus", focus);
-    };
-  }, [initialUser, refresh]);
+  const { account, state, refresh } = useReconciledAccount(initialUser, billing);
   const openPlans = useCallback(() => {
     setProblem("");
     setVisible(true);
@@ -113,9 +88,13 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
     if (locked.current) return;
     locked.current = true;
     setRedirecting(true);
-    const failure = await openBillingPortal();
-    if (failure) {
-      setProblem(failure.message);
+    setProblem("");
+    try {
+      const failure = await openBillingPortal();
+      if (failure) setProblem(failure.message);
+    } finally {
+      // Dismissing the renewal prompt and returning from a portal both
+      // leave this workspace usable, including the shared export lock.
       setRedirecting(false);
       locked.current = false;
     }
@@ -163,16 +142,13 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
     const fallback = "Check your downloads and balance before retrying.";
     // Preserve an ambiguous request across retries and reloads. A confirmed
     // export has a fresh key on the next deliberate click.
-    const slot = "vidlash-export:" + id + ":" + file;
-    let key = pendingKeys.current.get(slot) ?? crypto.randomUUID();
-    try {
-      key = sessionStorage.getItem(slot) || key;
-      sessionStorage.setItem(slot, key);
-    } catch { /* In-memory retries are still protected. */ }
+    const slot = "vidlash-export:" + account.draftOwner + ":" + id + ":" + file;
+    const key = readPrivateTabDraft(slot) || pendingKeys.current.get(slot) || crypto.randomUUID();
+    writePrivateTabDraft(slot, key);
     pendingKeys.current.set(slot, key);
     const confirmed = () => {
       pendingKeys.current.delete(slot);
-      try { sessionStorage.removeItem(slot); } catch { /* Storage is optional. */ }
+      writePrivateTabDraft(slot);
     };
     try {
       const response = await fetch("/api/exports", {
@@ -214,7 +190,7 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
     }
   }
 
-  const period = account?.period ?? billing?.current;
+  const period = account?.period;
   const current = DEFAULT_PLANS.find(plan => plan.id === period?.planId);
   const plansPanel = visible ? (
     <dialog className={css.dialog} aria-labelledby="billing-title"
@@ -325,7 +301,7 @@ export function useBilling({ initialUser = null, notifyLowBalance = false }: {
     </dialog>
   ) : null;
   return {
-    email: account?.email ?? null, planName: DEFAULT_PLANS.find(plan => plan.id === account?.period?.planId)?.name, balance: account?.balance ?? null, signedIn: !!account, paid: !!account?.paid,
+    snapshot: state, email: account?.email ?? null, planName: DEFAULT_PLANS.find(plan => plan.id === account?.period?.planId)?.name, balance: account?.balance ?? null, signedIn: !!account, paid: !!account?.paid,
     loading: state === null, sandbox: !!account?.sandbox, refresh, openPlans, openCredits, openCreditPrompt, exportFile, exporting, panel: <>{plansPanel}{packs}{prompt}</>,
   };
 }

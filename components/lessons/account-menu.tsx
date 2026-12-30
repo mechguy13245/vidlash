@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ChevronUp, CircleUserRound, X } from "lucide-react";
 import AccountForm from "@/app/account/account-form";
 import type { Profile } from "@/lib/db/schema";
-import { endPrivateDraftSession } from "@/lib/private-draft-session";
+import SignOutForm from "@/components/sign-out-form";
 import styles from "./studio.module.css";
 
 type ProfileDetails = { email: string; userId: string; databaseReady: boolean; profile: Profile | null };
@@ -62,9 +62,7 @@ export default function AccountMenu({ email, planName, balance, openPlans }: { e
         <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); openPlans(); }}>Manage plan</button>
         {email && <>
           <button type="button" aria-haspopup="dialog" onClick={() => void openProfile()}>Profile settings</button>
-          <form method="post" action="/auth/signout" onSubmit={endPrivateDraftSession}>
-            <button type="submit">Sign out</button>
-          </form>
+          <SignOutForm />
         </>}
       </div>
     </details>

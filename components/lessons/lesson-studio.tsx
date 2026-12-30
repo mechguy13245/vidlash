@@ -3,7 +3,7 @@
 import Image from "next/image";
 import type { UserSnapshot } from "@/lib/account-snapshot";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CircleAlert, Clapperboard, Coins, Film, LoaderCircle, Plus, Trash2, X } from "lucide-react";
 import Brand from "@/components/brand";
 import { Sidebar, SidebarLink } from "@/components/ui/sidebar";
@@ -15,7 +15,7 @@ import { isVideoTemplate } from "@/lib/lessons/templates";
 import type { Catalog, LessonJob } from "@/lib/lessons/types";
 import { lessonIssues, lessonMessage } from "@/lib/lessons/messages";
 import { takePendingTopic } from "@/lib/pending-topic";
-import { privateDraftActive, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
+import { privateDraftActive, privateDraftSession, readPrivateTabDraft, writePrivateTabDraft } from "@/lib/private-draft-session";
 import Composer from "./composer";
 import AccountMenu from "./account-menu";
 import SocialPanel from "./social-panel";
@@ -158,13 +158,36 @@ function creating(job: LessonJob) {
 
 type WorkspaceProps = { catalog: Catalog; publishingEnabled?: boolean; initialUser: UserSnapshot };
 
-export default function LessonStudio(props: WorkspaceProps) {
-  return <PrivateDraftBoundary><LessonWorkspace {...props} /></PrivateDraftBoundary>;
+function draftOwner(snapshot: UserSnapshot) {
+  if (snapshot === "guest") return "guest";
+  return snapshot && typeof snapshot === "object" ? snapshot.draftOwner || null : null;
 }
 
-function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: WorkspaceProps) {
-  const router = useRouter();
+export default function LessonStudio(props: WorkspaceProps) {
+  return <PrivateDraftBoundary>
+    <AccountWorkspace key={draftOwner(props.initialUser)} {...props} />
+  </PrivateDraftBoundary>;
+}
+
+function AccountWorkspace({ initialUser, ...props }: WorkspaceProps) {
   const billing = useBilling({ initialUser, notifyLowBalance: true });
+  const owner = draftOwner(billing.snapshot);
+  // A new identity gets a new in-memory editor as well as a clean storage scope.
+  if (billing.snapshot === null) return <p role="status">Loading your workspace…</p>;
+  return <LessonWorkspace key={owner} {...props} billing={billing} owner={owner} />;
+}
+
+function LessonWorkspace({ catalog, publishingEnabled = false, billing, owner }: Omit<WorkspaceProps, "initialUser"> & {
+  billing: ReturnType<typeof useBilling>; owner: string | null;
+}) {
+  const router = useRouter();
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    privateDraftSession()?.bindOwner(owner);
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, [owner]);
+  const activeEditor = useCallback(() => mounted.current && privateDraftActive(), []);
   const { balance, openPlans, openCreditPrompt, refresh: refreshBilling } = billing;
   const getCredits = balance !== null && balance < IDEA_COST ? openCreditPrompt : undefined;
   const view = useSyncExternalStore(
@@ -212,12 +235,12 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
 
   const refresh = useCallback(async (navigating = false) => {
     // A read started before navigation can be missing the newly selected job.
-    if (!privateDraftActive() || (refreshing.current && !navigating)) return;
+    if (!activeEditor() || (refreshing.current && !navigating)) return;
     const token = ++requestSeq.current;
     refreshing.current = token;
     try {
       const result = await request<Library>(api);
-      if (!privateDraftActive() || token !== requestSeq.current) return;
+      if (!activeEditor() || token !== requestSeq.current) return;
       setLibrary(result);
       setLoadError("");
       const interrupted = readDraft("vidlash-submission");
@@ -236,11 +259,11 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
         if (onRequestPage(interrupted, window.location.hash)) openVideo(interrupted.id);
       }
     } catch (error) {
-      if (privateDraftActive() && token === requestSeq.current) setLoadError(errorMessage(error));
+      if (activeEditor() && token === requestSeq.current) setLoadError(errorMessage(error));
     } finally {
       if (refreshing.current === token) refreshing.current = 0;
     }
-  }, [refreshBilling]);
+  }, [activeEditor, refreshBilling]);
 
   useEffect(() => {
     const sync = () => {
@@ -346,7 +369,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
     // Only a replay of a previously submitted ID can proceed if the library
     // is still unavailable after reloading. Fresh drafts need the initial read.
     const replay = input === lastRequest.current;
-    if (!privateDraftActive() || (!library && !replay) || busy.current) return;
+    if (!activeEditor() || (!library && !replay) || busy.current) return;
     // A caption-style-only version costs less than a new idea.
     if (!replay && balance !== null && balance < startCost(input.captionOnly)) return openCreditPrompt();
     busy.current = true;
@@ -384,7 +407,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (!privateDraftActive()) return;
+      if (!activeEditor()) return;
       if (job.id !== id) throw new ServiceError("Couldn’t confirm the video. Retry.", 502);
       void refreshBilling();
       setFailure(undefined);
@@ -405,7 +428,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
       if (editId) clearLessonDraft(editId);
       if (onRequestPage({ editId }, window.location.hash)) openVideo(job.id);
     } catch (err) {
-      if (!privateDraftActive()) return;
+      if (!activeEditor()) return;
       // A definitive rejection can be corrected in place. For transport and
       // server failures, preserve the same request across retries and reloads.
       if (err instanceof ServiceError && err.status >= 400 && err.status < 500 && err.status !== 408) {
@@ -430,7 +453,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
   }
 
   async function remove(id: string, cancel = false) {
-    if (!privateDraftActive() || busy.current) return;
+    if (!activeEditor() || busy.current) return;
     busy.current = true;
     setPending(true);
     setFailure(undefined);
@@ -439,7 +462,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
       await request<{ ok: boolean }>(`${api}/${id}${cancel ? "?cancel=1" : ""}`, {
         method: "DELETE",
       });
-      if (!privateDraftActive()) return;
+      if (!activeEditor()) return;
       requestSeq.current++;
       setLibrary((old) => old && { ...old, jobs: old.jobs.filter((job) => job.id !== id) });
       if (lastRequest.current?.id === id || lastRequest.current?.parentId === id) {
@@ -455,7 +478,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, initialUser }: Wo
         setNotice(message);
       }
     } catch (err) {
-      if (!privateDraftActive()) return;
+      if (!activeEditor()) return;
       const finished = cancel && err instanceof ServiceError && err.status === 409;
       setFailure({
         message: finished

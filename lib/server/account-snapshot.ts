@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 
 import type { UserSnapshot } from "@/lib/account-snapshot";
 import { billing } from "@/lib/billing/payments";
@@ -22,7 +23,8 @@ export async function loadUserAccount(id: string, email: string | null): Promise
   const creditPackIds = period
     ? await billing().then(service => service.configuredCreditPackIds, () => [])
     : [];
-  return { email, ...credits, paid: Boolean(period), period, sandbox: billingSandbox(), creditPackIds };
+  const draftOwner = createHash("sha256").update("vidlash:drafts:" + id).digest("hex");
+  return { draftOwner, email, ...credits, paid: Boolean(period), period, sandbox: billingSandbox(), creditPackIds };
 }
 
 /** On a fresh offline page the route handler establishes a local visitor cookie. */

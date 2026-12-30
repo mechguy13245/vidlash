@@ -7,7 +7,7 @@ const origin = process.argv[2];
 assert.match(origin ?? "", /^http:\/\/127\.0\.0\.1:\d+$/, "Pass the offline loopback origin");
 const { chromium, webkit } = createRequire(import.meta.url)("playwright-core");
 const account = {
-  email: null, paid: true, balance: 4990, sandbox: false, ledger: [],
+  draftOwner: "checkout-fixture", email: null, paid: true, balance: 4990, sandbox: false, ledger: [],
   creditPackIds: ["credit-10000", "credit-50000-1999", "credit-100000-2999"],
   period: { planId: "pro-monthly", startsAt: "2026-01-01", endsAt: "2027-01-01" },
 };

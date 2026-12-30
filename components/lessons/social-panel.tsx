@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Camera, Send, X } from "lucide-react";
+import { Camera, Send, Settings, X } from "lucide-react";
 import { exportCost } from "@/lib/billing/pricing";
 import { socialLabels, socialPlatforms, type Publication, type SocialAccount, type SocialPlatform } from "@/lib/social/types";
 import styles from "./studio.module.css";
@@ -164,6 +164,11 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, retur
       <Camera size={18} aria-hidden="true" />
       <span data-sidebar-label>{label}{instagram && <small>{instagram.reconnect ? "Reconnect Instagram" : "Instagram connected"}</small>}</span>
     </button>}
+    {!publishing && hasInstagram && !instagram && social.available.includes("facebook") &&
+      <button className={styles.sidebarSocial} type="button" aria-haspopup="dialog" disabled={busy} onClick={open}>
+        <Settings size={18} aria-hidden="true" />
+        <span data-sidebar-label>Connected accounts</span>
+      </button>}
     {!publishing && <p className={styles.sidebarSocialNotice} role="status">{message}</p>}
     <dialog ref={dialog} className={`${styles.socialDialog} ${!publishing ? styles.sidebarSocialDialog : ""}`} aria-labelledby={id}>
       <div className={styles.panelHead}>
@@ -179,7 +184,7 @@ export default function SocialPanel({ lesson, title, paid, refreshBilling, retur
             <h3>{socialLabels[platform]}</h3>
             {availableAccounts.filter(a => a.platform === platform).map(a => <div className={styles.connectionRow} key={key(a)}>
               <span>{a.name}</span>
-              {a.reconnect && <button type="button" className={styles.secondary} disabled={busy} onClick={() => void connect(platform)}>Reconnect</button>}
+              <button type="button" className={styles.secondary} disabled={busy} onClick={() => void connect(platform)}>Reconnect</button>
               <button type="button" className={styles.secondary} disabled={busy} onClick={() => void unlink(a)}>Disconnect</button>
             </div>)}
             {!availableAccounts.some(a => a.platform === platform) &&

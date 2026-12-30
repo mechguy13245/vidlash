@@ -10,7 +10,6 @@ export async function POST(req: NextRequest) {
     return new Response("Sign out from the account page.", { status: 403 });
   }
 
-  await clearLibrarySession();
   let failed = false;
   try {
     const supabase = await createClient();
@@ -19,7 +18,16 @@ export async function POST(req: NextRequest) {
   } catch {
     failed = true;
   }
-  revalidatePath("/", "layout");
+  if (!failed) {
+    await clearLibrarySession();
+    revalidatePath("/", "layout");
+  }
+  if (req.headers.get("accept") === "application/json") {
+    return NextResponse.json({ ok: !failed }, {
+      status: failed ? 503 : 200,
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  }
   const destination = new URL("/login", site);
   if (failed) destination.searchParams.set("message", "signout");
   return NextResponse.redirect(destination, {

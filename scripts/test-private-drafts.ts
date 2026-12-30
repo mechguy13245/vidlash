@@ -53,6 +53,31 @@ function assertCleared(storage: Storage) {
   assert.equal(storage.getItem("unrelated-preference"), "keep");
 }
 
+// No owner means that the account lookup is unresolved. Preserve storage without exposing it.
+const view = tab(memoryStorage());
+seed(view.sessionStorage);
+const original = new PrivateDraftSession(view);
+assert.equal(original.readTab("vidlash-draft"), null);
+assert.equal(original.writeTab("vidlash-draft", "unknown"), false);
+original.bindOwner("first");
+assertCleared(view.sessionStorage);
+seed(view.sessionStorage);
+const reloaded = new PrivateDraftSession(view);
+reloaded.bindOwner(null);
+assert.equal(reloaded.readTab("vidlash-draft"), null);
+reloaded.bindOwner("first");
+assert.equal(reloaded.readTab("vidlash-draft"), "Private question");
+assert.equal(reloaded.readTab("vidlash-export:one:video.mp4"), "Pending export");
+reloaded.bindOwner("second");
+assertCleared(view.sessionStorage);
+assert.equal(original.writeTab("vidlash-draft", "Stale owner"), false);
+assert(reloaded.writeTab("vidlash-draft", "Second question"));
+assert.equal(original.readTab("vidlash-draft"), null);
+reloaded.bindOwner("guest");
+assertCleared(view.sessionStorage);
+original.dispose();
+reloaded.dispose();
+
 const shared = memoryStorage();
 const creator = tab(shared);
 const account = tab(shared);
@@ -130,6 +155,7 @@ async function checkSignout() {
   const local = memoryStorage();
   const delayedTab = tab(local);
   const delayedSession = new PrivateDraftSession(delayedTab);
+  delayedSession.bindOwner("first");
   assert(delayedSession.writeTab("vidlash-draft", "Before request"));
   let finish!: () => void;
   const response = new Promise<void>(resolve => { finish = resolve; });
@@ -161,8 +187,8 @@ async function checkSignout() {
   try {
     const { NextRequest } = await import("next/server");
     const { POST } = await import("../app/auth/signout/route");
-    const request = (origin: string) => new NextRequest("https://vidlash.example/auth/signout", {
-      method: "POST", headers: { origin },
+    const request = (origin: string, accept = "text/html") => new NextRequest("https://vidlash.example/auth/signout", {
+      method: "POST", headers: { origin, accept },
     });
     assert.equal((await POST(request("https://unrelated.example"))).status, 403);
     assert.equal(deleted.length, 0);
@@ -177,9 +203,13 @@ async function checkSignout() {
       if (result === "success") assert.equal(code, null);
       else assert.match(authMessage(code!) ?? "", /sign-out could not be confirmed/);
       assert(!target.href.includes("Private"));
+      const json = await POST(request("https://vidlash.example", "application/json"));
+      assert.equal(json.status, result === "success" ? 200 : 503);
+      assert.equal(json.headers.get("cache-control"), "private, no-store");
+      assert.deepEqual(await json.json(), { ok: result === "success" });
     }
-    assert.deepEqual(scopes, ["local", "local", "local"]);
-    assert.deepEqual(deleted, ["vidlash-library", "vidlash-library", "vidlash-library"]);
+    assert.deepEqual(scopes, Array(6).fill("local"));
+    assert.deepEqual(deleted, ["vidlash-library", "vidlash-library"]);
   } finally {
     mock.restoreAll();
     if (previousSite === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
@@ -188,7 +218,7 @@ async function checkSignout() {
 }
 
 checkSignout().then(() => {
-  console.log("PASS cross-tab draft clearing, delayed writes, resumed tabs, blocked storage and local sign-out success/failure");
+  console.log("PASS draft owner changes, cross-tab draft clearing, delayed writes, resumed tabs, blocked storage and local sign-out success/failure");
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;
