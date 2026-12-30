@@ -14,7 +14,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       VIDLASH_OFFLINE: "1"
       VIDLASH_AI_LIVE: "0"
@@ -38,3 +38,8 @@ jobs:
       - run: npm run verify
       - name: Decode an original script and check its captions
         run: npm run try:video:offline -- --script
+      - name: Verify workspace, billing and desktop and mobile video journeys
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright-core@1.66.1
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright-core" install --with-deps chromium webkit
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node scripts/test-release.mjs --browser
