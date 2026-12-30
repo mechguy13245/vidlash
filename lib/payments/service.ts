@@ -8,7 +8,7 @@ import {
   BillingConflict,
   CURRENCY,
   GatewayError,
-  needsExclusiveCheckout,
+  type CreditGrant,
   type CreditPack,
   type BillingStore,
   type BillingUser,
@@ -107,6 +107,12 @@ const HOLDS_PLAN: readonly SubscriptionStatus[] = ["active", "on_hold", "past_du
 const DAY_MS = 86_400_000;
 
 const silent: BillingLog = () => {};
+
+function checkoutPending() {
+  return new BillingError(
+    409, "checkout_in_progress", "Checkout is still opening. Try again shortly to resume it.",
+  );
+}
 
 export class BillingService {
   readonly app: string;
@@ -237,12 +243,35 @@ export class BillingService {
     await this.gatewaysForOffer(plan);
   }
 
+  /** Recheck the original order, even if a newer checkout exists or its hosted link has closed. */
+  private async checkCreditReversal(grant: CreditGrant) {
+    const gateway = this.gateway(grant.gateway);
+    if (!gateway || grant.live !== gateway.live || grant.revokedAt) return false;
+    const payment = await gateway.getPayment(grant.paymentId);
+    if (payment.paymentId !== grant.paymentId || payment.subscriptionId) return false;
+    if (!payment.disputeLost && !(payment.totalCents > 0 && payment.refundedCents >= payment.totalCents))
+      return false;
+    await this.reverseVerified(gateway, payment, payment.disputeLost);
+    return true;
+  }
+
+  private async reconcileCredits(userId: string) {
+    const grants = await this.store.recentCreditGrants(userId, this.live, 3);
+    await Promise.all(grants.map(grant => this.checkCreditReversal(grant).catch(() => {
+      this.log("warn", "Credit reconciliation deferred", { checkout: grant.checkoutId });
+    })));
+  }
+
   /** Repair missed renewals, refunds and cancellations on a billing visit. */
   private async reconcile(userId: string) {
     const now = this.now().getTime();
     if ((this.reconciled.get(userId) ?? 0) > now) return;
     if (this.reconciled.size >= 1000) this.reconciled.clear();
     this.reconciled.set(userId, now + 60_000);
+    await Promise.all([this.reconcileCredits(userId), this.reconcileSubscription(userId, now)]);
+  }
+
+  private async reconcileSubscription(userId: string, now: number) {
     try {
       const current = await this.store.activePeriod(userId, this.at(), this.live);
       const subscription = current
@@ -303,7 +332,10 @@ export class BillingService {
       this.store.latestCheckout(userId, this.live, true),
     ]);
     for (const latest of recent) {
-      if (!latest?.sessionId || latest.status !== "open") continue;
+      if (!latest?.sessionId || latest.status === "paid") continue;
+      // A declined card can be retried in the same session. Recheck only recent attempts.
+      if (latest.status === "failed" && this.now().getTime() - Date.parse(latest.createdAt) >= DAY_MS)
+        continue;
       await this.confirmCheckout(userId, latest.id).catch(() => {
         this.log("warn", "Checkout reconciliation deferred", { checkout: latest.id });
       });
@@ -343,6 +375,64 @@ export class BillingService {
         !!customer ||
         (!!gateway?.stopRenewal && !!subscription && HOLDS_PLAN.includes(subscription.status)),
     };
+  }
+
+  /** Return the existing link, or null only once a replacement can be reserved safely. */
+  private async resumeCheckout(
+    previous: CheckoutRecord,
+    requested: CheckoutRecord,
+    eligible: readonly PaymentGateway[],
+  ) {
+    const age = this.now().getTime() - Date.parse(previous.updatedAt);
+    if (!previous.sessionId && age >= 60_000) {
+      // This update only succeeds if the original writer has not yet published.
+      await this.store.abandonCheckout(previous.id, this.at());
+      return null;
+    }
+    if (!previous.sessionId) {
+      for (const wait of [150, 300, 600, 900]) {
+        await delay(wait);
+        previous = await this.store.getCheckout(previous.id) ?? previous;
+        if (previous.sessionId || previous.status !== "open") break;
+      }
+      if (previous.status === "failed") return null;
+      if (!previous.sessionId || previous.status !== "open") throw checkoutPending();
+    }
+
+    const provider = this.gateway(previous.gateway);
+    if (previous.planId === requested.planId) {
+      const outcome = await this.confirmCheckout(requested.userId, previous.id, true).catch(() => null);
+      if (!outcome) throw checkoutPending();
+      if (outcome.status === "review") {
+        throw new BillingError(409, "payment_processing", "A previous payment needs review. Contact billing support before trying again.");
+      }
+      if (outcome.status === "paid" || outcome.status === "processing") {
+        throw new BillingError(409, "payment_processing", "Check billing for your previous payment before trying again.");
+      }
+      if (outcome.status !== "open") return null;
+      if (previous.launch?.url && provider && eligible.includes(provider) &&
+          (age < DAY_MS || previous.gateway === "whop")) {
+        // Kelviq reports expiry through this read-only check.
+        const expired = previous.gateway === "kelviq" &&
+          await provider.expireCheckout?.(previous.sessionId).catch(() => false);
+        if (!expired) {
+          this.confirmedAt.delete(previous.id);
+          return { ...previous.launch, checkoutId: previous.id };
+        }
+        await this.store.setCheckoutStatus(previous.id, "failed", this.at());
+        return null;
+      }
+    }
+
+    // Razorpay sets expire_by at creation. All other replacements here need
+    // confirmation that the previous hosted link is no longer payable.
+    const expired = (previous.gateway === "razorpay" && age >= DAY_MS) ||
+      await provider?.expireCheckout?.(previous.sessionId).catch(() => false);
+    if (!expired) {
+      throw new BillingError(409, "checkout_in_progress", "Finish your open checkout before choosing another offer.");
+    }
+    await this.store.setCheckoutStatus(previous.id, "failed", this.at());
+    return null;
   }
 
   /** Starts hosted checkout for a subscription or a credit pack. */
@@ -429,45 +519,17 @@ export class BillingService {
     const blocked = () => buyingCredits
       ? new BillingError(403, "active_plan_required", "An active paid plan is required to buy credits.")
       : new BillingError(409, "already_subscribed", "You already have a plan. Manage it from billing.");
-    let previous = await this.store.reserveCheckout(record);
+    const previous = await this.store.reserveCheckout(record);
     if (!previous) throw blocked();
 
     if (previous.id !== record.id) {
-      const age = this.now().getTime() - Date.parse(previous.updatedAt);
-      // Give a simultaneous request a brief chance to share its hosted link.
-      if (!previous.sessionId && age < 60_000) {
-        for (let i = 0; i < 3 && !previous.sessionId && previous.status === "open"; i++) {
-          await delay(150);
-          previous = await this.store.getCheckout(previous.id) ?? previous;
-        }
-      }
-      const provider = this.gateway(previous.gateway);
-      if (previous.planId === plan.id && previous.sessionId && previous.launch?.url && provider && eligible.includes(provider) &&
-          (this.weights.get(previous.gateway) ?? 0) > 0 && (age < DAY_MS || previous.gateway === "whop")) {
-        const outcome = await this.confirmCheckout(input.user.id, previous.id, true).catch(() => null);
-        const expired = outcome?.status === "open" && previous.gateway === "kelviq" &&
-          await provider.expireCheckout?.(previous.sessionId).catch(() => false);
-        if (expired) {
-          await this.store.setCheckoutStatus(previous.id, "failed", this.at());
-          previous = { ...previous, status: "failed" };
-        } else if (outcome?.status === "open") return { ...previous.launch, checkoutId: previous.id };
-        if (outcome?.status === "review") {
-          throw new BillingError(409, "payment_processing", "A previous credit purchase needs review. Contact billing support before trying again.");
-        }
-        if (outcome?.status === "processing") {
-          throw new BillingError(409, "payment_processing", "Your payment is being confirmed. Check billing for an update.");
-        }
-      }
-      if ((needsExclusiveCheckout(record.gateway) || needsExclusiveCheckout(previous.gateway)) && previous.status === "open") {
-        if (!previous.sessionId && age >= 60_000) {
-          await this.store.abandonCheckout(previous.id, this.at());
-        } else if (previous.sessionId && await provider?.expireCheckout?.(previous.sessionId).catch(() => false)) {
-          await this.store.setCheckoutStatus(previous.id, "failed", this.at());
-        } else {
-          throw new BillingError(409, "checkout_in_progress", "Finish your open checkout before choosing another offer.");
-        }
-      }
-      if ((await this.store.reserveCheckout(record, true))?.id !== record.id) throw blocked();
+      const resumed = await this.resumeCheckout(previous, record, eligible);
+      if (resumed) return resumed;
+      // The prior attempt ended. Recheck the reservation under the same account lock
+      // in case another caller just published or reserved a replacement.
+      const reserved = await this.store.reserveCheckout(record);
+      if (!reserved) throw blocked();
+      if (reserved.id !== record.id) throw checkoutPending();
     }
 
     const customerId = await this.store.getCustomer(input.user.id, gateway.id, gateway.live);
@@ -512,7 +574,7 @@ export class BillingService {
     // An older link must never prevent the new session. Only close it locally
     // after the provider confirms that no payment began. A payment already in
     // flight remains eligible for normal webhook reconciliation.
-    const old = previous.id === record.id ? prior : previous;
+    const old = previous.id === record.id ? prior : null;
     if (old?.status === "open" && old.id !== record.id) {
       const provider = this.gateway(old.gateway);
       if (!old.sessionId && this.now().getTime() - Date.parse(old.updatedAt) >= 60_000) {
@@ -548,10 +610,13 @@ export class BillingService {
     const gateway = this.gateway(checkout.gateway);
     const last = this.confirmedAt.get(checkoutId);
     const due = force || last === undefined || this.now().getTime() - last >= 1_500;
+    const markChecked = () => {
+      if (this.confirmedAt.size >= 1_000) this.confirmedAt.clear();
+      this.confirmedAt.set(checkoutId, this.now().getTime());
+    };
     let status: CheckoutOutcome["status"] = checkout.status;
     if (status !== "paid" && checkout.sessionId && gateway && due) {
-      this.confirmedAt.set(checkoutId, this.now().getTime());
-      if (this.confirmedAt.size > 1_000) this.confirmedAt.clear();
+      markChecked();
       const paymentId = await gateway.checkoutPaymentId(checkout.sessionId);
       if (paymentId) {
         const payment = await gateway.getPayment(paymentId, checkout.sessionId);
@@ -563,14 +628,16 @@ export class BillingService {
           const result = await this.applyPayment(gateway, payment);
           if (payment.disputeLost || payment.refundedCents >= payment.totalCents)
             status = "inactive";
-          else if (plan && "credits" in plan && result.startsWith("rejected:")) {
-            this.log("warn", "Credit payment needs review", { gateway: gateway.id, checkout: checkout.id, reason: result });
+          else if (result.startsWith("rejected:")) {
+            this.log("warn", "Payment needs review", { gateway: gateway.id, checkout: checkout.id, reason: result });
             status = "review";
             this.confirmedAt.delete(checkoutId);
           }
         } else if (payment.status === "failed" || payment.status === "cancelled") {
-          await this.store.setCheckoutStatus(checkoutId, "failed", this.at());
-          this.captureFailure(gateway, payment, checkout);
+          if (checkout.status !== "failed") {
+            await this.store.setCheckoutStatus(checkoutId, "failed", this.at());
+            this.captureFailure(gateway, payment, checkout);
+          }
           status = "failed";
         }
         checkout = (await this.store.getCheckout(checkoutId)) ?? checkout;
@@ -582,15 +649,18 @@ export class BillingService {
       const grant = checkout.paymentId
         ? await this.store.findCredits(checkout.gateway, checkout.paymentId)
         : null;
-      status =
-        grant &&
-        !grant.revokedAt &&
-        grant.userId === userId &&
-        grant.live === this.live &&
-        grant.checkoutId === checkout.id
-          ? "paid"
-          : "inactive";
-      if (status === "paid") credits = grant!.credits;
+      if (grant && !grant.revokedAt && grant.userId === userId &&
+          grant.live === this.live && grant.checkoutId === checkout.id) {
+        // A new success was just read from the provider. Only revisit saved receipts.
+        if (status === "paid" && due && gateway) {
+          markChecked();
+          if (await this.checkCreditReversal(grant)) status = "inactive";
+        }
+        if (status !== "inactive") {
+          status = "paid";
+          credits = grant.credits;
+        }
+      } else status = "inactive";
     } else if (checkout.status === "paid") {
       // A different purchase by the same user cannot validate an old receipt.
       period = checkout.paymentId
@@ -872,8 +942,11 @@ export class BillingService {
     const linked = await this.store.getSubscription(gateway.id, payment.subscriptionId);
     if (
       !payment.customerId ||
+      subscription.subscriptionId !== payment.subscriptionId ||
       subscription.customerId !== payment.customerId ||
-      (linked && (linked.userId !== owner.userId || linked.live !== gateway.live)) ||
+      (payment.metadata.user_id && payment.metadata.user_id !== owner.userId) ||
+      (linked && (linked.userId !== owner.userId || linked.live !== gateway.live ||
+        (linked.customerId && linked.customerId !== payment.customerId))) ||
       (subscription.metadata.app && subscription.metadata.app !== this.app) ||
       (subscription.metadata.user_id && subscription.metadata.user_id !== owner.userId)
     ) {
@@ -892,6 +965,12 @@ export class BillingService {
       });
       return `rejected: ${reason}`;
     };
+    // Dodo can omit the cart on a recurring invoice. Check both sources when present.
+    if ((subscription.quantity !== undefined && subscription.quantity !== 1) ||
+        (payment.products?.length && (payment.products.length !== 1 ||
+          payment.products[0].productId !== subscription.productId || payment.products[0].quantity !== 1))) {
+      return reject("subscription product or quantity does not match checkout");
+    }
     if (payment.currency !== CURRENCY) {
       return reject(`charged in ${payment.currency}, expected ${CURRENCY}`);
     }

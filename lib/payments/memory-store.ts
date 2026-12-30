@@ -70,7 +70,7 @@ export class MemoryBillingStore implements BillingStore {
     return latest ? { ...latest } : null;
   }
 
-  reserveCheckout(record: CheckoutRecord, fresh = false) {
+  reserveCheckout(record: CheckoutRecord) {
     return this.exclusive(async () => {
       const credits = isCreditOffer(record.planId);
       if (credits) {
@@ -85,7 +85,7 @@ export class MemoryBillingStore implements BillingStore {
       }
       const open = this.accountCheckouts(record.userId, record.live).find((c) =>
         c.status === "open" && (
-          (!fresh && c.planId === record.planId) ||
+          c.planId === record.planId ||
           ((needsExclusiveCheckout(c.gateway) || needsExclusiveCheckout(record.gateway)) && isCreditOffer(c.planId) === credits)
         ),
       );
@@ -176,6 +176,14 @@ export class MemoryBillingStore implements BillingStore {
   async findCredits(gateway: GatewayId, paymentId: string) {
     const grant = this.grants.get(`${gateway}:${paymentId}`);
     return grant ? { ...grant } : null;
+  }
+
+  async recentCreditGrants(userId: string, live: boolean, limit: number) {
+    return [...this.grants.values()]
+      .filter(g => g.userId === userId && g.live === live && !g.revokedAt)
+      .sort((a, b) => Date.parse(b.paidAt) - Date.parse(a.paidAt) || b.checkoutId.localeCompare(a.checkoutId))
+      .slice(0, limit)
+      .map(grant => ({ ...grant }));
   }
 
   async creditBalance(userId: string, live: boolean) {

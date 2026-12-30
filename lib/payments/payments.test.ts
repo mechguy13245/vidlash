@@ -407,6 +407,52 @@ function contract(name: string, makeStore: () => Promise<BillingStore>) {
       assert.equal(await store.claimEvent("dodo", id, "payment.succeeded", later), "processed");
     });
 
+    it("bounds pack reconciliation, isolates failed reads and checks older receipts on demand", async () => {
+      const h = await harness(makeStore, { webhooks: false });
+      try {
+        const userId = "packs";
+        const initial = await subscribe(h, userId);
+        await h.service.confirmCheckout(userId, initial.checkoutId);
+        const grantIds = new Map<string, string>();
+        for (let i = 0; i < 5; i++) {
+          const checkoutId = crypto.randomUUID();
+          const paymentId = "pack-" + i;
+          const at = new Date(Date.now() + i * 1_000).toISOString();
+          await h.store.reserveCheckout({
+            id: checkoutId, userId, gateway: "dodo", live: false, planId: "credit-10000",
+            sessionId: null, launch: null, paymentId: null, status: "open", createdAt: at, updatedAt: at,
+          });
+          await h.store.setCheckoutSession(checkoutId, "session-" + i, { url: "https://example.test" }, at);
+          await h.store.recordCredits({
+            gateway: "dodo", live: false, paymentId, checkoutId, userId, credits: 10_000, paidAt: at, revokedAt: null,
+          });
+          await h.store.setCheckoutStatus(checkoutId, "paid", at, paymentId);
+          grantIds.set(paymentId, checkoutId);
+        }
+        const reads: string[] = [];
+        const read = h.gateway.getPayment.bind(h.gateway);
+        h.gateway.getPayment = async paymentId => {
+          if (!grantIds.has(paymentId)) return read(paymentId);
+          reads.push(paymentId);
+          if (paymentId === "pack-4") throw new Error("temporary read failure");
+          return {
+            paymentId, status: "succeeded", subscriptionId: null, checkoutSessionId: null, customerId: "buyer",
+            currency: "USD", settlementCurrency: "USD", totalCents: 99_900, taxCents: 0,
+            chargeType: null, metadata: {}, servicePeriods: [], createdAt: new Date().toISOString(),
+            refundedCents: paymentId === "pack-2" ? 100 : 99_900, disputeLost: false,
+          };
+        };
+        const status = await h.service.status(userId);
+        assert.equal(status.creditBalance, 40_000);
+        assert.deepEqual(reads.sort(), ["pack-2", "pack-3", "pack-4"]);
+        const receipt = await h.service.confirmCheckout(userId, grantIds.get("pack-0")!, true);
+        assert.equal(receipt.status, "inactive");
+        assert.equal(await h.store.creditBalance(userId, false), 30_000);
+      } finally {
+        await h.close();
+      }
+    });
+
     it("requires a current paid period for a credit checkout, including on direct API calls", async () => {
       const h = await harness(makeStore, { webhooks: false });
       try {
@@ -499,11 +545,19 @@ function contract(name: string, makeStore: () => Promise<BillingStore>) {
             createdAt: at,
           };
           test.mock.method(gateway, "checkoutPaymentId", async () => payment.paymentId);
-          test.mock.method(gateway, "getPayment", async () => ({ ...payment, currency: "INR" }));
+          let currency = "INR";
+          let reads = 0;
+          let refunded = 0;
+          test.mock.method(gateway, "getPayment", async (id: string) => {
+            if (id !== payment.paymentId) return h.gateway.getPayment(id);
+            reads++;
+            return { ...payment, currency, refundedCents: refunded };
+          });
           const reviewService = new BillingService({ app: "testapp", plans, store: h.store, gateways: [gateway] });
           const review = await reviewService.confirmCheckout(user().id, checkoutId);
           assert.equal(review.status, "review");
           assert.equal(review.credits, undefined);
+          currency = "USD";
           assert.match(
             await h.service.applyPayment(gateway, { ...payment, currency: "INR" }),
             /^rejected:/,
@@ -531,9 +585,25 @@ function contract(name: string, makeStore: () => Promise<BillingStore>) {
           );
           assert.equal(await h.store.creditBalance(user().id, false), credits);
           assert.equal(await h.store.creditBalance(user().id, true), 0);
-          const receipt = await h.service.confirmCheckout(user().id, checkoutId);
+          const receipt = await reviewService.confirmCheckout(user().id, checkoutId);
           assert.equal(receipt.credits, credits);
           assert.equal(receipt.period, null);
+          const visit = () => new BillingService({
+            app: "testapp", plans, store: h.store, gateways: [gateway],
+          });
+          reads = 0;
+          refunded = 100;
+          const partial = visit();
+          assert.equal((await partial.status(user().id)).creditBalance, credits);
+          assert.equal((await partial.status(user().id)).creditBalance, credits);
+          assert.equal(reads, 1, "throttle repeated pack checks on the same server");
+          refunded = payment.totalCents;
+          if (retired) {
+            assert.equal((await partial.confirmCheckout(user().id, checkoutId, true)).status, "inactive");
+          } else {
+            assert.equal((await visit().status(user().id)).creditBalance, 0);
+          }
+          assert.equal(await h.store.creditBalance(user().id, false), 0);
           await Promise.all(
             Array.from({ length: 4 }, () =>
               h.service.applyPayment(gateway, {
@@ -840,6 +910,119 @@ function contract(name: string, makeStore: () => Promise<BillingStore>) {
         body,
       );
     }
+
+    it("keeps a slow provider creation exclusive until the first server publishes its link", async () => {
+      const h = await harness(makeStore, { webhooks: false });
+      const started = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const create = h.gateway.createCheckout.bind(h.gateway);
+      let calls = 0;
+      h.gateway.createCheckout = async input => {
+        if (++calls === 1) {
+          started.resolve();
+          await release.promise;
+        }
+        return create(input);
+      };
+      try {
+        const peer = new BillingService({ app: "testapp", plans, store: h.store, gateways: [h.gateway] });
+        const first = h.service.startCheckout(request("slow"));
+        await started.promise;
+        // The creator is still working after the wait budget is exhausted.
+        await assert.rejects(peer.startCheckout(request("slow")), { code: "checkout_in_progress" });
+        assert.equal(calls, 1);
+        const retry = peer.startCheckout(request("slow"));
+        setTimeout(release.resolve, 1_000);
+        const [a, b] = await Promise.all([first, retry]);
+        assert.equal(calls, 1);
+        assert.deepEqual(a, b);
+        assert.equal(h.fake.sessions.size, 1);
+        const session = [...h.fake.sessions.keys()][0];
+        await h.fake.pay(session);
+        assert.equal((await peer.confirmCheckout("slow", b.checkoutId)).status, "paid");
+        assert.equal((await h.service.confirmCheckout("slow", a.checkoutId)).status, "paid");
+        assert.equal(h.fake.payments.size, 1);
+        assert.equal(h.fake.subscriptions.size, 1);
+      } finally {
+        release.resolve();
+        await h.close();
+      }
+    });
+
+    it("does not create a second payable link when checkout readback fails", async () => {
+      const h = await harness(makeStore, { webhooks: false });
+      try {
+        const first = await h.service.startCheckout(request("read-error"));
+        h.gateway.checkoutPaymentId = async () => { throw new Error("provider unavailable"); };
+        await assert.rejects(h.service.startCheckout(request("read-error")), { code: "checkout_in_progress" });
+        assert.equal(h.fake.sessions.size, 1);
+        assert.equal((await h.store.getCheckout(first.checkoutId))?.status, "open");
+      } finally {
+        await h.close();
+      }
+    });
+
+    it("recovers a paid retry in a declined session without the return or success webhook", async () => {
+      const h = await harness(makeStore, { webhooks: false });
+      try {
+        const declined = await subscribe(h, "retry", "starter", FAKE_CARDS.declined);
+        const first = [...h.fake.payments.keys()][0];
+        assert.equal((await deliver(h, first, "decline", "payment.failed")).outcome, "checkout failed");
+        await h.fake.pay(declined.session);
+        assert.equal((await h.service.status("retry")).current?.planId, "starter");
+        assert.equal((await h.store.getCheckout(declined.checkoutId))?.status, "paid");
+        assert.equal(await h.store.findPeriod("dodo", first), null);
+      } finally {
+        await h.close();
+      }
+    });
+
+    it("rejects conflicting renewal ownership without blocking a matching renewal", async () => {
+      const h = await harness(makeStore, { webhooks: false });
+      try {
+        const first = await subscribe(h, "renew");
+        await h.service.confirmCheckout("renew", first.checkoutId);
+        const subscription = [...h.fake.subscriptions.values()][0];
+        const renewal = h.fake.renew(subscription.subscription_id);
+        renewal.metadata.user_id = "another";
+        assert.match((await deliver(h, renewal.payment_id, "wrong-owner")).outcome, /^rejected:/);
+        assert.equal(await h.store.findPeriod("dodo", renewal.payment_id), null);
+        renewal.metadata.user_id = "renew";
+        const customer = subscription.customer;
+        subscription.customer = { ...customer, customer_id: "another-customer" };
+        renewal.customer = subscription.customer;
+        assert.match((await deliver(h, renewal.payment_id, "wrong-customer")).outcome, /^rejected:/);
+        assert.equal(await h.store.findPeriod("dodo", renewal.payment_id), null);
+        subscription.customer = customer;
+        renewal.customer = customer;
+        assert.match((await deliver(h, renewal.payment_id, "right-owner")).outcome, /^recorded/);
+      } finally {
+        await h.close();
+      }
+    });
+
+    it("requires the reserved unit on both the subscription and any reported order lines", async () => {
+      const h = await harness(makeStore, { webhooks: false });
+      try {
+        const first = await subscribe(h, "units");
+        const payment = [...h.fake.payments.values()][0];
+        const sub = [...h.fake.subscriptions.values()][0];
+        const receipt = () => h.service.confirmCheckout("units", first.checkoutId, true);
+        sub.quantity = 2;
+        assert.equal((await receipt()).status, "review");
+        sub.quantity = 1;
+        payment.product_cart = [{ product_id: sub.product_id, quantity: 2 }];
+        assert.match((await deliver(h, payment.payment_id, "extra-unit")).outcome, /^rejected:/);
+        assert.equal((await receipt()).status, "review");
+        payment.product_cart = [{ product_id: h.config.products.business, quantity: 1 }];
+        assert.equal((await receipt()).status, "review");
+        assert.equal(await h.store.findPeriod("dodo", payment.payment_id), null);
+        payment.product_cart = [];
+        assert.equal((await receipt()).status, "paid");
+      } finally {
+        await h.close();
+      }
+    });
 
     it("coordinates independent servers and resumes the same link after losing a response", async () => {
       const h = await harness(makeStore);

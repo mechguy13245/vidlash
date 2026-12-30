@@ -310,7 +310,7 @@ export class PostgresBillingStore implements BillingStore {
     return rows[0] ? checkout(rows[0]) : null;
   }
 
-  reserveCheckout(r: CheckoutRecord, fresh = false) {
+  reserveCheckout(r: CheckoutRecord) {
     return this.sql.transaction(async (tx) => {
       await this.lockAccount(tx, r.userId);
       const credits = isCreditOffer(r.planId);
@@ -339,10 +339,10 @@ export class PostgresBillingStore implements BillingStore {
       const open = await tx.query(
         `SELECT * FROM ${this.t("billing_checkouts")} WHERE user_id = $1 AND livemode = $2
          AND status = 'open'
-         AND ((NOT $4::boolean AND plan_id = $3)
-           OR ((gateway IN ('kelviq', 'whop') OR $5::boolean) AND (plan_id LIKE 'credit-%') = $6))
+         AND (plan_id = $3
+           OR ((gateway IN ('kelviq', 'whop') OR $4::boolean) AND (plan_id LIKE 'credit-%') = $5))
          ORDER BY created_at DESC, updated_at DESC LIMIT 1`,
-        [r.userId, r.live, r.planId, fresh, needsExclusiveCheckout(r.gateway), credits],
+        [r.userId, r.live, r.planId, needsExclusiveCheckout(r.gateway), credits],
       );
       if (open.length) return checkout(open[0]);
       await tx.query(
@@ -482,6 +482,16 @@ export class PostgresBillingStore implements BillingStore {
       [gateway, paymentId],
     );
     return rows[0] ? creditGrant(rows[0]) : null;
+  }
+
+  async recentCreditGrants(userId: string, live: boolean, limit: number) {
+    const rows = await this.sql.query(
+      `SELECT * FROM ${this.t("billing_credit_grants")}
+       WHERE user_id = $1 AND livemode = $2 AND revoked_at IS NULL
+       ORDER BY paid_at DESC, checkout_id DESC LIMIT $3`,
+      [userId, live, limit],
+    );
+    return rows.map(creditGrant);
   }
 
   async creditBalance(userId: string, live: boolean) {

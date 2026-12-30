@@ -173,6 +173,7 @@ export type GatewaySubscription = {
   subscriptionId: string;
   customerId: string;
   productId: string;
+  quantity?: number;
   status: SubscriptionStatus | "unknown";
   cancelAtPeriodEnd: boolean;
   nextBillingDate: string | null;
@@ -251,7 +252,7 @@ export class BillingConflict extends Error {
 
 export interface BillingStore {
   /** Reuse an open checkout for the same offer or reserve a new one, atomically with the plan check. */
-  reserveCheckout(record: CheckoutRecord, fresh?: boolean): Promise<CheckoutRecord | null>;
+  reserveCheckout(record: CheckoutRecord): Promise<CheckoutRecord | null>;
   latestCheckout(userId: string, live: boolean, credits?: boolean): Promise<CheckoutRecord | null>;
   setCheckoutSession(
     id: string,
@@ -283,6 +284,7 @@ export interface BillingStore {
     at: string,
   ): Promise<PaidPeriod | null>;
   recordCredits(grant: CreditGrant): Promise<boolean>;
+  recentCreditGrants(userId: string, live: boolean, limit: number): Promise<CreditGrant[]>;
   findCredits(gateway: GatewayId, paymentId: string): Promise<CreditGrant | null>;
   creditBalance(userId: string, live: boolean): Promise<number>;
   findPeriod(gateway: GatewayId, paymentId: string): Promise<PaidPeriod | null>;

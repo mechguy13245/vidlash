@@ -113,6 +113,7 @@ const invoice = z.object({
 const subscription = z.object({
   id,
   plan_id: id,
+  quantity: z.number().int().optional(),
   customer_id: id.nullish(),
   status: z.string(),
   current_start: timestamp.nullish(),
@@ -320,6 +321,7 @@ export class RazorpayGateway implements PaymentGateway {
       subscriptionId: raw.id,
       customerId: raw.customer_id ?? "",
       productId: raw.plan_id,
+      quantity: raw.quantity,
       status: statuses[raw.status] ?? "unknown",
       cancelAtPeriodEnd: false,
       previousBillingDate: raw.current_start == null ? null : iso(raw.current_start),
