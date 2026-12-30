@@ -38,6 +38,9 @@ function db() {
     CREATE INDEX IF NOT EXISTS queue ON lessons(state, created);
     CREATE INDEX IF NOT EXISTS library ON lessons(owner, created);
     CREATE INDEX IF NOT EXISTS attempts_by_token ON lessons(token) WHERE token IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS deleted_ideas (
+      owner TEXT NOT NULL, id TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(owner, id)
+    );
     CREATE TABLE IF NOT EXISTS starts (owner TEXT, created INTEGER);
     CREATE INDEX IF NOT EXISTS starts_date ON starts(created);
     CREATE TABLE IF NOT EXISTS draining (token TEXT PRIMARY KEY, heartbeat INTEGER NOT NULL);
@@ -93,7 +96,7 @@ type Entry = {
 function entry(owner: string, id: string) {
   return db()
     .prepare("SELECT * FROM lessons WHERE owner=? AND id=? AND created>?")
-    .get(owner, id, Date.now() - lifetime) as Entry | undefined;
+    .get(owner, id.toLowerCase(), Date.now() - lifetime) as Entry | undefined;
 }
 
 export function getJob(owner: string, id: string) {
@@ -112,7 +115,7 @@ export function setFeedback(owner: string, id: string, feedback: LessonFeedback 
     if (job.status !== "done") throw new LessonError("Only finished videos can receive feedback.", 409);
     if (feedback === null) delete job.feedback;
     else job.feedback = feedback;
-    db().prepare("UPDATE lessons SET job=? WHERE owner=? AND id=?").run(JSON.stringify(job), owner, id);
+    db().prepare("UPDATE lessons SET job=? WHERE owner=? AND id=?").run(JSON.stringify(job), owner, id.toLowerCase());
     return feedback;
   });
 }
@@ -172,10 +175,13 @@ export async function startIdea(owner: string, body: LessonRequest) {
 
 // CLI fixtures and Studio's already-billed render use the internal queue directly.
 export function enqueue(owner: string, body: LessonRequest, prepared?: Lesson, charge?: string) {
+  body = { ...body, id: body.id.toLowerCase(), parentId: body.parentId?.toLowerCase() };
   const hash = createHash("sha256")
     .update(JSON.stringify([body, prepared]))
     .digest("hex");
   return exclusive(() => {
+    if (db().prepare("SELECT 1 FROM deleted_ideas WHERE owner=? AND id=? AND created>?")
+      .get(owner, body.id, Date.now() - lifetime)) throw new LessonError("This request is no longer available.", 409);
     const prior = entry(owner, body.id);
     if (prior) {
       if (prior.requestHash !== hash)
@@ -322,6 +328,7 @@ async function settleRefunds() {
 }
 
 export async function deleteJob(owner: string, id: string, { cancel = false } = {}) {
+  id = id.toLowerCase();
   const token = exclusive(() => {
     const row = entry(owner, id);
     if (!row) throw new LessonError("Video not found.", 404);
@@ -343,6 +350,9 @@ export async function deleteJob(owner: string, id: string, { cancel = false } = 
         .prepare("INSERT INTO draining SELECT token,heartbeat FROM lessons WHERE owner=? AND id=?")
         .run(owner, id);
     }
+    if (row.charge && (row.state === "done" || row.state === "running")) {
+      db().prepare("INSERT OR REPLACE INTO deleted_ideas SELECT owner,id,created FROM lessons WHERE owner=? AND id=?").run(owner, id);
+    }
     db().prepare("DELETE FROM lessons WHERE owner=? AND id=?").run(owner, id);
     if (row.token) queueCleanup(row.token);
     return row.token;
@@ -354,6 +364,7 @@ export async function deleteJob(owner: string, id: string, { cancel = false } = 
 export async function expireJobs() {
   const due = exclusive(() => {
     const now = Date.now();
+    db().prepare("DELETE FROM deleted_ideas WHERE created<=?").run(now - lifetime);
     db().prepare("DELETE FROM starts WHERE created < ?").run(now - 3600_000);
     const stale = db().prepare("DELETE FROM lessons WHERE state='holding' AND created<? RETURNING charge").all(now - 300_000);
     for (const row of stale) queueRefund(String(row.charge));

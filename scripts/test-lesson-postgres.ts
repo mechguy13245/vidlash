@@ -7,11 +7,12 @@ import { createRequire } from "node:module";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { PostgresLessonStore, type LessonDatabase, type LessonExecutor } from "../lib/lessons/jobs-postgres";
-import { LessonError, type LessonRequest } from "../lib/lessons/author";
+import { LessonError, RequestBody, type LessonRequest } from "../lib/lessons/author";
 import {
   REQUIRED_LESSON_ARTIFACTS, lessonArtifactPrefix, validateArtifactManifest,
   type ArtifactManifest, type ClaimedLesson,
 } from "../lib/lessons/connected-types";
+import { recoverStudioDispatch, SUBMITTING, DISPATCH_FAILED } from "../lib/server/dispatch-recovery";
 import { lessonIssues } from "../lib/lessons/messages";
 import { FEEDBACK, type Lesson, type LessonFeedback } from "../lib/lessons/types";
 
@@ -94,7 +95,8 @@ async function main() {
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE SQL AS $$SELECT null::uuid$$;
     CREATE TABLE public.profiles(id uuid PRIMARY KEY);
     CREATE TABLE public.projects(id uuid PRIMARY KEY);
-    CREATE TABLE public.pipeline_runs(id uuid PRIMARY KEY);
+    CREATE TABLE public.pipeline_runs(id uuid PRIMARY KEY,user_id text NOT NULL,status text NOT NULL,
+      stage text,error text,updated_at timestamptz NOT NULL DEFAULT now());
     CREATE TABLE public.llm_calls(id uuid PRIMARY KEY);
     ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
     ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
@@ -125,6 +127,111 @@ async function main() {
   assert((await pg.query(audit)).rows.length);
   await pg.exec("REVOKE SELECT(provider) ON vidlash.subscription_periods FROM vidlash_app");
   assert.deepEqual((await pg.query(audit)).rows, []);
+
+  // Repair both possible interruption points without touching recent or acknowledged submissions.
+  for (const [owner, stage, age, error] of [
+    ["interrupted", SUBMITTING, 11, null], ["refund", SUBMITTING, 1, DISPATCH_FAILED],
+    ["accepted", "queued", 15, null], ["fresh", SUBMITTING, 1, null],
+  ] as const) {
+    const id = randomUUID();
+    await pg.query(`INSERT INTO public.pipeline_runs VALUES ($1,$2,$3,$4,$5,now()-$6*interval '1 minute')`,
+      [id, owner, error ? "failed" : "queued", stage, error, age]);
+    await pg.query(`INSERT INTO public.credit_ledger(user_id,run_id,delta,kind,reason,idempotency_key)
+      VALUES ($1,$2,-30,'spend','Studio idea',$3)`, [owner, id, "spend:" + id]);
+  }
+  await recoverStudioDispatch(database);
+  await recoverStudioDispatch(database);
+  assert.equal(await balance("interrupted"), 0);
+  assert.equal(await balance("refund"), 0);
+  assert.equal(await balance("accepted"), -30);
+  assert.equal(await balance("fresh"), -30);
+  assert.equal(await count("SELECT count(*) AS n FROM public.pipeline_runs WHERE status='failed'"), 2);
+  await reset();
+
+  const upper = "ABCDEF01-0000-4000-8000-000000000001";
+  const canonical = RequestBody.parse(body({ id: upper }));
+  assert.equal(canonical.id, upper.toLowerCase());
+  await fund("alice");
+  const accepted = await store.startIdea("alice", { ...canonical, id: upper });
+  assert.deepEqual(await store.getJob("alice", upper), accepted);
+  await assert.rejects(store.getJob("alice", "bad-id"), status(404));
+  assert.deepEqual(await store.startIdea("alice", canonical), accepted);
+  await publish(await claim());
+  assert.equal((await store.ownedArtifacts("alice", upper)).job.status, "done");
+  await store.setFeedback("alice", upper, "helpful");
+  const finished = [canonical];
+  for (let i = 0; i < 5; i++) {
+    const item = body();
+    await store.startIdea("alice", item);
+    await publish(await claim());
+    finished.push(item);
+  }
+  await store.startIdea("bob", canonical);
+  await store.deleteJob("alice", upper);
+  for (const item of finished.slice(1)) await store.deleteJob("alice", item.id);
+  assert.deepEqual(await store.listJobs("alice"), []);
+  await assert.rejects(store.getJob("alice", upper), status(404));
+  await assert.rejects(store.ownedArtifacts("alice", upper), status(404));
+  assert.equal(await count("SELECT count(*) AS n FROM vidlash.lesson_cleanup"), 6);
+  assert(await store.hasClaimableJob());
+  assert.equal((await claim()).owner, "bob");
+  const beforeReplay = await balance("alice");
+  await assert.rejects(new PostgresLessonStore(() => database).startIdea("alice", canonical), status(409));
+  await assert.rejects(store.startIdea("alice", { ...canonical, prompt: "Different idea" }), status(409));
+  assert.equal(await balance("alice"), beforeReplay);
+  await store.startIdea("alice", body());
+  assert.equal(await balance("alice"), beforeReplay - 30);
+  await pg.exec("UPDATE vidlash.lesson_jobs SET created_at=now()-interval '8 days',expires_at=now()-interval '1 day' WHERE job='{}'::jsonb");
+  await store.recoverJobs();
+  assert.equal(await count("SELECT count(*) AS n FROM vidlash.lesson_jobs WHERE job='{}'::jsonb"), 0);
+  await reset();
+
+  // A replay or stale lease cannot pay for speech twice, and no sandbox was launched.
+  const speech = body();
+  await store.startIdea("alice", speech);
+  const voice = await claim();
+  assert(await store.reserveNarration(voice.attemptId));
+  assert.equal(await store.reserveNarration(voice.attemptId), false);
+  assert(!("narrationReserved" in await store.startIdea("alice", speech)));
+  assert(!("narrationReserved" in await store.getJob("alice", speech.id)));
+  assert(!("narrationReserved" in (await store.listJobs("alice"))[0]));
+  await pg.exec("UPDATE vidlash.lesson_attempts SET lease_until=now()-interval '1 second'");
+  await store.recoverJobs();
+  assert.equal((await store.getJob("alice", speech.id)).status, "failed");
+  assert.equal(await balance("alice"), 30);
+  await reset();
+
+  // Execute the real Inngest handler, with the in-process database and a failing fetch fixture.
+  const context = globalThis as typeof globalThis & { vidlashDatabase?: LessonDatabase };
+  const priorFetch = globalThis.fetch;
+  const priorEnv = process.env;
+  const first = body();
+  await store.startIdea("alice", first);
+  await store.startIdea("bob", body());
+  let speechRequests = 0;
+  try {
+    context.vidlashDatabase = database;
+    process.env = { ...priorEnv, VIDLASH_OFFLINE: "0", VIDLASH_HOSTED_NARRATION: "1",
+      VIDLASH_NARRATION_PROVIDER: "fal", VIDLASH_LESSON_WRITER_OWNER: "", FAL_KEY: "fixture" };
+    globalThis.fetch = async url => {
+      if (String(url).startsWith("https://fal.run/")) speechRequests++;
+      return new Response("fixture", { status: 503 });
+    };
+    const { lessonGeneration } = createRequire(import.meta.url)("../lib/inngest/lessons");
+    const step = { run: (_: string, fn: () => unknown) => fn(), sendEvent: async () => {} };
+    await lessonGeneration.fn({ step });
+  } finally {
+    globalThis.fetch = priorFetch;
+    process.env = priorEnv;
+    delete context.vidlashDatabase;
+  }
+  assert.equal(speechRequests, 1);
+  assert.equal((await store.getJob("alice", first.id)).error, lessonIssues.narration);
+  assert.equal(await balance("alice"), 30);
+  assert.equal(await count("SELECT count(*) AS n FROM vidlash.lesson_attempts WHERE launch_pending"), 0);
+  assert.equal((await claim()).owner, "bob");
+  await reset();
+  console.log("PASS Studio dispatch recovery, normalized IDs, deleted receipts, independent cleanup and speech failure");
 
   assert.equal(await store.hasClaimableJob(), false);
   const request = body();
@@ -189,7 +296,7 @@ async function main() {
   assert.equal(await store.completeJob(firstAttempt.attemptId, artifacts(firstAttempt.attemptId)), false);
   await store.recoverJobs();
   assert.equal((await store.getJob("alice", paid.id)).status, "queued");
-  assert.equal(await store.claimJob(), null);
+  assert(await store.hasClaimableJob(), "a stale writer never launched a Sandbox");
   await clean();
   const secondAttempt = await claim();
   assert.notEqual(firstAttempt.attemptId, secondAttempt.attemptId);

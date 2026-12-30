@@ -25,15 +25,17 @@ import { HumanAuthorError, storyLength, storyNarrationDirection, storyPlanDirect
 import { storySample } from "./story-sample";
 import { recordWriterDiagnostic, withWriterFailureDiagnostics, withWriterStage } from "./writer-diagnostics";
 
+export const lessonId = z.string().uuid().toLowerCase();
+
 export const RequestBody = z
   .object({
-    id: z.string().uuid(),
+    id: lessonId,
     prompt: z.string().trim().min(2, "Enter a question or title.").max(1000),
     duration: z.union([z.literal(30), z.literal(60)]).default(30),
     template: z.enum(TEMPLATE_IDS).optional(),
     captionStyle: z.enum(CAPTION_STYLES).optional(),
     captionOnly: z.literal(true).optional(),
-    parentId: z.string().uuid().optional(),
+    parentId: lessonId.optional(),
     notes: z.string().trim().min(1).max(2000).optional(),
   })
   .strict()

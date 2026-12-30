@@ -237,6 +237,29 @@ async function main() {
   await post(script, changed, 503, "lost-charge");
   assert.equal(await store.balance(owner), 41);
   assert.equal(jobs.length, 0);
+  const projectFailure = mock.method(store, "updateProject", async () => { throw new Error("project unavailable"); });
+  const refundFailure = mock.method(store, "findLedger", async () => { throw new Error("ledger unavailable"); });
+  await assert.rejects(post(script, changed, 503, "lost-refund"), /ledger unavailable/);
+  projectFailure.mock.restore();
+  refundFailure.mock.restore();
+  assert.equal(await store.balance(owner), 11);
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await post(script, changed, 503, "lost-refund")).code, "not_dispatched");
+    assert.equal(await store.balance(owner), 41);
+    assert.equal(jobs.length, 0);
+  }
+  const refunded = (await store.ledger(owner, 20)).find(entry => entry.kind === "refund");
+  assert(refunded?.runId);
+  const terminal = await store.getRun(refunded.runId);
+  assert.equal(terminal?.status, "failed");
+  const { scriptPipeline } = requireLocal("../lib/inngest/functions");
+  for (const cached of [false, true]) {
+    const event = { data: { runId: refunded.runId, userId: owner } };
+    const step = { run: (name: string, fn: () => unknown) =>
+      cached && name === "load" ? { ...terminal, status: "queued" } : fn() };
+    await assert.rejects(scriptPipeline.fn({ event, step }), /Run already finished/);
+  }
+  assert.equal(await store.balance(owner), 41);
   const newScript = await post(script, changed, 202);
   await jobs.shift()!();
   assert.equal((await store.getRun(newScript.runId))?.status, "done");

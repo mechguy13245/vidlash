@@ -35,8 +35,9 @@ async function processStudioRun(id: string, owner: string, kind: RunKind) {
   if (!run || run.userId !== owner || run.kind !== kind || run.status !== "queued") return;
   const project = await store.getProject(run.projectId);
   if (!project || project.userId !== owner) throw new LessonError("Project not found.");
-  const update = (stage: string, progress: number) =>
-    store.updateRun(id, { status: "running", stage, progress });
+  const update = async (stage: string, progress: number) => {
+    await store.updateRun(id, { status: "running", stage, progress });
+  };
   const finish = (output: unknown) =>
     store.updateRun(id, { status: "done", stage: "done", progress: 100, output });
   if (kind === "script") {

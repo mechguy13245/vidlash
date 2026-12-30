@@ -92,7 +92,7 @@ export interface Store {
   createRun(r: RunInsert): Promise<RunRecord | null>;
   latestRun(projectId: string, kind: RunKind): Promise<Pick<RunRecord, "id" | "status"> | null>;
   getRun(id: string): Promise<RunRecord | null>;
-  updateRun(id: string, patch: RunPatch): Promise<void>;
+  updateRun(id: string, patch: RunPatch, expectedQueuedStage?: string): Promise<boolean>;
   logLlmCall(c: LlmCallRecord): Promise<void>;
 
   /** Monthly plans, cheapest first. */
@@ -176,9 +176,12 @@ class MemoryStore implements Store {
     const r = this.runs.get(id);
     return r ? structuredClone(r) : null;
   }
-  async updateRun(id: string, patch: RunPatch) {
+  async updateRun(id: string, patch: RunPatch, expectedQueuedStage?: string) {
     const r = this.runs.get(id);
-    if (r && r.status !== "done" && r.status !== "failed") this.runs.set(id, { ...r, ...structuredClone(patch), updatedAt: now() });
+    if (!r || r.status === "done" || r.status === "failed") return false;
+    if (expectedQueuedStage && (r.status !== "queued" || r.stage !== expectedQueuedStage)) return false;
+    this.runs.set(id, { ...r, ...structuredClone(patch), updatedAt: now() });
+    return true;
   }
   async logLlmCall(c: LlmCallRecord) {
     this.calls.push(c);
@@ -326,9 +329,13 @@ class PostgresStore extends PostgresCredits implements Store {
     const rows = await db.select().from(pipelineRuns).where(eq(pipelineRuns.id, id)).limit(1);
     return (rows[0] as RunRecord | undefined) ?? null;
   }
-  async updateRun(id: string, patch: RunPatch) {
+  async updateRun(id: string, patch: RunPatch, expectedQueuedStage?: string) {
     const { db, pipelineRuns } = await this.db();
-    await db.update(pipelineRuns).set({ ...patch, updatedAt: sql`now()` }).where(and(eq(pipelineRuns.id, id), notInArray(pipelineRuns.status, ["done", "failed"])));
+    const changed = await db.update(pipelineRuns).set({ ...patch, updatedAt: sql`now()` }).where(and(
+      eq(pipelineRuns.id, id), notInArray(pipelineRuns.status, ["done", "failed"]),
+      expectedQueuedStage ? and(eq(pipelineRuns.status, "queued"), eq(pipelineRuns.stage, expectedQueuedStage)) : undefined,
+    )).returning({ id: pipelineRuns.id });
+    return changed.length > 0;
   }
   async logLlmCall(c: LlmCallRecord) {
     const { db, llmCalls, pipelineRuns } = await this.db();
@@ -347,7 +354,7 @@ class PostgresStore extends PostgresCredits implements Store {
  * Bump STORE_VERSION when the Store interface changes, so a running dev server
  * swaps an old in-memory instance for one with the new methods.
  */
-const STORE_VERSION = 5;
+const STORE_VERSION = 6;
 const g = globalThis as unknown as { vidlashStore?: Store; vidlashStoreVersion?: number; vidlashMemory?: boolean };
 if (!g.vidlashStore || g.vidlashStoreVersion !== STORE_VERSION) {
   g.vidlashMemory = !isDatabaseConfigured();

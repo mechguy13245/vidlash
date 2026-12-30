@@ -76,17 +76,23 @@ export type ScriptRunOutput = {
 async function loadRun(runId: string) {
   const run = await store.getRun(runId);
   if (!run) throw new NonRetriableError(`Run ${runId} not found`);
+  if (run.status === "done" || run.status === "failed") throw new NonRetriableError("Run already finished.");
   return run;
 }
 
 /** Refund first, so a client that sees "failed" already sees its credits back. */
 async function failRun(runId: string, message: string) {
+  const run = await store.getRun(runId);
+  if (!run || run.status === "done" || run.status === "failed") return;
   await refundRun(runId);
   await store.updateRun(runId, { status: "failed", error: message.slice(0, 500) });
 }
 
-const setStage = (runId: string, stage: string, progress: number) =>
-  store.updateRun(runId, { status: "running", stage, progress });
+async function setStage(runId: string, stage: string, progress: number) {
+  // Inngest may replay a cached load after the submission was failed and refunded.
+  if (!await store.updateRun(runId, { status: "running", stage, progress }))
+    throw new NonRetriableError("Run already finished.");
+}
 
 export const scriptPipeline = inngest.createFunction(
   {

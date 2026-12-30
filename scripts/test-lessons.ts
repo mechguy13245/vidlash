@@ -306,6 +306,14 @@ async function suite(root: string) {
     await expireJobs();
     assert.equal(await store.balance(payer), 30, "abandoned holds must be refunded");
     db.prepare("DELETE FROM starts WHERE owner=?").run(payer);
+    const completed = request();
+    await startIdea(payer, { ...completed, id: completed.id.toUpperCase() });
+    await work(render);
+    assert.equal(getJob(payer, completed.id.toUpperCase()).status, "done");
+    await deleteJob(payer, completed.id.toUpperCase());
+    await assert.rejects(startIdea(payer, completed), status(409));
+    assert.deepEqual(listJobs(payer), []);
+    assert.equal(await store.balance(payer), 0);
     // Only a caption-style-only version gets the lower start price.
     assert.equal(startCost(true), 5);
     assert.equal(startCost(false), 30);

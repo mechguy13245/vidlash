@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { sql, type SQL } from "drizzle-orm";
 import { STARTING_CREDITS, startCost } from "../billing/pricing";
 import { getDatabase } from "../db";
-import { LessonError, prepareLesson, requestedTemplate, withLessonTemplate, type LessonRequest } from "./author";
+import { LessonError, lessonId, prepareLesson, requestedTemplate, withLessonTemplate, type LessonRequest } from "./author";
 import { normalizeCaptionStyle } from "./caption-styles";
 import { lessonIssues, lessonMessage } from "./messages";
 import { FEEDBACK, type Lesson, type LessonFeedback, type LessonJob } from "./types";
@@ -18,7 +18,7 @@ export interface LessonDatabase extends LessonExecutor {
   transaction<T>(fn: (tx: LessonExecutor) => Promise<T>): Promise<T>;
 }
 type JobRow = {
-  owner: string; id: string; job: LessonJob; parent: Lesson | null; parent_id: string | null;
+  owner: string; id: string; job: LessonJob & { narrationReserved?: true }; parent: Lesson | null; parent_id: string | null;
   request_hash: string; state: LessonJob["status"]; charge: string | null; attempt_id: string | null; attempts: number;
 };
 type AttemptRow = {
@@ -28,6 +28,17 @@ type AttemptRow = {
 };
 type Checkpoint = Partial<Pick<LessonJob, "stage" | "progress" | "lesson">>;
 const payload = (value: unknown) => JSON.stringify(value);
+function publicJob(value: JobRow["job"]): LessonJob {
+  const job = structuredClone(value);
+  delete job.narrationReserved;
+  return job;
+}
+
+function lookupId(value: string) {
+  const parsed = lessonId.safeParse(value);
+  if (!parsed.success) throw missing();
+  return parsed.data;
+}
 const missing = () => new LessonError("Video not found. It may have expired.", 404);
 
 async function rows<T>(db: LessonExecutor, query: SQL): Promise<T[]> {
@@ -49,14 +60,14 @@ export class PostgresLessonStore {
 
   private async entry(tx: LessonExecutor, owner: string, id: string) {
     const [row] = await rows<JobRow>(tx, sql`SELECT * FROM vidlash.lesson_jobs
-      WHERE owner=${owner} AND id::text=${id} AND expires_at>now()`);
+      WHERE owner=${owner} AND id=${lookupId(id)}::uuid AND expires_at>now() AND job <> '{}'::jsonb`);
     return row;
   }
 
   async getJob(owner: string, id: string): Promise<LessonJob> {
     const row = await this.entry(this.database(), owner, id);
     if (!row) throw missing();
-    return structuredClone(row.job);
+    return publicJob(row.job);
   }
 
   async listJobs(owner: string): Promise<LessonJob[]> {
@@ -66,9 +77,9 @@ export class PostgresLessonStore {
           AND ahead.state IN ('queued','running')
           AND (ahead.created_at,ahead.queue_number)<(j.created_at,j.queue_number)
       ))::int END AS position FROM vidlash.lesson_jobs j
-      WHERE j.owner=${owner} AND j.expires_at>now() ORDER BY j.created_at DESC,j.queue_number DESC`);
+      WHERE j.owner=${owner} AND j.expires_at>now() AND j.job <> '{}'::jsonb ORDER BY j.created_at DESC,j.queue_number DESC`);
     return found.map(({ job, position }) => {
-      const result = structuredClone(job);
+      const result = publicJob(job);
       if (position !== null) result.queuePosition = Number(position);
       return result;
     });
@@ -84,7 +95,7 @@ export class PostgresLessonStore {
       if (feedback === null) delete row.job.feedback;
       else row.job.feedback = feedback;
       await tx.execute(sql`UPDATE vidlash.lesson_jobs SET job=${payload(row.job)}::jsonb
-        WHERE owner=${owner} AND id::text=${id}`);
+        WHERE owner=${owner} AND id=${lookupId(id)}::uuid`);
       return feedback;
     });
   }
@@ -100,15 +111,22 @@ export class PostgresLessonStore {
   }
 
   private async enqueue(owner: string, body: LessonRequest, prepared?: Lesson): Promise<LessonJob> {
+    body = { ...body, id: lookupId(body.id), parentId: body.parentId && lookupId(body.parentId) };
     const requestHash = createHash("sha256").update(JSON.stringify([body, prepared])).digest("hex");
     return this.locked(async tx => {
       await this.recover(tx);
       const prior = await this.entry(tx, owner, body.id);
       if (prior) {
-        if (prior.request_hash !== requestHash) throw new LessonError(lessonIssues.newVersion, 409);
-        return structuredClone(prior.job);
+        if (prior.request_hash !== requestHash) {
+          // Pre-normalization rows may have been hashed using uppercase UUIDs.
+          const legacy = { ...body, id: prior.job.id, parentId: prior.job.parentId };
+          if (legacy.parentId?.toLowerCase() !== body.parentId ||
+              prior.request_hash !== createHash("sha256").update(JSON.stringify([legacy, prepared])).digest("hex"))
+            throw new LessonError(lessonIssues.newVersion, 409);
+        }
+        return publicJob(prior.job);
       }
-      if ((await rows(tx, sql`SELECT 1 FROM vidlash.lesson_jobs WHERE owner=${owner} AND id::text=${body.id}`)).length)
+      if ((await rows(tx, sql`SELECT 1 FROM vidlash.lesson_jobs WHERE owner=${owner} AND id=${body.id}::uuid`)).length)
         throw new LessonError("This request is no longer available.", 409);
       const parentRow = body.parentId ? await this.entry(tx, owner, body.parentId) : undefined;
       if (body.parentId && !parentRow) throw missing();
@@ -187,7 +205,10 @@ export class PostgresLessonStore {
   }
 
   private async queueCleanup(tx: LessonExecutor, attemptId: string) {
-    await tx.execute(sql`UPDATE vidlash.lesson_attempts SET state='draining' WHERE id=${attemptId}::uuid`);
+    // Published media needs file deletion, but no longer holds render capacity.
+    await tx.execute(sql`UPDATE vidlash.lesson_attempts
+      SET state=CASE WHEN state IN ('done','stopped') OR (NOT launch_pending AND sandbox IS NULL) THEN 'stopped' ELSE 'draining' END
+      WHERE id=${attemptId}::uuid`);
     // Invalidate a prior acknowledgement when cancellation races a late handle.
     await tx.execute(sql`INSERT INTO vidlash.lesson_cleanup(attempt_id)
       VALUES (${attemptId}::uuid) ON CONFLICT (attempt_id) DO UPDATE
@@ -204,12 +225,19 @@ export class PostgresLessonStore {
         throw new LessonError("Wait for rendering to finish before deleting.", 409);
       if (row.state === "done") {
         const children = await rows(tx, sql`SELECT 1 FROM vidlash.lesson_jobs
-          WHERE owner=${owner} AND parent_id::text=${id} AND state IN ('queued','running')
+          WHERE owner=${owner} AND parent_id=${lookupId(id)}::uuid AND state IN ('queued','running')
           AND ((job->>'captionOnly')::boolean IS TRUE OR (job->>'visualOnly')::boolean IS TRUE) LIMIT 1`);
         if (children.length) throw new LessonError(lessonIssues.inUse, 409);
       }
       if (row.state === "queued") await this.refund(tx, row);
-      await tx.execute(sql`DELETE FROM vidlash.lesson_jobs WHERE owner=${owner} AND id::text=${id}`);
+      // Retain only the owner/id receipt until the original seven-day expiry.
+      // Refunded cancellations and failed ideas may still be submitted afresh.
+      if (row.charge && (row.state === "done" || row.state === "running")) {
+        await tx.execute(sql`UPDATE vidlash.lesson_jobs SET job='{}'::jsonb,request_hash='',parent=NULL,
+          parent_id=NULL,attempt_id=NULL,charge=NULL,state='done' WHERE owner=${owner} AND id=${row.id}::uuid`);
+      } else {
+        await tx.execute(sql`DELETE FROM vidlash.lesson_jobs WHERE owner=${owner} AND id=${row.id}::uuid`);
+      }
       if (row.attempt_id) await this.queueCleanup(tx, row.attempt_id);
     });
   }
@@ -233,7 +261,8 @@ export class PostgresLessonStore {
       const pilot = process.env.VIDLASH_LESSON_WRITER_OWNER?.trim();
       const paidPilot = !!pilot && row.owner === pilot;
       const meteredRender = process.env.VIDLASH_NARRATION_PROVIDER === "fal" && row.render_started;
-      const retry = row.attempts < 2 && !paidPilot && !meteredRender;
+      const retry = row.attempts < 2 && !paidPilot && !meteredRender && !row.job.narrationReserved;
+      delete row.job.narrationReserved;
       Object.assign(row.job, retry
         ? { status: "queued", stage: "Waiting to start", progress: 0 }
         : { status: "failed", stage: "Couldn’t finish", error: lessonIssues.interrupted });
@@ -335,6 +364,18 @@ export class PostgresLessonStore {
     });
   }
 
+  /** A paid speech reservation prevents replay, without implying a Sandbox exists. */
+  async reserveNarration(attemptId: string) {
+    lessonArtifactPrefix(attemptId);
+    return this.locked(async tx => {
+      const row = await this.active(tx, attemptId);
+      if (!row || row.job.narrationReserved) return false;
+      await tx.execute(sql`UPDATE vidlash.lesson_jobs SET job=job || '{"narrationReserved":true}'::jsonb
+        WHERE attempt_id=${attemptId}::uuid`);
+      return true;
+    });
+  }
+
   /** Call once immediately before creating a Sandbox. Replays must load its saved handle. */
   async beginSandboxLaunch(attemptId: string) {
     lessonArtifactPrefix(attemptId);
@@ -358,7 +399,7 @@ export class PostgresLessonStore {
         throw new Error("A lesson attempt already owns another Sandbox.");
       // An acknowledgement from an earlier start invocation can arrive after
       // another invocation published this same handle. Never revoke that media.
-      if (attempt.state === "done") return false;
+      if (attempt.state === "done" || attempt.state === "stopped") return false;
       if (!attempt.launch_pending && !attempt.sandbox) throw new Error("Sandbox launch was not reserved.");
       await tx.execute(sql`UPDATE vidlash.lesson_attempts SET sandbox=${payload(handle)}::jsonb,launch_pending=false
         WHERE id=${attemptId}::uuid`);
@@ -378,6 +419,7 @@ export class PostgresLessonStore {
         timeline.sceneStarts.length !== row.job.lesson.scenes.length ||
         timeline.sceneStarts.some((start, i, all) => !Number.isFinite(start) || start < 0 || start >= timeline.seconds ||
           (i === 0 ? start !== 0 : start <= all[i - 1])))) throw new Error("Invalid lesson timeline.");
+      delete row.job.narrationReserved;
       Object.assign(row.job, timeline, { status: "done", stage: "Ready", progress: 100 });
       await tx.execute(sql`UPDATE vidlash.lesson_attempts SET state='done',manifest=${payload(manifest)}::jsonb,
         launch_pending=false WHERE id=${attemptId}::uuid`);
@@ -394,7 +436,8 @@ export class PostgresLessonStore {
         JOIN vidlash.lesson_attempts a ON a.id=j.attempt_id WHERE a.id=${attemptId}::uuid
           AND a.state='running' AND j.state='running'`);
       if (!row) return false;
-      const retry = retryable && row.attempts < 2;
+      const retry = retryable && row.attempts < 2 && !row.job.narrationReserved;
+      delete row.job.narrationReserved;
       Object.assign(row.job, retry ? { status: "queued", stage: "Waiting to start", progress: 0 }
         : { status: "failed", stage: "Couldn’t finish", error: lessonMessage(message, lessonIssues.render) });
       if (!retry && await this.refund(tx, row)) row.job.refunded = true;
@@ -409,7 +452,7 @@ export class PostgresLessonStore {
   async ownedArtifacts(owner: string, id: string) {
     const [row] = await rows<{ job: LessonJob; attempt_id: string; manifest: ArtifactManifest }>(this.database(), sql`
       SELECT j.job,j.attempt_id,a.manifest FROM vidlash.lesson_jobs j JOIN vidlash.lesson_attempts a ON a.id=j.attempt_id
-      WHERE j.owner=${owner} AND j.id::text=${id} AND j.expires_at>now() AND j.state='done' AND a.state='done'`);
+      WHERE j.owner=${owner} AND j.id=${lookupId(id)}::uuid AND j.expires_at>now() AND j.state='done' AND a.state='done'`);
     if (!row?.manifest) throw missing();
     return { job: row.job, manifest: validateArtifactManifest(row.attempt_id, row.manifest) };
   }
@@ -473,6 +516,7 @@ export const getSandboxHandle = backend.getSandboxHandle.bind(backend);
 export const getSandboxLaunchState = backend.getSandboxLaunchState.bind(backend);
 export const heartbeat = backend.heartbeat.bind(backend);
 export const checkpoint = backend.checkpoint.bind(backend);
+export const reserveNarration = backend.reserveNarration.bind(backend);
 export const beginSandboxLaunch = backend.beginSandboxLaunch.bind(backend);
 export const setSandboxHandle = backend.setSandboxHandle.bind(backend);
 export const completeJob = backend.completeJob.bind(backend);

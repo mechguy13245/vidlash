@@ -4,6 +4,7 @@ import { LessonError, writeLesson } from "../lessons/author";
 import { lessonWriterAllowedFor, withHostedWriterCallLimit } from "../lessons/hosted-writer";
 import { lessonIssues } from "../lessons/messages";
 import * as jobs from "../lessons/jobs-postgres";
+import { recoverStudioDispatch } from "../server/dispatch-recovery";
 import { deleteLessonArtifacts } from "../lessons/artifacts";
 import { startLessonRender, pollLessonRender, stopLessonRender } from "../lessons/render-connected";
 import { HostedNarrationError, prepareHostedNarration, usesFalNarration } from "../media/hosted-narration";
@@ -107,9 +108,9 @@ export const lessonGeneration = inngest.createFunction(
           if (!reuseNarration && !await jobs.checkpoint(attemptId, { stage: "Recording narration", progress: 28 })) return null;
           // Reserve the attempt before the paid call. A replay after an
           // ambiguous worker exit must not submit the same script again.
-          if (singleFalAttempt && !await jobs.beginSandboxLaunch(attemptId)) return null;
+          if (singleFalAttempt && !await jobs.reserveNarration(attemptId)) return null;
           const narration = reuseNarration || (fal && !writerAllowed) ? undefined : await prepareHostedNarration(written);
-          if (!singleFalAttempt && !await jobs.beginSandboxLaunch(attemptId)) return null;
+          if (!await jobs.beginSandboxLaunch(attemptId)) return null;
           return startLessonRender({
             attemptId, lesson: written, duration: task.job.duration, captionStyle: task.job.captionStyle,
             parentManifest: narration ? undefined : task.parentManifest ?? undefined, reuseNarration,
@@ -173,6 +174,7 @@ export const lessonMaintenance = inngest.createFunction(
       return cleanupAndCheckQueue();
     });
     if (canStart) await step.sendEvent("wake", { name: EVENTS.lessonRequested, data: {} });
+    await step.run("recover-studio-dispatch", () => recoverStudioDispatch());
     return { state: "ready" };
   },
 );

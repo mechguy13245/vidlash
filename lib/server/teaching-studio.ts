@@ -54,7 +54,7 @@ export async function writeTeachingScript(runId: string, owner: string) {
     throw new LessonError("Teaching Studio uses illustrations and a single script.", 422);
   if ((await store.latestRun(project.id, "script"))?.id !== runId)
     throw new LessonError("A newer script has already been requested.", 409);
-  await store.updateRun(runId, { status: "running", stage: "Writing your lesson", progress: 10 });
+  if (!await store.updateRun(runId, { status: "running", stage: "Writing your lesson", progress: 10 })) return;
   const lesson = await writeLesson({ id: runId, prompt: brief.topic, duration: brief.duration });
   const { script, storyboard, output } = scriptResult(lesson);
   if ((await store.latestRun(project.id, "script"))?.id !== runId)
@@ -77,7 +77,7 @@ export async function makeTeachingAssets(runId: string, owner: string) {
   const source = await store.getRun(input.scriptRunId);
   if (!source || source.userId !== owner || source.projectId !== project.id || source.kind !== "script" ||
     engineOf(source.input) !== "teaching") throw new LessonError("Update the script first.", 409);
-  await store.updateRun(runId, { status: "running", stage: "Preparing diagrams and voice timing", progress: 20 });
+  if (!await store.updateRun(runId, { status: "running", stage: "Preparing diagrams and voice timing", progress: 20 })) return;
   const output = await preview(input, (source.output as ScriptRunOutput).title);
   if ((await store.latestRun(project.id, "script"))?.id !== input.scriptRunId)
     throw new LessonError("The script changed. Update the assets from the latest script.", 409);
@@ -101,7 +101,7 @@ export async function enqueueTeachingVideo(runId: string, owner: string, queue =
   if (source.character.kind === "custom" || !Object.hasOwn(LOCAL_CAPTIONS, props.captionStyle))
     throw new LessonError("Choose illustrations and a supported caption style.", 422);
   const { duration, topic } = (script.input as ScriptRunInput).brief as Brief;
-  await store.updateRun(runId, { status: "running", stage: "Queued for rendering", progress: 2 });
+  if (!await store.updateRun(runId, { status: "running", stage: "Queued for rendering", progress: 2 })) return;
   await queue.enqueue(owner, { id: runId, prompt: topic, duration, captionStyle: LOCAL_CAPTIONS[props.captionStyle] },
     assemble(source, (script.output as ScriptRunOutput).title));
 }

@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import type { AssetsRunOutput } from "@/lib/inngest/functions";
 import { chargeRun, refundRun } from "./credits";
 import { dispatchRun } from "./dispatch";
+import { BILLING_INTERRUPTED, DISPATCH_FAILED, SUBMITTING } from "./dispatch-recovery";
 import { fail, inngestUnavailable, json } from "./http";
 import { store, usingMemoryStore, type RunKind } from "./store";
 
@@ -74,12 +75,14 @@ export async function prepareRun(
         402,
       );
     }
-    if (run.status === "failed" && run.error === "Billing interrupted") {
+    if (run.status === "failed" && run.error === BILLING_INTERRUPTED) {
       await refundRun(id, "billing interrupted");
       return json({ error: "Credits unavailable. Please retry.", code: "not_dispatched" }, 503);
     }
-    if (run.status === "failed" && run.error === "Job runner unavailable")
+    if (run.status === "failed" && run.error === DISPATCH_FAILED) {
+      await refundRun(id, "job runner unavailable");
       return json({ error: "Studio is unavailable. Try again shortly.", code: "not_dispatched" }, 503);
+    }
     return json({ runId: id, charged: 0, replayed: true, ...previous.counts }, 202);
   };
   if (key) {
@@ -128,7 +131,7 @@ export async function prepareRun(
         userId,
         projectId,
         kind,
-        stage: "queued",
+        stage: SUBMITTING,
         input: { ...input, requestHash, counts, ...(teachingStudioEnabled() ? { studioEngine: "teaching" } : {}) },
       });
       if (!run) return (await replay()) ?? fail(409, "Please retry this request.");
@@ -142,7 +145,7 @@ export async function prepareRun(
       } catch {
         // The database may have accepted the spend even if the reply was lost.
         // No work was dispatched. Resolve the debit before permitting a retry.
-        await store.updateRun(id, { status: "failed", error: "Billing interrupted" });
+        await store.updateRun(id, { status: "failed", error: BILLING_INTERRUPTED });
         await refundRun(id, "billing interrupted");
         return json({ error: "Credits unavailable. Please retry.", code: "not_dispatched" }, 503);
       }
@@ -162,10 +165,17 @@ export async function prepareRun(
         await beforeDispatch?.();
         await dispatchRun(id, userId, kind);
       } catch (error) {
-        await refundRun(id, "job runner unavailable");
-        await store.updateRun(id, { status: "failed", error: "Job runner unavailable" });
-        return inngestUnavailable(error);
+        // Persist failure first. A retry or sweep can finish an interrupted refund.
+        if (await store.updateRun(id, { status: "failed", error: DISPATCH_FAILED }, SUBMITTING)) {
+          await refundRun(id, "job runner unavailable");
+          return inngestUnavailable(error);
+        }
+        // An acknowledged worker may have already advanced the run.
+        const current = await store.getRun(id);
+        if (!current || current.status === "queued") throw error;
       }
+      // A fast worker may have advanced the stage before the send returned.
+      await store.updateRun(id, { stage: "queued" }, SUBMITTING);
       return json({ runId: id, charged: cost, balance: charge.balance, ...counts }, 202);
     },
   };
