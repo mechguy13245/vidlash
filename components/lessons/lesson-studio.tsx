@@ -188,8 +188,8 @@ function LessonWorkspace({ catalog, publishingEnabled = false, billing, owner }:
     return () => { mounted.current = false; };
   }, [owner]);
   const activeEditor = useCallback(() => mounted.current && privateDraftActive(), []);
-  const { balance, openPlans, openCreditPrompt, refresh: refreshBilling } = billing;
-  const getCredits = balance !== null && balance < IDEA_COST ? openCreditPrompt : undefined;
+  const { balance, openPlans, openPurchase, refresh: refreshBilling } = billing;
+  const getCredits = balance !== null && balance < IDEA_COST ? openPurchase : undefined;
   const view = useSyncExternalStore(
     subscribe,
     () => window.location.hash,
@@ -371,7 +371,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, billing, owner }:
     const replay = input === lastRequest.current;
     if (!activeEditor() || (!library && !replay) || busy.current) return;
     // A caption-style-only version costs less than a new idea.
-    if (!replay && balance !== null && balance < startCost(input.captionOnly)) return openCreditPrompt();
+    if (!replay && balance !== null && balance < startCost(input.captionOnly)) return openPurchase();
     busy.current = true;
     setPending(true);
     if (!replay) setFailure(undefined);
@@ -439,7 +439,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, billing, owner }:
           if (err.status === 401) router.push("/login");
           else {
             await refreshBilling();
-            openCreditPrompt();
+            openPurchase();
           }
           return;
         }
@@ -539,7 +539,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, billing, owner }:
               {balance !== null && <span className={styles.unit}>{unit}</span>}
             </button>
             {billing.paid && <button type="button" className={`${styles.primary} ${styles.buyCredits}`} aria-haspopup="dialog"
-              aria-label="Buy more credits" onClick={billing.openCredits}>Buy<span> more</span> credits</button>}
+              aria-label="Buy more credits" onClick={openPurchase}>Buy<span> more</span> credits</button>}
           </nav>
         </div>
       </header>
@@ -549,7 +549,7 @@ function LessonWorkspace({ catalog, publishingEnabled = false, billing, owner }:
             {balance !== null && (balance < IDEA_COST || !billing.paid) && (
               <div className={styles.creditNotice}>
                 {balance < IDEA_COST && <p>{balance.toLocaleString("en-US")} {unit} left</p>}
-                <button type="button" aria-haspopup="dialog" onClick={billing.paid ? billing.openCredits : openCreditPrompt}>
+                <button type="button" aria-haspopup="dialog" onClick={openPurchase}>
                   {billing.paid ? "Buy more credits" : "Get a subscription"}
                 </button>
               </div>

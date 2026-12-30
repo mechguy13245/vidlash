@@ -149,11 +149,8 @@ async function journey(browser, width, height, question) {
     await play();
     await fits("play");
     await click("Download MP4");
-    await page.getByRole("dialog", { name: "Choose a subscription" }).waitFor();
-    await click("Close credit prompt");
-    await button("0 credits, view plans").click();
     const billing = page.getByRole("dialog", { name: "Plans and credits" });
-    await billing.waitFor();
+    await billing.getByRole("button", exact("Choose Starter")).waitFor();
     await fits("plans");
     assert.equal(await page.locator('a[download]').count(), 0);
     await click("Test Starter");

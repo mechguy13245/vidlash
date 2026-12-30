@@ -104,6 +104,35 @@ for (const engine of [chromium, webkit]) {
       assert.equal(posts.at(-1), name.toLowerCase());
     }
     assert.equal(posts.length, 6);
+
+    // Pricing is already in the workspace. A slow reconciliation must not
+    // delay the options or force another click before starting checkout.
+    await page.route("**/api/user", route => route.continue());
+    for (const [width, name] of [[1280, "Starter"], [375, "Business"]]) {
+      const before = posts.length;
+      await page.setViewportSize({ width, height: 812 });
+      await page.goto(origin);
+      if (width < 1000) await button("Workspace").click();
+      let resume;
+      const waiting = new Promise(resolve => { resume = resolve; });
+      await page.route("**/api/billing/status", async route => {
+        await waiting;
+        await route.fulfill({ json: { signedIn: true, current: null } }).catch(() => {});
+      }, { times: 1 });
+      try {
+        await button("Get a subscription").click();
+        const plans = page.getByRole("dialog", { name: "Plans and credits" });
+        await plans.getByRole("button", { name: "Choose Starter" }).waitFor();
+        assert.equal(await plans.getByRole("button", { name: /^Choose / }).count(), 3);
+        assert.equal(posts.length, before);
+        await button("Choose " + name).click();
+        await page.waitForURL(origin + "/test-checkout");
+        assert.deepEqual(posts.slice(before), [name.toLowerCase()]);
+      } finally {
+        resume();
+      }
+    }
+    console.log("PASS", engine.name(), "desktop and mobile sidebar to plans, then one checkout request with billing status held");
     assert.deepEqual(errors, []);
     console.log("PASS", engine.name(), "instant picker, mobile, duplicate click, dismissal, retry, Back, reload and plan selection");
   } finally {
