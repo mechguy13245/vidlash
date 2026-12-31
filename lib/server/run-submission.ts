@@ -1,4 +1,6 @@
 import "server-only";
+import { hasGenerationCapacity } from "../inngest/capacity";
+import { lessonIssues } from "../lessons/messages";
 import { isMockAI } from "../ai/claude";
 import { hasFal } from "../media/fal";
 import { hasElevenLabs } from "../media/tts";
@@ -125,6 +127,9 @@ export async function prepareRun(
   return {
     replay,
     async submit({ input, cost, reason, counts, reused, beforeDispatch }: Job) {
+      if (!reused && !(await hasGenerationCapacity())) {
+        return (await replay()) ?? json({ error: lessonIssues.capacity, code: "not_dispatched" }, 503);
+      }
       // The lookup above is only a fast path. A unique insert decides who dispatches.
       const run = await store.createRun({
         id,

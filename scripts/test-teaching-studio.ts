@@ -17,14 +17,14 @@ async function main() {
   // submission gates. The queue port below stands in for the remote renderer.
   globals.vidlashMemory = false;
   Object.assign(process.env, {
-    VIDLASH_OFFLINE: "0", VIDLASH_STUDIO_ENGINE: "teaching", VIDLASH_AI_LIVE: "1",
+    VERCEL_ENV: "preview", VIDLASH_OFFLINE: "0", VIDLASH_STUDIO_ENGINE: "teaching", VIDLASH_AI_LIVE: "1",
     VIDLASH_MEDIA_LIVE: "0", ANTHROPIC_API_KEY: "writer-fixture",
     DATABASE_URL: "postgres://fixture@unused.invalid/fixture", BLOB_READ_WRITE_TOKEN: "blob-fixture",
     VIDLASH_LESSON_SANDBOX_SNAPSHOT_ID: "snapshot-fixture",
     INNGEST_EVENT_KEY: "event-fixture", INNGEST_SIGNING_KEY: "signing-fixture", INNGEST_DEV: "0",
     ELEVENLABS_API_KEY: "", FAL_KEY: "", CLOUDINARY_API_SECRET: "", CLOUDINARY_API_KEY: "", CLOUDINARY_CLOUD_NAME: "",
   });
-  const network = mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected cloud request"); });
+  const network = mock.method(globalThis, "fetch", async (): Promise<Response> => { throw new Error("Unexpected cloud request"); });
   const { inngest, EVENTS } = await import("@/lib/inngest/client");
   const sent: unknown[] = [];
   const send = mock.method(inngest, "send", async (event: unknown) => { sent.push(event); return { ids: ["event-fixture"] }; });
@@ -224,6 +224,20 @@ async function main() {
     assert.equal(sent.length, before.events);
     assert.equal(network.mock.callCount(), 0, "teaching fixtures must never contact a provider");
     assert.equal(await chargeRun(owner, scriptId, 30, "replayed idea").then(value => value.replayed), true);
+    process.env.VIDLASH_STUDIO_ENGINE = "teaching";
+    process.env.VERCEL_ENV = "production";
+    network.mock.mockImplementation(async () => Response.json({ data: {
+      executions: "50004", executionsLimit: "50000",
+      periodStart: new Date(Date.now() - 10000), periodEnd: new Date(Date.now() + 3600000),
+    } }));
+    const limited = await prepareRun(request(), owner, "script", scriptBody);
+    assert(!(limited instanceof Response));
+    const refusal = await limited.submit({ input: scriptInput, cost: 30, reason: "Teaching fixture" });
+    assert.equal(refusal.status, 503);
+    assert.equal((await refusal.json()).code, "not_dispatched");
+    assert.equal(network.mock.callCount(), 1);
+    assert.equal(await store.balance(owner), before.balance);
+    assert.equal(sent.length, before.events);
     console.log("PASS connected teaching dispatch, single debit under replay, real diagram assets/reuse, ownership, durable video progress/completion, failure refunds, cancellation races and configuration gates. No cloud requests.");
   } finally {
     network.mock.restore();

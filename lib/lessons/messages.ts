@@ -23,6 +23,7 @@ export const lessonIssues = {
   render: "Couldn't finish the video. Try again or edit the script.",
   limit: "You have three videos in progress. Wait for one to finish.",
   hourly: "You’ve reached the hourly limit. Try again later.",
+  capacity: "Video creation is temporarily paused. No credits were used. Please try again later.",
   busy: "Too many videos are in progress. Try again in a few minutes.",
   inUse: "Another version is using this audio. Wait for it to finish or cancel it before deleting the original.",
   original: "Wait for the original video to finish before editing.",

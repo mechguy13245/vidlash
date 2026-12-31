@@ -10,7 +10,7 @@ This guide describes the implementation and the release evidence recorded on 19 
 | --- | --- |
 | Next.js on Vercel | Authenticate requests, check ownership and billing, admit jobs, serve authorized private playback and exports. |
 | Supabase Postgres | Store account lesson jobs, FIFO admission records, fenced render attempts and cleanup retries in the `vidlash` schema. Existing Studio projects, runs and credit ledger remain in their established tables. |
-| Inngest | Run the hosted writer and teaching Studio workflow, start and poll detached render attempts, and run minute-by-minute recovery and retention maintenance. |
+| Inngest | Run the hosted writer and teaching Studio workflow, start and poll detached render attempts, and run recovery and retention maintenance every 15 minutes. |
 | Vercel Sandbox snapshot | Draw the teaching animations, record English/Spanish system speech, encode and probe the master, and build its watermarked preview. Its local files are disposable working files. |
 | Private Vercel Blob | Keep the master, preview, poster, transcript, captions and owned voice cache under an immutable attempt prefix. The browser receives owner-authorized application responses rather than storage credentials or direct storage URLs. |
 | Anthropic | Write custom lessons through the explicitly enabled hosted writer. Prepared lessons, supplied narration, validation and supported teaching diagrams remain part of the author pipeline. |
@@ -110,6 +110,14 @@ npm run build
 Use the normal Vercel source deployment and build process, or the configured Git deployment integration, with the reviewed commit and production settings. Confirm the deployment is ready, its application origin matches `NEXT_PUBLIC_SITE_URL`, and it uses the accepted snapshot. A successful build or a healthy configuration response alone does not verify generation.
 
 Synchronize Inngest with a `PUT` request to the deployed `/api/inngest` route. Confirm registration of `lesson-generation`, `lesson-maintenance` and `teaching-studio`, including the maintenance schedule. Verify that signed production invocations reach the deployed handler. Event delivery and scheduled recovery both need to work before relying on durable processing.
+
+### Shared execution budget
+
+Production Creator and Studio check Inngest's current UTC month before accepting new work. The read uses the server signing key and never sends an event. Each warm process shares concurrent reads and reuses a result for one minute. A failed read can use the same month's last good result for up to ten minutes. Without a usable reading new starts pause before charging. Check the signing key and access to GET https://api.inngest.com/v2/account/usage if the server logs a capacity read failure.
+
+Allow three executions per remaining VidLash quarter hour and two per remaining Siftwake hour. Keep 5% of the cap for jobs in progress, additional steps and delayed reporting. At a 50,000 cap this leaves 37,084 executions for new work at the start of a 31-day month. The estimate is recalculated with the latest usage. This is an admission check, not a global reservation. Retries, already running jobs, other apps and concurrent requests can still consume the buffer. Keep downloads, refunds and recovery running. Review the allowance when either schedule or step count changes.
+
+The independent macOS operator monitor runs hourly as `si.vidlash.inngest-usage`. It reads only the account usage endpoint and sends local notifications on crossing 50%, 70%, 85%, the reserve or the full limit, when capacity returns, and on two successive failed checks. The Mac must be logged in with notifications enabled. The agent uses a private installed copy of `scripts/monitor-inngest.mjs` and `lib/inngest/usage.ts` under `~/.config/vidlash/usage-monitor`. Refresh both copies when the budget policy changes. The Node 22.23+ invocation takes an existing private production env file path and a writable state JSON path. Never put a key in the LaunchAgent. Inspect `usage.json` for the last check and `launchctl print gui/$(id -u)/si.vidlash.inngest-usage` for service status. Verify January rollover from the usage response and actual successful recovery runs before assuming service resumed.
 
 Hosted acceptance must establish these behaviors using disposable public-content fixtures:
 

@@ -1,5 +1,6 @@
 // Local PostgreSQL engine only. No database service or credentials are used.
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { STYLE_COST } from "../lib/billing/pricing";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -156,7 +157,23 @@ async function main() {
   assert.deepEqual(await store.getJob("alice", upper), accepted);
   await assert.rejects(store.getJob("alice", "bad-id"), status(404));
   assert.deepEqual(await store.startIdea("alice", canonical), accepted);
-  await publish(await claim());
+  const beforeCap = await balance("alice");
+  const api = mock.method(globalThis, "fetch", async () => Response.json({ data: {
+    executions: "50004", executionsLimit: "50000",
+    periodStart: new Date(Date.now() - 10000), periodEnd: new Date(Date.now() + 3600000),
+  } }));
+  Object.assign(process.env, { VERCEL_ENV: "production", VIDLASH_OFFLINE: "0", INNGEST_SIGNING_KEY: "fixture" });
+  try {
+    await assert.rejects(store.startIdea("alice", body()), status(503));
+    assert.equal(await balance("alice"), beforeCap);
+    assert.equal(await count("SELECT count(*) AS n FROM vidlash.lesson_jobs"), 1);
+    assert.deepEqual(await store.startIdea("alice", canonical), accepted);
+    assert.equal(api.mock.callCount(), 1);
+    await publish(await claim());
+  } finally {
+    process.env.VIDLASH_OFFLINE = "1";
+    api.mock.restore();
+  }
   assert.equal((await store.ownedArtifacts("alice", upper)).job.status, "done");
   await store.setFeedback("alice", upper, "helpful");
   const finished = [canonical];

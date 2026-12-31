@@ -1,4 +1,5 @@
 import "server-only";
+import { hasGenerationCapacity } from "../inngest/capacity";
 import { createHash, randomUUID } from "node:crypto";
 import { sql, type SQL } from "drizzle-orm";
 import { STARTING_CREDITS, startCost } from "../billing/pricing";
@@ -112,6 +113,7 @@ export class PostgresLessonStore {
 
   private async enqueue(owner: string, body: LessonRequest, prepared?: Lesson): Promise<LessonJob> {
     body = { ...body, id: lookupId(body.id), parentId: body.parentId && lookupId(body.parentId) };
+    const capacity = !!prepared || await hasGenerationCapacity();
     const requestHash = createHash("sha256").update(JSON.stringify([body, prepared])).digest("hex");
     return this.locked(async tx => {
       await this.recover(tx);
@@ -128,6 +130,7 @@ export class PostgresLessonStore {
       }
       if ((await rows(tx, sql`SELECT 1 FROM vidlash.lesson_jobs WHERE owner=${owner} AND id=${body.id}::uuid`)).length)
         throw new LessonError("This request is no longer available.", 409);
+      if (!capacity) throw new LessonError(lessonIssues.capacity, 503);
       const parentRow = body.parentId ? await this.entry(tx, owner, body.parentId) : undefined;
       if (body.parentId && !parentRow) throw missing();
       if (parentRow && (parentRow.state !== "done" || !parentRow.job.lesson))
