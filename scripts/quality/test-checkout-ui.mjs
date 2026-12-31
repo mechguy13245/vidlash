@@ -105,6 +105,21 @@ for (const engine of [chromium, webkit]) {
     }
     assert.equal(posts.length, 6);
 
+    await page.setViewportSize({ width: 1280, height: 812 });
+    await page.goto(origin);
+    await page.getByRole("button", { name: /credits, view plans/ }).waitFor();
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await open.waitFor();
+    await page.getByRole("button", { name: /credits, view plans/ }).click();
+    const switcher = page.getByRole("dialog", { name: "Plans and credits" });
+    await switcher.getByRole("button", { name: "Monthly plans" }).click();
+    await switcher.getByText("Current plan", { exact: true }).waitFor();
+    assert.equal(await button("Choose Business").count(), 0);
+    await button("Choose Enterprise").click();
+    await page.waitForURL(origin + "/test-checkout");
+    assert.deepEqual(posts.slice(6), ["enterprise"]);
+
     // Pricing is already in the workspace. A slow reconciliation must not
     // delay the options or force another click before starting checkout.
     await page.route("**/api/user", route => route.continue());

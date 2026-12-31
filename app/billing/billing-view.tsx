@@ -37,6 +37,7 @@ export function BillingView({ account, selected }: { account: UserSnapshot; sele
         <p className={css.note}>Your plan renews monthly until you cancel. Each MP4 export uses credits.</p>
         <MonthlyOffers selected={selected} />
       </>}
+      {plan && <MonthlyOffers active={plan.id} selected={selected} />}
       {status?.canManage && <button className={css.manage} type="button" disabled={opening} onClick={manage}>
         {opening ? "Opening billing…" : "Manage billing"}
       </button>}

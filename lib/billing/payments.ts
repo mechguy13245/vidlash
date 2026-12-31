@@ -116,6 +116,14 @@ export const paidMonthHooks = {
   },
   async periodRevoked(tx: SqlClient, period: PaidPeriod) {
     if (!period.live) return;
+    if (period.revokedReason?.startsWith("switched:")) {
+      // End access only. A paid plan change is not a refund of monthly credits.
+      await tx.query(
+        "UPDATE vidlash.subscription_periods SET revoked_at = now() WHERE provider=$1 AND invoice=$2 AND user_id=$3 AND revoked_at IS NULL",
+        [period.gateway, period.paymentId, period.userId],
+      );
+      return;
+    }
     await tx.query("SELECT vidlash.revoke_paid_month($1, $2, $3)", [
       period.gateway,
       period.paymentId,

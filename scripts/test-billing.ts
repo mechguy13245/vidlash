@@ -252,12 +252,24 @@ describe("VidLash billing on Postgres", () => {
     assert.equal(purchase.rows[0].status, "refunded");
   });
 
-  it("renews on the billing date and refuses an overlapping second subscription", async () => {
+  it("switches after payment and keeps both full credit grants", async () => {
+    const user = randomUUID();
+    await subscribe(live, user);
+    const old = [...fake.subscriptions.values()].find(item => item.metadata.user_id === user)!;
+    await subscribe(live, user, "pro-monthly");
+    assert.equal(old.status, "cancelled");
+    assert.equal((await live.status(user)).current?.planId, "pro-monthly");
+    assert.equal(await balance(user), 990 + 4990);
+    const access = await db.query("SELECT plan_id FROM vidlash.subscription_periods WHERE user_id=$1 AND revoked_at IS NULL", [user]);
+    assert.deepEqual(access.rows, [{ plan_id: "pro-monthly" }]);
+  });
+
+  it("renews on the billing date and refuses a duplicate plan", async () => {
     const user = randomUUID();
     await subscribe(live, user);
     const second = await live.startCheckout({
       user: { id: user },
-      planId: "pro-monthly",
+      planId: "creator-monthly",
       returnUrl: (id) => `https://app.vidlash.si/billing/return?checkout=${id}`,
       cancelUrl: "https://app.vidlash.si/",
     }).catch((error: Error & { status?: number }) => error);

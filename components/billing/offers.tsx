@@ -56,6 +56,7 @@ export function MonthlyOffers({ active, selected, testPlan, activating }: {
 }) {
   return (
     <section aria-label="Monthly plans" className={css.offers}>
+      {active && <p className={css.terms}>Switching starts a new month at full price. Your old plan ends after payment. No prorated refund.</p>}
       <PurchaseOptions>
         {DEFAULT_PLANS.map(plan => (
           <article key={plan.id} className={css.row} data-selected={selected === plan.name.toLowerCase()}>
@@ -65,7 +66,7 @@ export function MonthlyOffers({ active, selected, testPlan, activating }: {
               <span>Up to {Math.floor(plan.credits / fullVideoCredits())} videos with MP4 exports</span>
             </div>
             <div className={css.price}>${plan.priceUsd}<span>/mo</span></div>
-            {active === plan.id ? <span className={css.current}>Current plan</span> : !active && (
+            {active === plan.id ? <span className={css.current}>Current plan</span> : (
               <PurchaseButton offer={plan.name.toLowerCase()} label={`Choose ${plan.name}`} className={css.buy}>
                 Choose {plan.name}
               </PurchaseButton>
