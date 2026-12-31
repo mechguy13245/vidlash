@@ -291,8 +291,8 @@ export interface BillingStore {
   findCredits(gateway: GatewayId, paymentId: string): Promise<CreditGrant | null>;
   creditBalance(userId: string, live: boolean): Promise<number>;
   findPeriod(gateway: GatewayId, paymentId: string): Promise<PaidPeriod | null>;
-  /** Whether the app recognizes an active plan for checkout. Defaults to a provider-funded period. */
-  hasActivePlan?(userId: string, at: string, live: boolean): Promise<boolean>;
+  /** When a target tier is supplied, exclude complimentary access it can replace. */
+  hasActivePlan?(userId: string, at: string, live: boolean, targetPlanId?: string): Promise<boolean>;
   /** The unrevoked period of this mode covering `at`, latest end first. */
   activePeriod(userId: string, at: string, live: boolean): Promise<PaidPeriod | null>;
   /** Saves gateway state unless a newer read is already stored. */

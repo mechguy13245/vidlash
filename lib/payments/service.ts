@@ -464,7 +464,7 @@ export class BillingService {
     } else {
       const [period, stored] = await Promise.all([
         this.store.hasActivePlan
-          ? this.store.hasActivePlan(input.user.id, at, this.live)
+          ? this.store.hasActivePlan(input.user.id, at, this.live, plan.id)
           : this.store.activePeriod(input.user.id, at, this.live),
         this.store.latestSubscription(input.user.id, this.live),
       ]);

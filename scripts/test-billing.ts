@@ -16,7 +16,7 @@ import { DodoGateway, type DodoConfig } from "@/lib/payments/dodo";
 import { PostgresBillingStore } from "@/lib/payments/postgres-store";
 import { BillingService } from "@/lib/payments/service";
 import { pgliteClient } from "@/lib/payments/sql-clients";
-import { startFakeDodo, type FakeDodo } from "@/lib/payments/testing/fake-dodo";
+import { FAKE_CARDS, startFakeDodo, type FakeDodo } from "@/lib/payments/testing/fake-dodo";
 
 const db = new PGlite();
 let fake: FakeDodo;
@@ -194,7 +194,7 @@ describe("VidLash billing on Postgres", () => {
       assert.equal(await store.activePeriod(owner, now, true), null);
       assert.equal(await store.hasActivePlan(owner, new Date().toISOString(), false), false);
       await assert.rejects(start(randomUUID(), "credit-10000"), { code: "active_plan_required" });
-      await assert.rejects(start(owner, "creator-monthly"), { code: "already_subscribed" });
+      await assert.rejects(start(owner, "pro-monthly"), { code: "already_subscribed" });
       return start(owner, "credit-10000");
     });
     assert.equal(checkout.url, url);
@@ -216,6 +216,45 @@ describe("VidLash billing on Postgres", () => {
     }
     await db.query("UPDATE vidlash.subscription_periods SET revoked_at = now() WHERE user_id = $1", [owner]);
     await as("vidlash_billing", () => assert.rejects(start(owner, "credit-10000"), { code: "active_plan_required" }));
+  });
+
+  it("keeps a manual Business grant until Enterprise payment succeeds", async (t) => {
+    const previous = process.env.VIDLASH_PAID_PERIODS;
+    process.env.VIDLASH_PAID_PERIODS = "1";
+    t.after(() => {
+      if (previous === undefined) delete process.env.VIDLASH_PAID_PERIODS;
+      else process.env.VIDLASH_PAID_PERIODS = previous;
+    });
+    const user = randomUUID();
+    await db.query(
+      `WITH gift AS (
+        INSERT INTO public.credit_purchases (user_id, plan_id, price_usd_cents, credits, status)
+        VALUES ($1, 'pro-monthly', 0, 4990, 'complimentary') RETURNING id
+      )
+      INSERT INTO vidlash.subscription_periods
+        (purchase_id, user_id, plan_id, provider, invoice, starts_at, ends_at)
+      SELECT id, $1, 'pro-monthly', 'manual_grant', id::text, now(), now() + interval '30 days'
+      FROM gift`, [user],
+    );
+    const start = (planId: string) => live.startCheckout({
+      user: { id: user }, planId,
+      returnUrl: id => `https://app.vidlash.si/billing/return?checkout=${id}`,
+      cancelUrl: "https://app.vidlash.si/",
+    });
+    const active = async () => (await db.query(
+      "SELECT plan_id FROM vidlash.subscription_periods WHERE user_id=$1 AND revoked_at IS NULL", [user],
+    )).rows;
+    await as("vidlash_billing", () => assert.rejects(start("pro-monthly"), { code: "already_subscribed" }));
+    const checkout = await as("vidlash_billing", () => start("studio-monthly"));
+    const session = new URL(checkout.url).pathname.split("/").pop()!;
+    assert.deepEqual(await active(), [{ plan_id: "pro-monthly" }]);
+    await fake.pay(session, { card: FAKE_CARDS.declined });
+    await fake.settle();
+    assert.deepEqual(await active(), [{ plan_id: "pro-monthly" }]);
+    await fake.pay(session);
+    await fake.settle();
+    assert.deepEqual(await active(), [{ plan_id: "studio-monthly" }]);
+    assert.equal(await balance(user), 9990);
   });
 
   it("ships the generated shared billing tables", async () => {

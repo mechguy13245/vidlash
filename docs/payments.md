@@ -50,7 +50,7 @@ month's credits, so the whole flow can be rehearsed on a laptop.
 
 The workspace and credit packs page render the signed-in account from VidLash’s ledger and active plan entitlement. `GET /api/user` returns the same private snapshot and offer prices so the client can refresh after spending or receiving credits. Viewing the balance does not reconcile payments with the provider. Checkout confirmation and billing management still verify provider records.
 
-Active complimentary months are eligible for one-time credit packs, just like provider-funded months. Both the eligibility check and the checkout reservation use VidLash’s entitlement table in live mode. A complimentary month has no provider subscription to manage and blocks a second monthly checkout until it ends.
+Active complimentary months are eligible for one-time credit packs, just like provider-funded months. Both the eligibility check and the checkout reservation use VidLash’s entitlement table in live mode. A complimentary month has no provider subscription to cancel. A different monthly plan can replace it at full price. The verified payment transaction ends the grant and records the new paid month together. Failed checkout leaves access and credits intact.
 
 ## Settings
 

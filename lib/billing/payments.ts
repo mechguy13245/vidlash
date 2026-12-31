@@ -77,13 +77,15 @@ const memoryHooks = {
 // functions (scripts/db/subscription-periods.sql and billing.sql). Test-mode
 // payments stay in the billing tables and never touch real credits.
 export const paidMonthHooks = {
-  async planAccess(tx: SqlClient, userId: string, at: string, live: boolean) {
+  async planAccess(tx: SqlClient, userId: string, at: string, live: boolean, targetPlanId?: string) {
     if (!live || process.env.VIDLASH_PAID_PERIODS !== "1") return undefined;
     const rows = await tx.query(
       `SELECT 1 FROM vidlash.subscription_periods
        WHERE user_id = $1 AND plan_id = ANY($2::text[]) AND revoked_at IS NULL
-         AND starts_at <= $3 AND ends_at > $3 LIMIT 1`,
-      [userId, DEFAULT_PLANS.map(plan => plan.id), at],
+         AND starts_at <= $3 AND ends_at > $3
+         AND ($4::text IS NULL OR plan_id = $4 OR provider NOT IN ('manual_grant', 'complimentary'))
+       LIMIT 1`,
+      [userId, DEFAULT_PLANS.map(plan => plan.id), at, targetPlanId ?? null],
     );
     return rows.length > 0;
   },
@@ -103,6 +105,15 @@ export const paidMonthHooks = {
     // seconds of clock difference with the gateway must not reject a payment.
     const begins = new Date(Math.min(Date.parse(period.startsAt), Date.now())).toISOString();
     try {
+      // Complimentary months have no gateway subscription. End access only
+      // inside the verified payment transaction so a failed grant rolls back.
+      await tx.query(
+        `UPDATE vidlash.subscription_periods SET revoked_at = now()
+         WHERE user_id = $1 AND plan_id <> $2 AND revoked_at IS NULL
+           AND provider IN ('manual_grant', 'complimentary')
+           AND starts_at <= now() AND ends_at > now()`,
+        [period.userId, period.planId],
+      );
       await tx.query(
         "SELECT vidlash.record_paid_month($1::uuid, $2, $3, $4, $5, $6, $7, $8)",
         [period.userId, period.planId, period.gateway, period.paymentId, period.amountCents, "USD", begins, period.endsAt],

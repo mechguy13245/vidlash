@@ -30,7 +30,7 @@ export interface SqlClient {
 
 export type SqlPeriodHooks = {
   /** Use an app's entitlement table for checkout. Undefined keeps the provider-period check. */
-  planAccess?(tx: SqlClient, userId: string, at: string, live: boolean): Promise<boolean | undefined>;
+  planAccess?(tx: SqlClient, userId: string, at: string, live: boolean, targetPlanId?: string): Promise<boolean | undefined>;
   /** Runs in the same transaction that records the period. Throwing undoes both. */
   periodRecorded?(tx: SqlClient, period: PaidPeriod): Promise<void>;
   creditsChanged?(tx: SqlClient, grant: CreditGrant, delta: number): Promise<void>;
@@ -316,7 +316,7 @@ export class PostgresBillingStore implements BillingStore {
     return this.sql.transaction(async (tx) => {
       await this.lockAccount(tx, r.userId);
       const credits = isCreditOffer(r.planId);
-      const access = await this.hooks.planAccess?.(tx, r.userId, r.createdAt, r.live);
+      const access = await this.hooks.planAccess?.(tx, r.userId, r.createdAt, r.live, credits ? undefined : r.planId);
       if ((credits && access === false) || (!credits && access === true && !r.replacesPaymentId)) return null;
       if (credits && access === undefined) {
         const active = await tx.query(
@@ -569,8 +569,8 @@ export class PostgresBillingStore implements BillingStore {
     return rows[0] ? period(rows[0]) : null;
   }
 
-  async hasActivePlan(userId: string, at: string, live: boolean) {
-    const access = await this.hooks.planAccess?.(this.sql, userId, at, live);
+  async hasActivePlan(userId: string, at: string, live: boolean, targetPlanId?: string) {
+    const access = await this.hooks.planAccess?.(this.sql, userId, at, live, targetPlanId);
     return access ?? Boolean(await this.activePeriod(userId, at, live));
   }
 
